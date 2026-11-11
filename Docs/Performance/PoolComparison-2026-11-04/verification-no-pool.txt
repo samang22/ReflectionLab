@@ -1,0 +1,15 @@
+RUN 1
+[2026.11.04-12.00.16:252][334]LogAutomationController: Display: Test Completed. Result={Success} Name={NoPool} Path={ReflectionLabPerformance.NoPool}
+[2026.11.04-12.00.16:253][335]LogWindows: FPlatformMisc::RequestExitWithStatus(1, 0, FEngineLoop::Tick.GScopedTestExit)
+RUN 2
+[2026.11.04-12.00.38:702][334]LogAutomationController: Display: Test Completed. Result={Success} Name={NoPool} Path={ReflectionLabPerformance.NoPool}
+[2026.11.04-12.00.38:703][335]LogWindows: FPlatformMisc::RequestExitWithStatus(1, 0, FEngineLoop::Tick.GScopedTestExit)
+RUN 3
+[2026.11.04-12.01.01:195][600]LogAutomationController: Display: Test Completed. Result={Success} Name={NoPool} Path={ReflectionLabPerformance.NoPool}
+[2026.11.04-12.01.01:196][601]LogWindows: FPlatformMisc::RequestExitWithStatus(1, 0, FEngineLoop::Tick.GScopedTestExit)
+RUN 4
+[2026.11.04-12.01.24:078][598]LogAutomationController: Display: Test Completed. Result={Success} Name={NoPool} Path={ReflectionLabPerformance.NoPool}
+[2026.11.04-12.01.24:079][599]LogWindows: FPlatformMisc::RequestExitWithStatus(1, 0, FEngineLoop::Tick.GScopedTestExit)
+RUN 5
+[2026.11.04-12.01.46:717][335]LogAutomationController: Display: Test Completed. Result={Success} Name={NoPool} Path={ReflectionLabPerformance.NoPool}
+[2026.11.04-12.01.46:718][336]LogWindows: FPlatformMisc::RequestExitWithStatus(1, 0, FEngineLoop::Tick.GScopedTestExit)

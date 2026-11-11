@@ -34,6 +34,11 @@ public:
 	void ReleaseEnemy(ARLEnemyCharacter* Enemy);
 	bool IsAcquired(const ARLEnemyCharacter* Enemy) const;
 	bool AdoptActiveEnemy(ARLEnemyCharacter* Enemy);
+#if WITH_DEV_AUTOMATION_TESTS
+	// Lifecycle-only benchmark access: no subsystem instance, bucket, lease or reuse.
+	static ARLEnemyCharacter* CreateUnpooledForBenchmark(UWorld* World, const FTransform& Transform);
+	static void DestroyUnpooledForBenchmark(ARLEnemyCharacter* Enemy);
+#endif
 
 private:
 	FRLPoolLeases Leases;

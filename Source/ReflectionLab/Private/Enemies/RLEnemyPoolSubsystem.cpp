@@ -5,6 +5,27 @@
 #include "Framework/RLPoolDiagnosticsSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 
+#if WITH_DEV_AUTOMATION_TESTS
+ARLEnemyCharacter* URLEnemyPoolSubsystem::CreateUnpooledForBenchmark(UWorld* World, const FTransform& Transform)
+{
+	if (!World) { return nullptr; }
+	auto* Enemy = World->SpawnActorDeferred<ARLEnemyCharacter>(ARLEnemyCharacter::StaticClass(), FTransform::Identity,
+		nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Enemy) { return nullptr; }
+	Enemy->bIsPoolActive = false;
+	UGameplayStatics::FinishSpawningActor(Enemy, FTransform::Identity);
+	Enemy->DeactivateForPool();
+	Enemy->ActivateFromPool(Transform);
+	return Enemy;
+}
+
+void URLEnemyPoolSubsystem::DestroyUnpooledForBenchmark(ARLEnemyCharacter* Enemy)
+{
+	if (!IsValid(Enemy)) { return; }
+	Enemy->DeactivateForPool();
+	Enemy->Destroy();
+}
+#endif
 
 void URLEnemyPoolSubsystem::PrewarmPool(
 	TSubclassOf<ARLEnemyCharacter> EnemyClass,
