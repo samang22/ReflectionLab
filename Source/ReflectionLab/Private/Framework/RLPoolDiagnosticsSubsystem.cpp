@@ -18,7 +18,7 @@ bool URLPoolDiagnosticsSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 #endif
 }
 
-void URLPoolDiagnosticsSubsystem::Created(AActor* Actor, FName Pool)
+void URLPoolDiagnosticsSubsystem::Created(UObject* Actor, FName Pool)
 {
 #if !UE_BUILD_SHIPPING
 	if (IsValid(Actor) && Actor->GetWorld())
@@ -28,14 +28,15 @@ void URLPoolDiagnosticsSubsystem::Created(AActor* Actor, FName Pool)
 			auto& Entry = Diagnostics->Pools.FindOrAdd(Pool);
 			const bool bKnown = Entry.All.Contains(Actor);
 			Entry.All.Add(Actor);
-			Actor->OnDestroyed.AddUniqueDynamic(Diagnostics,&URLPoolDiagnosticsSubsystem::HandleActorDestroyed);
+			if (auto* PooledActor = Cast<AActor>(Actor))
+			{ PooledActor->OnDestroyed.AddUniqueDynamic(Diagnostics,&URLPoolDiagnosticsSubsystem::HandleActorDestroyed); }
 			if (Diagnostics->bMeasuring && !bKnown) { ++Entry.Counters.Created; }
 		}
 	}
 #endif
 }
 
-void URLPoolDiagnosticsSubsystem::Acquired(AActor* Actor, FName Pool, bool bReused)
+void URLPoolDiagnosticsSubsystem::Acquired(UObject* Actor, FName Pool, bool bReused)
 {
 #if !UE_BUILD_SHIPPING
 	if (IsValid(Actor) && Actor->GetWorld())
@@ -44,7 +45,8 @@ void URLPoolDiagnosticsSubsystem::Acquired(AActor* Actor, FName Pool, bool bReus
 		{
 			auto& Entry = Diagnostics->Pools.FindOrAdd(Pool);
 			Entry.All.Add(Actor);
-			Actor->OnDestroyed.AddUniqueDynamic(Diagnostics,&URLPoolDiagnosticsSubsystem::HandleActorDestroyed);
+			if (auto* PooledActor = Cast<AActor>(Actor))
+			{ PooledActor->OnDestroyed.AddUniqueDynamic(Diagnostics,&URLPoolDiagnosticsSubsystem::HandleActorDestroyed); }
 			const bool bAlreadyActive = Entry.Active.Contains(Actor);
 			Entry.Active.Add(Actor);
 			if (Diagnostics->bMeasuring && !bAlreadyActive)
@@ -58,7 +60,7 @@ void URLPoolDiagnosticsSubsystem::Acquired(AActor* Actor, FName Pool, bool bReus
 #endif
 }
 
-void URLPoolDiagnosticsSubsystem::Released(AActor* Actor, FName Pool)
+void URLPoolDiagnosticsSubsystem::Released(UObject* Actor, FName Pool)
 {
 #if !UE_BUILD_SHIPPING
 	if (IsValid(Actor) && Actor->GetWorld())
@@ -68,6 +70,23 @@ void URLPoolDiagnosticsSubsystem::Released(AActor* Actor, FName Pool)
 			auto& Entry = Diagnostics->Pools.FindOrAdd(Pool);
 			Entry.All.Add(Actor);
 			if (Entry.Active.Remove(Actor) && Diagnostics->bMeasuring) { ++Entry.Counters.Released; }
+		}
+	}
+#endif
+}
+
+void URLPoolDiagnosticsSubsystem::Retired(UObject* Object, FName Pool)
+{
+#if !UE_BUILD_SHIPPING
+	if (IsValid(Object) && Object->GetWorld())
+	{
+		if (auto* Diagnostics = Object->GetWorld()->GetSubsystem<URLPoolDiagnosticsSubsystem>())
+		{
+			if (auto* Entry = Diagnostics->Pools.Find(Pool))
+			{
+				Entry->Active.Remove(Object);
+				Entry->All.Remove(Object);
+			}
 		}
 	}
 #endif

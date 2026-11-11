@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/RLPoolStorage.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RLRollAfterimagePoolSubsystem.generated.h"
 
@@ -23,6 +24,7 @@ public:
 	virtual void Deinitialize() override;
 
 private:
+	FRLPoolLeases Leases;
 	ARLRollAfterimage* SpawnAfterimage();
 	void RemoveInvalidEntries();
 

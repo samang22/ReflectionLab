@@ -5,6 +5,7 @@
 #include "Framework/RLPoolDiagnosticsSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 
+
 void URLEnemyPoolSubsystem::PrewarmPool(
 	TSubclassOf<ARLEnemyCharacter> EnemyClass,
 	int32 DesiredInactiveCount)
@@ -21,7 +22,9 @@ void URLEnemyPoolSubsystem::PrewarmPool(
 			return !IsValid(Enemy);
 		});
 
-	while (Pool.InactiveEnemies.Num() < DesiredInactiveCount)
+	const int32 Limit = RLPoolStorage::GetMaxInactive();
+	const int32 Target = Limit > 0 ? FMath::Min(DesiredInactiveCount, Limit) : DesiredInactiveCount;
+	while (Pool.InactiveEnemies.Num() < Target)
 	{
 		ARLEnemyCharacter* Enemy = SpawnEnemy(EnemyClass);
 		if (!Enemy)
@@ -43,11 +46,7 @@ ARLEnemyCharacter* URLEnemyPoolSubsystem::AcquireEnemy(
 	}
 
 	FRLEnemyPoolBucket& Pool = EnemyPools.FindOrAdd(EnemyClass);
-	ARLEnemyCharacter* Enemy = nullptr;
-	while (Pool.InactiveEnemies.Num() > 0 && !IsValid(Enemy))
-	{
-		Enemy = Pool.InactiveEnemies.Pop(EAllowShrinking::No);
-	}
+	ARLEnemyCharacter* Enemy = RLPoolStorage::PopValid(Pool.InactiveEnemies);
 
 	const bool bReused = IsValid(Enemy);
 	if (!Enemy)
@@ -57,6 +56,7 @@ ARLEnemyCharacter* URLEnemyPoolSubsystem::AcquireEnemy(
 
 	if (Enemy)
 	{
+		Leases.Acquire(Enemy);
 		URLPoolDiagnosticsSubsystem::Acquired(Enemy,TEXT("Enemy"),bReused);
 		Enemy->ActivateFromPool(SpawnTransform);
 	}
@@ -64,16 +64,35 @@ ARLEnemyCharacter* URLEnemyPoolSubsystem::AcquireEnemy(
 	return Enemy;
 }
 
+bool URLEnemyPoolSubsystem::AdoptActiveEnemy(ARLEnemyCharacter* Enemy)
+{
+	if (!IsValid(Enemy) || Enemy->GetWorld() != GetWorld() || !Enemy->IsPoolActive()) { return false; }
+	if (!Leases.Contains(Enemy))
+	{
+		Leases.Acquire(Enemy);
+		URLPoolDiagnosticsSubsystem::Created(Enemy, TEXT("Enemy"));
+		URLPoolDiagnosticsSubsystem::Acquired(Enemy, TEXT("Enemy"), false);
+	}
+	return true;
+}
+
+bool URLEnemyPoolSubsystem::IsAcquired(const ARLEnemyCharacter* Enemy) const
+{
+	return Leases.Contains(Enemy);
+}
+
 void URLEnemyPoolSubsystem::ReleaseEnemy(ARLEnemyCharacter* Enemy)
 {
-	if (!IsValid(Enemy))
+	if (!IsValid(Enemy) || Enemy->GetWorld() != GetWorld() || !Leases.Release(Enemy))
 	{
 		return;
 	}
 
 	Enemy->DeactivateForPool();
 	URLPoolDiagnosticsSubsystem::Released(Enemy,TEXT("Enemy"));
-	EnemyPools.FindOrAdd(Enemy->GetClass()).InactiveEnemies.AddUnique(Enemy);
+	auto& Inactive = EnemyPools.FindOrAdd(Enemy->GetClass()).InactiveEnemies;
+	if (RLPoolStorage::CanRetain(Inactive.Num())) { Inactive.Add(Enemy); }
+	else { Enemy->Destroy(); }
 }
 
 ARLEnemyCharacter* URLEnemyPoolSubsystem::SpawnEnemy(

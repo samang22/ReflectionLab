@@ -8,11 +8,8 @@ ARLExplosionVisual* URLProjectileEffectPoolSubsystem::PlayEffect(
 {
 	UWorld* World = GetWorld();
 	if (!World || World->bIsTearingDown || !Mesh || !Material) { return nullptr; }
-	ARLExplosionVisual* Effect = nullptr;
-	while (!InactiveEffects.IsEmpty() && !IsValid(Effect))
-	{
-		Effect = InactiveEffects.Pop(EAllowShrinking::No);
-	}
+	ARLExplosionVisual* Effect = RLPoolStorage::PopValid(InactiveEffects);
+
 	const bool bReused = IsValid(Effect);
 	if (!Effect)
 	{
@@ -25,6 +22,7 @@ ARLExplosionVisual* URLProjectileEffectPoolSubsystem::PlayEffect(
 		URLPoolDiagnosticsSubsystem::Created(Effect, TEXT("ProjectileEffect"));
 	}
 	Effect->SetActorLocationAndRotation(Location, FRotator::ZeroRotator);
+	Leases.Acquire(Effect);
 	URLPoolDiagnosticsSubsystem::Acquired(Effect, TEXT("ProjectileEffect"), bReused);
 	if (!Effect->ActivatePooledProjectileEffect(Mesh, Material))
 	{
@@ -36,8 +34,9 @@ ARLExplosionVisual* URLProjectileEffectPoolSubsystem::PlayEffect(
 
 void URLProjectileEffectPoolSubsystem::ReleaseEffect(ARLExplosionVisual* Effect)
 {
-	if (!IsValid(Effect) || !Effects.Contains(Effect) || InactiveEffects.Contains(Effect)) { return; }
+	if (!IsValid(Effect) || Effect->GetWorld() != GetWorld() || !Leases.Release(Effect)) { return; }
 	Effect->DeactivateForPool();
 	URLPoolDiagnosticsSubsystem::Released(Effect, TEXT("ProjectileEffect"));
-	InactiveEffects.Add(Effect);
+	if (RLPoolStorage::CanRetain(InactiveEffects.Num())) { InactiveEffects.Add(Effect); }
+	else { Effects.RemoveSingleSwap(Effect); Effect->Destroy(); }
 }

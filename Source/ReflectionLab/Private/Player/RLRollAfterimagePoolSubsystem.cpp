@@ -25,7 +25,9 @@ void URLRollAfterimagePoolSubsystem::PrewarmPool(int32 DesiredCount,
 	{
 		if (!Image->PrepareResources(Source, Material)) { return; }
 	}
-	while (AllAfterimages.Num() < DesiredCount)
+	const int32 Limit = RLPoolStorage::GetMaxInactive();
+	const int32 Target = Limit > 0 ? FMath::Min(DesiredCount, Limit) : DesiredCount;
+	while (AllAfterimages.Num() < Target)
 	{
 		ARLRollAfterimage* Image = SpawnAfterimage();
 		if (!Image) { break; }
@@ -47,12 +49,12 @@ ARLRollAfterimage* URLRollAfterimagePoolSubsystem::AcquireAfterimage(
 	RemoveInvalidEntries();
 	const bool bReused = !InactiveAfterimages.IsEmpty();
 	ARLRollAfterimage* Image = InactiveAfterimages.IsEmpty()
-		? SpawnAfterimage() : InactiveAfterimages.Pop(EAllowShrinking::No).Get();
+		? SpawnAfterimage() : RLPoolStorage::PopValid(InactiveAfterimages);
 	if (!Image) { return nullptr; }
+	Leases.Acquire(Image);
 	if (!Image->ActivateFromPool(Source, Material, Color, Duration, Opacity))
 	{
-		Image->DeactivateForPool();
-		InactiveAfterimages.AddUnique(Image);
+		ReleaseAfterimage(Image);
 		return nullptr;
 	}
 	URLPoolDiagnosticsSubsystem::Acquired(Image,TEXT("RollAfterimage"),bReused);
@@ -62,13 +64,14 @@ ARLRollAfterimage* URLRollAfterimagePoolSubsystem::AcquireAfterimage(
 void URLRollAfterimagePoolSubsystem::ReleaseAfterimage(ARLRollAfterimage* Afterimage)
 {
 	if (bShuttingDown || !IsValid(Afterimage) || Afterimage->GetWorld() != GetWorld() ||
-		!AllAfterimages.Contains(Afterimage) || !Afterimage->IsPoolActive())
+		!Leases.Release(Afterimage))
 	{
 		return;
 	}
 	Afterimage->DeactivateForPool();
 	URLPoolDiagnosticsSubsystem::Released(Afterimage,TEXT("RollAfterimage"));
-	InactiveAfterimages.AddUnique(Afterimage);
+	if (RLPoolStorage::CanRetain(InactiveAfterimages.Num())) { InactiveAfterimages.Add(Afterimage); }
+	else { AllAfterimages.RemoveSingleSwap(Afterimage); Afterimage->Destroy(); }
 }
 
 ARLRollAfterimage* URLRollAfterimagePoolSubsystem::SpawnAfterimage()
@@ -92,6 +95,7 @@ ARLRollAfterimage* URLRollAfterimagePoolSubsystem::SpawnAfterimage()
 void URLRollAfterimagePoolSubsystem::Deinitialize()
 {
 	bShuttingDown = true;
+	Leases.Reset();
 	for (ARLRollAfterimage* Image : AllAfterimages)
 	{
 		if (IsValid(Image) && !Image->IsActorBeingDestroyed())

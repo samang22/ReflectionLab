@@ -2,6 +2,8 @@
 
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "Engine/World.h"
+#include "Framework/RLPoolDiagnosticsSubsystem.h"
 
 UNiagaraComponent* URLVFXPoolSubsystem::PlaySystemAtLocation(
 	UNiagaraSystem* System,
@@ -10,22 +12,13 @@ UNiagaraComponent* URLVFXPoolSubsystem::PlaySystemAtLocation(
 	const FVector& Scale)
 {
 	UWorld* World = GetWorld();
-	if (!World || !System)
+	if (!World || World->bIsTearingDown || !IsValid(System))
 	{
 		return nullptr;
 	}
 
-	UNiagaraComponent* Component = nullptr;
-	for (UNiagaraComponent* Candidate : PooledComponents)
-	{
-		if (Candidate &&
-			ComponentSystems.FindRef(Candidate) == System &&
-			!ActiveComponents.Contains(Candidate))
-		{
-			Component = Candidate;
-			break;
-		}
-	}
+	UNiagaraComponent* Component = RLPoolStorage::PopValid(InactiveBySystem.FindOrAdd(System).Inactive);
+	const bool bReused = IsValid(Component);
 
 	if (!Component)
 	{
@@ -45,20 +38,22 @@ UNiagaraComponent* URLVFXPoolSubsystem::PlaySystemAtLocation(
 		Component->SetHiddenInGame(true);
 		PooledComponents.Add(Component);
 		ComponentSystems.Add(Component, System);
+		URLPoolDiagnosticsSubsystem::Created(Component, TEXT("Niagara"));
 	}
 
 	Component->SetWorldLocationAndRotation(Location, Rotation);
 	Component->SetWorldScale3D(Scale);
 	Component->SetHiddenInGame(false);
 	Component->SetVisibility(true, true);
-	ActiveComponents.Add(Component);
+	Leases.Acquire(Component);
+	URLPoolDiagnosticsSubsystem::Acquired(Component, TEXT("Niagara"), bReused);
 	Component->Activate(true);
 	return Component;
 }
 
 void URLVFXPoolSubsystem::ReleaseSystem(UNiagaraComponent* Component)
 {
-	if (!Component || !ActiveComponents.Remove(Component))
+	if (!IsValid(Component) || Component->GetWorld() != GetWorld() || !Leases.Release(Component))
 	{
 		return;
 	}
@@ -66,13 +61,25 @@ void URLVFXPoolSubsystem::ReleaseSystem(UNiagaraComponent* Component)
 	Component->DeactivateImmediate();
 	Component->SetVisibility(false, true);
 	Component->SetHiddenInGame(true);
+	URLPoolDiagnosticsSubsystem::Released(Component, TEXT("Niagara"));
+	auto& Inactive = InactiveBySystem.FindOrAdd(ComponentSystems.FindRef(Component)).Inactive;
+	if (RLPoolStorage::CanRetain(Inactive.Num())) { Inactive.Add(Component); }
+	else
+	{
+		Component->OnSystemFinished.RemoveDynamic(this, &ThisClass::HandleSystemFinished);
+		ComponentSystems.Remove(Component);
+		PooledComponents.RemoveSingleSwap(Component);
+		URLPoolDiagnosticsSubsystem::Retired(Component, TEXT("Niagara"));
+		Component->DestroyComponent();
+	}
 }
 
 void URLVFXPoolSubsystem::Deinitialize()
 {
+	Leases.Reset();
 	for (UNiagaraComponent* Component : PooledComponents)
 	{
-		if (Component)
+		if (IsValid(Component))
 		{
 			Component->OnSystemFinished.RemoveDynamic(
 				this,
@@ -82,7 +89,7 @@ void URLVFXPoolSubsystem::Deinitialize()
 		}
 	}
 
-	ActiveComponents.Reset();
+	InactiveBySystem.Reset();
 	ComponentSystems.Reset();
 	PooledComponents.Reset();
 	Super::Deinitialize();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/RLPoolStorage.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RLProjectilePoolSubsystem.generated.h"
 
@@ -32,8 +33,12 @@ public:
 		APawn* NewInstigator);
 
 	void ReleaseProjectile(ARLProjectile* Projectile);
+	bool IsAcquired(const ARLProjectile* Projectile) const;
+	// Explicit entry for level-spawned actors returning themselves for the first time.
+	bool AdoptActiveProjectile(ARLProjectile* Projectile);
 
 private:
+	FRLPoolLeases Leases;
 	ARLProjectile* SpawnProjectile(TSubclassOf<ARLProjectile> ProjectileClass);
 
 	UPROPERTY(Transient)

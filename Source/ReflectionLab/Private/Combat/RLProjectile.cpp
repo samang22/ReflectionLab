@@ -442,7 +442,8 @@ void ARLProjectile::CompleteReturnToPool()
 		if (URLProjectilePoolSubsystem* PoolSubsystem =
 			World->GetSubsystem<URLProjectilePoolSubsystem>())
 		{
-			PoolSubsystem->ReleaseProjectile(this);
+			if (PoolSubsystem->AdoptActiveProjectile(this)) { PoolSubsystem->ReleaseProjectile(this); }
+			else { Destroy(); }
 			return;
 		}
 	}

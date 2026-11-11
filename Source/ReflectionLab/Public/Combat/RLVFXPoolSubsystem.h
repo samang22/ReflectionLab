@@ -1,11 +1,19 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/RLPoolStorage.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RLVFXPoolSubsystem.generated.h"
 
 class UNiagaraComponent;
 class UNiagaraSystem;
+
+USTRUCT()
+struct FRLVFXPoolBucket
+{
+	GENERATED_BODY()
+	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Inactive;
+};
 
 /** Reuses short-lived Niagara components to avoid repeated VFX allocations during combat. */
 UCLASS()
@@ -34,5 +42,7 @@ private:
 	UPROPERTY(Transient)
 	TMap<TObjectPtr<UNiagaraComponent>, TObjectPtr<UNiagaraSystem>> ComponentSystems;
 
-	TSet<TObjectPtr<UNiagaraComponent>> ActiveComponents;
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UNiagaraSystem>, FRLVFXPoolBucket> InactiveBySystem;
+	FRLPoolLeases Leases;
 };

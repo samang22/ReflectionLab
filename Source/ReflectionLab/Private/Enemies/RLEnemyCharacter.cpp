@@ -272,7 +272,8 @@ void ARLEnemyCharacter::ReturnToPool()
 		if (URLEnemyPoolSubsystem* PoolSubsystem =
 			World->GetSubsystem<URLEnemyPoolSubsystem>())
 		{
-			PoolSubsystem->ReleaseEnemy(this);
+			if (PoolSubsystem->AdoptActiveEnemy(this)) { PoolSubsystem->ReleaseEnemy(this); }
+			else { Destroy(); }
 			return;
 		}
 	}

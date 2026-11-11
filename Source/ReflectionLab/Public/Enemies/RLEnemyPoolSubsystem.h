@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/RLPoolStorage.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RLEnemyPoolSubsystem.generated.h"
 
@@ -31,8 +32,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Enemy Pool")
 	void ReleaseEnemy(ARLEnemyCharacter* Enemy);
+	bool IsAcquired(const ARLEnemyCharacter* Enemy) const;
+	bool AdoptActiveEnemy(ARLEnemyCharacter* Enemy);
 
 private:
+	FRLPoolLeases Leases;
 	ARLEnemyCharacter* SpawnEnemy(TSubclassOf<ARLEnemyCharacter> EnemyClass);
 
 	UPROPERTY()

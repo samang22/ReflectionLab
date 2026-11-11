@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/RLPoolStorage.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RLProjectileEffectPoolSubsystem.generated.h"
 
@@ -17,6 +18,7 @@ public:
 	ARLExplosionVisual* PlayEffect(const FVector& Location, UStaticMesh* Mesh, UMaterialInterface* Material);
 	void ReleaseEffect(ARLExplosionVisual* Effect);
 private:
+	FRLPoolLeases Leases;
 	UPROPERTY(Transient) TArray<TObjectPtr<ARLExplosionVisual>> Effects;
 	UPROPERTY(Transient) TArray<TObjectPtr<ARLExplosionVisual>> InactiveEffects;
 };

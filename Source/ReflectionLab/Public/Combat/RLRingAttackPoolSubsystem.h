@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/RLPoolStorage.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RLRingAttackPoolSubsystem.generated.h"
 
@@ -16,6 +17,7 @@ public:
 		APawn* NewInstigator, URLRingAttackDataAsset* Data, bool bAutoStart);
 	void ReleaseRing(ARLExpandingRingAttack* Ring);
 private:
+	FRLPoolLeases Leases;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ARLExpandingRingAttack>> InactiveRings;
 };

@@ -20,7 +20,9 @@ void URLProjectilePoolSubsystem::PrewarmPool(
 			return !IsValid(Projectile);
 		});
 
-	while (Pool.InactiveProjectiles.Num() < DesiredInactiveCount)
+	const int32 Limit = RLPoolStorage::GetMaxInactive();
+	const int32 Target = Limit > 0 ? FMath::Min(DesiredInactiveCount, Limit) : DesiredInactiveCount;
+	while (Pool.InactiveProjectiles.Num() < Target)
 	{
 		ARLProjectile* Projectile = SpawnProjectile(ProjectileClass);
 		if (!Projectile)
@@ -44,12 +46,7 @@ ARLProjectile* URLProjectilePoolSubsystem::AcquireProjectile(
 	}
 
 	FRLProjectilePoolBucket& Pool = ProjectilePools.FindOrAdd(ProjectileClass);
-	ARLProjectile* Projectile = nullptr;
-
-	while (Pool.InactiveProjectiles.Num() > 0 && !IsValid(Projectile))
-	{
-		Projectile = Pool.InactiveProjectiles.Pop(EAllowShrinking::No);
-	}
+	ARLProjectile* Projectile = RLPoolStorage::PopValid(Pool.InactiveProjectiles);
 
 	const bool bReused = IsValid(Projectile);
 	if (!Projectile)
@@ -59,6 +56,7 @@ ARLProjectile* URLProjectilePoolSubsystem::AcquireProjectile(
 
 	if (Projectile)
 	{
+		Leases.Acquire(Projectile);
 		URLPoolDiagnosticsSubsystem::Acquired(Projectile,TEXT("Projectile"),bReused);
 		Projectile->ActivateProjectile(SpawnTransform, NewOwner, NewInstigator);
 	}
@@ -66,16 +64,35 @@ ARLProjectile* URLProjectilePoolSubsystem::AcquireProjectile(
 	return Projectile;
 }
 
+bool URLProjectilePoolSubsystem::AdoptActiveProjectile(ARLProjectile* Projectile)
+{
+	if (!IsValid(Projectile) || Projectile->GetWorld() != GetWorld() || !Projectile->IsPoolActive()) { return false; }
+	if (!Leases.Contains(Projectile))
+	{
+		Leases.Acquire(Projectile);
+		URLPoolDiagnosticsSubsystem::Created(Projectile, TEXT("Projectile"));
+		URLPoolDiagnosticsSubsystem::Acquired(Projectile, TEXT("Projectile"), false);
+	}
+	return true;
+}
+
+bool URLProjectilePoolSubsystem::IsAcquired(const ARLProjectile* Projectile) const
+{
+	return Leases.Contains(Projectile);
+}
+
 void URLProjectilePoolSubsystem::ReleaseProjectile(ARLProjectile* Projectile)
 {
-	if (!IsValid(Projectile))
+	if (!IsValid(Projectile) || Projectile->GetWorld() != GetWorld() || !Leases.Release(Projectile))
 	{
 		return;
 	}
 
 	Projectile->DeactivateForPool();
 	URLPoolDiagnosticsSubsystem::Released(Projectile,TEXT("Projectile"));
-	ProjectilePools.FindOrAdd(Projectile->GetClass()).InactiveProjectiles.AddUnique(Projectile);
+	auto& Inactive = ProjectilePools.FindOrAdd(Projectile->GetClass()).InactiveProjectiles;
+	if (RLPoolStorage::CanRetain(Inactive.Num())) { Inactive.Add(Projectile); }
+	else { Projectile->Destroy(); }
 }
 
 ARLProjectile* URLProjectilePoolSubsystem::SpawnProjectile(

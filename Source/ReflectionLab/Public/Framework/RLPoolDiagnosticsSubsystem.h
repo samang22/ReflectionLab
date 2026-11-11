@@ -15,7 +15,7 @@ struct FRLPoolSnapshot
 	int64 Released = 0;
 };
 
-// Weak inventory never keeps pooled actors alive. Counters cover the explicit
+// Weak inventory never keeps pooled objects alive. Counters cover the explicit
 // measurement window, including prewarming performed inside that window.
 UCLASS()
 class REFLECTIONLAB_API URLPoolDiagnosticsSubsystem : public UWorldSubsystem
@@ -23,9 +23,10 @@ class REFLECTIONLAB_API URLPoolDiagnosticsSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
-	static void Created(AActor* Actor, FName Pool);
-	static void Acquired(AActor* Actor, FName Pool, bool bReused);
-	static void Released(AActor* Actor, FName Pool);
+	static void Created(UObject* Actor, FName Pool);
+	static void Acquired(UObject* Actor, FName Pool, bool bReused);
+	static void Released(UObject* Actor, FName Pool);
+	static void Retired(UObject* Object, FName Pool);
 	void StartMeasurement();
 	void StopMeasurement();
 	void WriteSnapshot();
@@ -35,8 +36,8 @@ private:
 	UFUNCTION() void HandleActorDestroyed(AActor* Actor);
 	struct FInventory
 	{
-		TSet<TWeakObjectPtr<AActor>> All;
-		TSet<TWeakObjectPtr<AActor>> Active;
+		TSet<TWeakObjectPtr<UObject>> All;
+		TSet<TWeakObjectPtr<UObject>> Active;
 		FRLPoolSnapshot Counters;
 	};
 	TMap<FName,FInventory> Pools;
