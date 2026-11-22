@@ -37,23 +37,32 @@ def save(asset):
         raise RuntimeError('Could not save: ' + asset.get_path_name())
 
 
+stats = data_asset('DA_RobotMinion', unreal.RLRobotMinionDataAsset)
 laser_path = root + '/Data/Enemies/DA_RobotMinionLaser'
-new_laser = load_boss_asset(laser_path) is None
-laser = data_asset('DA_RobotMinionLaser', unreal.RLBossLaserDataAsset)
+laser = stats.get_editor_property('laser_settings') or load_boss_asset(laser_path)
+new_laser = laser is None
 if new_laser:
+    laser = unreal.new_object(unreal.RLBossLaserDataAsset, outer=stats)
     for name, value in (('preparation_duration', 1.5), ('firing_duration', 0.2),
                         ('cooldown', 6.0), ('length', 1800.0), ('width', 35.0)):
         laser.set_editor_property(name, value)
-laser.set_editor_property('beam_material', beam_material)
-laser.set_editor_property('decal_material', laser_material)
-save(laser)
-stats = data_asset('DA_RobotMinion', unreal.RLRobotMinionDataAsset)
-stats.set_editor_property('projectile_definition', projectile)
-stats.set_editor_property('laser_settings', laser)
+    laser.set_editor_property('beam_material', beam_material)
+    laser.set_editor_property('decal_material', laser_material)
+if not stats.get_editor_property('projectile_definition'):
+    stats.set_editor_property('projectile_definition', projectile)
+if stats.get_editor_property('laser_settings') != laser:
+    stats.set_editor_property('laser_settings', laser)
+movement = stats.get_editor_property('movement_settings')
+if not movement:
+    movement = unreal.load_asset(root + '/Data/Enemies/DA_RobotMinionMovement') if lib.does_asset_exist(
+        root + '/Data/Enemies/DA_RobotMinionMovement') else None
+    if not movement:
+        movement = unreal.new_object(unreal.RLEnemyMovementDataAsset, outer=stats)
+        movement.set_editor_property('moving_enemy_ratio', 0.0)
+        stats.set_editor_property('movement_settings', movement)
+if not stats.consolidate_settings(movement):
+    raise RuntimeError('Could not consolidate minion settings')
 save(stats)
-movement = data_asset('DA_RobotMinionMovement', unreal.RLEnemyMovementDataAsset)
-movement.set_editor_property('moving_enemy_ratio', 0.0)
-save(movement)
 path = root + '/Gameplay/Enemies/BP_RLRobotMinion'
 minion = load_boss_asset(path)
 if minion is None:
@@ -89,7 +98,7 @@ for component in components(minion):
     elif isinstance(component, unreal.CapsuleComponent):
         component.set_capsule_size(24.0, 44.0)
     elif isinstance(component, unreal.RLEnemyMovementComponent):
-        component.set_editor_property('movement_settings', movement)
+        component.set_editor_property('movement_settings', None)
     elif isinstance(component, unreal.RLEnemySpawnVisualComponent):
         # Preserve the optional summon presentation on subsequent setup runs.
         presentation_material = load_boss_asset(root + '/Art/Materials/Characters/M_RobotMinionSpawn')

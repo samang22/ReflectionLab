@@ -9,6 +9,7 @@
 #include "Enemies/Components/RLBossAimComponent.h"
 #include "Enemies/Components/RLBossLaserComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -35,6 +36,11 @@ ARLRobotMinionCharacter::ARLRobotMinionCharacter()
 
 void ARLRobotMinionCharacter::BeginPlay()
 {
+	// The base class reads movement settings during initialization.
+	if (Settings && Settings->MovementSettings)
+	{
+		EnemyMovementComponent->MovementSettings = Settings->MovementSettings;
+	}
 	if (GetMesh()->DoesSocketExist(TEXT("muzzle")))
 	{
 		MuzzlePoint->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("muzzle"));

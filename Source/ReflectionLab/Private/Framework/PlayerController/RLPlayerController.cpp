@@ -546,7 +546,8 @@ bool ARLPlayerController::IsGameplayInputAllowed() const
 		? GetWorld()->GetAuthGameMode<ARLGameModeBase>()
 		: nullptr;
 	return !bPauseMenuVisible && !TutorialFlow->IsPromptVisible() && !UGameplayStatics::IsGamePaused(this) &&
-		(!GameMode || GameMode->GetRunState() == ERLRunState::PlayingRound);
+		(!GameMode || GameMode->GetRunState() == ERLRunState::PlayingRound ||
+			GameMode->GetRunState() == ERLRunState::AwaitingExit);
 }
 
 void ARLPlayerController::DismissTutorialPrompt() { TutorialFlow->DismissTutorialPrompt(); }

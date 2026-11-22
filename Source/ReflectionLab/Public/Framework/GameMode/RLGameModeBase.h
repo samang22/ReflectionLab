@@ -14,6 +14,7 @@ class URLRunRewardDataAsset;
 class URLArenaExperimentDataAsset;
 class URLArenaExperimentComponent;
 class URLCombatPacingComponent;
+class URLChamberExitComponent;
 struct FRLDifficultyPhase;
 struct FRLWaveDefinition;
 struct FRLRoundDefinition;
@@ -30,6 +31,7 @@ enum class ERLRunState : uint8
 	RunCompleted,
 	GameOver,
 	CampaignCleared,
+	AwaitingExit,
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -64,6 +66,8 @@ class REFLECTIONLAB_API ARLGameModeBase : public AGameModeBase
 
 public:
 	ARLGameModeBase();
+	// Called by the one-way exit after a valid outward crossing.
+	void EnterNextChamber();
 	URLArenaExperimentDataAsset* GetCurrentArenaExperiment() const;
 	FText GetArenaExperimentStatus() const;
 	virtual void InitGame(
@@ -203,6 +207,8 @@ public:
 	FRLWaveChangedSignature OnWaveChanged;
 
 protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Run|Chamber Travel")
+	TObjectPtr<URLChamberExitComponent> ChamberExit;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Run|Combat Pacing")
 	TObjectPtr<URLCombatPacingComponent> CombatPacing;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Run|Experiments")
@@ -257,6 +263,7 @@ private:
 	friend class FRLShortRoundsTest;
 	friend class FRLTutorialRewardTest;
 	bool bShortRoundsPrepared = false;
+	bool bEnterFromChamber = false;
 	void SetRunState(ERLRunState NewState);
 	const FRLRoundDefinition* GetCurrentRoundDefinition() const;
 	int32 ResolveStartingRoundIndex() const;

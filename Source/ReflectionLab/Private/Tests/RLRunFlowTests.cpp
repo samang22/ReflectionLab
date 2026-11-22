@@ -2,6 +2,7 @@
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Framework/RLArenaExperimentComponent.h"
 #include "Framework/RLWaveDefinitionResolver.h"
+#include "Framework/RLChamberExitComponent.h"
 #include "Data/RLArenaExperimentDataAsset.h"
 
 #include "Combat/RLProjectile.h"
@@ -160,6 +161,53 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 		TestRewards->ResetRunRewards();
 		TestEqual(TEXT("Reset restores base max HP"), Player->GetMaxHealth(), BaseHealth);
 		TestFalse(TEXT("Reset clears recovery reward"), Player->HasPerfectRecoveryReward());
+
+		// Exercise the real reward -> exit -> countdown path, without new test-only access.
+		Mode->RunDefinition->Rounds.Reset();
+		Mode->RunDefinition->Rounds.AddDefaulted(2);
+		Mode->RunDefinition->Rounds[0].IntermissionDurationSeconds = 3; // Legacy asset values must not delay the exit.
+		Mode->RoundCountdownDuration = 30;
+		Mode->CurrentRoundIndex = 0;
+		Mode->bTutorialOnlyMode = false;
+		Mode->RunState = ERLRunState::PlayingRound;
+		Mode->ChamberExit->OnExitReached.AddUObject(Mode, &ARLGameModeBase::EnterNextChamber);
+		Mode->FinishRound();
+		TestTrue(TEXT("Combat completion waits for a reward"), Mode->IsChoosingReward());
+		TestFalse(TEXT("Exit unavailable before reward selection"), Mode->ChamberExit->IsExitOpen());
+		TestTrue(TEXT("Main-game reward selected"), Mode->SelectReward(0));
+		TestTrue(TEXT("Reward now waits for walking, not automatic progression"), Mode->RunState == ERLRunState::AwaitingExit);
+		TestEqual(TEXT("Round unchanged while awaiting exit"), Mode->CurrentRoundIndex, 0);
+		Mode->ChamberExit->TickComponent(60, LEVELTICK_All, nullptr);
+		TestEqual(TEXT("Waiting alone never advances the round"), Mode->CurrentRoundIndex, 0);
+		const FVector Gate = Mode->ChamberExit->GetExitLocation();
+		const FVector Forward = Gate.GetSafeNormal2D();
+		const FVector Side(-Forward.Y, Forward.X, 0);
+		auto SampleExit = [&](const FVector& Position)
+		{
+			Player->SetActorLocation(Position, false, nullptr, ETeleportType::TeleportPhysics);
+			Mode->ChamberExit->TickComponent(0.016f, LEVELTICK_All, nullptr);
+		};
+		SampleExit(Gate + Forward * 150 + Side * 600);
+		SampleExit(Gate - Forward * 150);
+		TestTrue(TEXT("Reverse crossing cannot advance"), Mode->RunState == ERLRunState::AwaitingExit);
+		SampleExit(Gate - Forward * 150 + Side * 600);
+		SampleExit(Gate + Forward * 150 + Side * 600);
+		TestTrue(TEXT("Crossing outside gate width cannot advance"), Mode->RunState == ERLRunState::AwaitingExit);
+		SampleExit(Gate - Forward * 150);
+		SampleExit(Gate + Forward * 150);
+		TestTrue(TEXT("Outward crossing starts next-round countdown"), Mode->RunState == ERLRunState::Countdown);
+		TestEqual(TEXT("Exit advances exactly one round"), Mode->CurrentRoundIndex, 1);
+		TestFalse(TEXT("Exit consumed after crossing"), Mode->ChamberExit->IsExitOpen());
+		const FVector2D Entry = Mode->RunDefinition->ChamberTravel.EntryOffset;
+		TestTrue(TEXT("Player arrives at opposite entry"), FVector::Dist2D(Player->GetActorLocation(), FVector(Entry.X, Entry.Y, 0)) < 5);
+		Mode->EnterNextChamber();
+		TestEqual(TEXT("Duplicate requests cannot skip rounds"), Mode->CurrentRoundIndex, 1);
+		Mode->RunState = ERLRunState::PlayingRound;
+		Mode->FinishRound();
+		TestTrue(TEXT("Final round retains campaign clear choice"), Mode->RunState == ERLRunState::CampaignCleared);
+		TestFalse(TEXT("No exit at final campaign clear"), Mode->ChamberExit->IsExitOpen());
+		Mode->StopRun();
+		TestFalse(TEXT("Stop run cleans exit"), Mode->ChamberExit->IsExitOpen());
 	}
 	World->DestroyWorld(false);
 	GEngine->DestroyWorldContext(World);

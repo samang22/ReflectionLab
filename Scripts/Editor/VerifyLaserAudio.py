@@ -2,7 +2,7 @@
 import unreal
 
 boss = unreal.load_asset('/Game/ReflectionLab/Data/Enemies/DA_RobotBoss')
-minion = unreal.load_asset('/Game/ReflectionLab/Data/Enemies/DA_RobotMinionLaser')
+minion = unreal.load_asset('/Game/ReflectionLab/Data/Enemies/DA_RobotMinion').get_editor_property('laser_settings')
 for label, data in [('boss', boss.get_editor_property('laser')), ('minion', minion)]:
     for prop, name in [('charge_sound', 'LaserCharge'), ('fire_sound', 'LaserFire')]:
         sound = data.get_editor_property(prop)

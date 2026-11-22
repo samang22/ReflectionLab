@@ -37,10 +37,10 @@ for name in ['LaserCharge', 'LaserFire']:
     sounds.append(sound)
 
 boss = unreal.load_asset('/Game/ReflectionLab/Data/Enemies/DA_RobotBoss')
-minion = unreal.load_asset('/Game/ReflectionLab/Data/Enemies/DA_RobotMinionLaser')
+minion = unreal.load_asset('/Game/ReflectionLab/Data/Enemies/DA_RobotMinion')
 if not boss or not minion:
     raise RuntimeError('Laser settings missing')
-for settings in [boss.get_editor_property('laser'), minion]:
+for settings in [boss.get_editor_property('laser'), minion.get_editor_property('laser_settings')]:
     settings.set_editor_property('charge_sound', sounds[0])
     settings.set_editor_property('fire_sound', sounds[1])
     settings.set_editor_property('charge_volume', 0.45)

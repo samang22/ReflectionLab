@@ -2,6 +2,7 @@
 #include "Framework/RLArenaExperimentComponent.h"
 #include "Framework/RLWaveDefinitionResolver.h"
 #include "Framework/RLCombatPacingComponent.h"
+#include "Framework/RLChamberExitComponent.h"
 #include "Data/RLArenaExperimentDataAsset.h"
 
 #include "Combat/RLProjectile.h"
@@ -19,6 +20,7 @@
 #include "Player/RLPlayerCharacter.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "Player/Components/RLRunRewardComponent.h"
+#include "Player/Components/RLDodgeRollComponent.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -26,6 +28,7 @@
 
 ARLGameModeBase::ARLGameModeBase()
 {
+	ChamberExit = CreateDefaultSubobject<URLChamberExitComponent>(TEXT("ChamberExit"));
 	CombatPacing = CreateDefaultSubobject<URLCombatPacingComponent>(TEXT("CombatPacing"));
 	ArenaExperiment = CreateDefaultSubobject<URLArenaExperimentComponent>(TEXT("ArenaExperiment"));
 	static ConstructorHelpers::FObjectFinder<URLRunDefinitionDataAsset> RunDefinitionFinder(
@@ -60,6 +63,7 @@ void ARLGameModeBase::InitGame(
 void ARLGameModeBase::BeginPlay()
 {
 	Super::BeginPlay();
+	ChamberExit->OnExitReached.AddUObject(this, &ThisClass::EnterNextChamber);
 	CacheEnemySpawners();
 
 	if (bAutoStartRun)
@@ -70,6 +74,8 @@ void ARLGameModeBase::BeginPlay()
 
 void ARLGameModeBase::StartRun()
 {
+	bEnterFromChamber = false;
+	ChamberExit->CloseExit();
 	PrepareShortRounds();
 	if (!RunDefinition || RunDefinition->Rounds.IsEmpty())
 	{
@@ -123,6 +129,8 @@ void ARLGameModeBase::PrepareShortRounds()
 
 void ARLGameModeBase::StopRun()
 {
+	bEnterFromChamber = false;
+	ChamberExit->CloseExit();
 	GetWorldTimerManager().ClearTimer(RoundUpdateTimerHandle);
 	GetWorldTimerManager().ClearTimer(IntermissionTimerHandle);
 	GetWorldTimerManager().ClearTimer(CountdownTimerHandle);
@@ -459,12 +467,26 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 	}
 
 	FVector TargetLocation = ArenaCenterLocation;
+	if (bEnterFromChamber && RunDefinition)
+	{
+		const FVector2D Offset = RunDefinition->ChamberTravel.EntryOffset;
+		TargetLocation += FVector(Offset.X, Offset.Y, 0);
+	}
 	TargetLocation.Z = PlayerCharacter->GetActorLocation().Z;
-	PlayerCharacter->TeleportTo(
+	PlayerCharacter->GetDodgeRollComponent()->StopRoll();
+	const bool bMoved = PlayerCharacter->TeleportTo(
 		TargetLocation,
 		PlayerCharacter->GetActorRotation(),
 		false,
-		true);
+		false);
+	if (!bMoved)
+	{
+		FVector Fallback = ArenaCenterLocation;
+		Fallback.Z = PlayerCharacter->GetActorLocation().Z;
+		PlayerCharacter->TeleportTo(Fallback, PlayerCharacter->GetActorRotation(), false, false);
+		UE_LOG(LogTemp, Warning, TEXT("Chamber entry is obstructed; attempted arena-center fallback."));
+	}
+	bEnterFromChamber = false;
 
 	if (UCharacterMovementComponent* MovementComponent = PlayerCharacter->GetCharacterMovement())
 	{
@@ -755,23 +777,8 @@ void ARLGameModeBase::BeginIntermission()
 	}
 
 	SetRunState(ERLRunState::Intermission);
-	const float IntermissionDuration =
-		FMath::Max(0.0f, RoundDefinition->IntermissionDurationSeconds);
-	IntermissionEndTimeSeconds = GetWorld()
-		? GetWorld()->GetTimeSeconds() + IntermissionDuration
-		: 0.0f;
-	if (IntermissionDuration <= KINDA_SMALL_NUMBER)
-	{
-		FinishIntermission();
-		return;
-	}
-
-	GetWorldTimerManager().SetTimer(
-		IntermissionTimerHandle,
-		this,
-		&ThisClass::FinishIntermission,
-		IntermissionDuration,
-		false);
+	// Reward selection already provides a break; open the exit immediately.
+	FinishIntermission();
 }
 
 void ARLGameModeBase::BuildRewardChoices()
@@ -876,6 +883,26 @@ void ARLGameModeBase::FinishIntermission()
 {
 	GetWorldTimerManager().ClearTimer(IntermissionTimerHandle);
 	IntermissionEndTimeSeconds = 0.0f;
+	if (RunState != ERLRunState::Intermission) { return; }
+	if (RunDefinition && RunDefinition->ChamberTravel.bWalkToExit && !IsCurrentRoundTutorial())
+	{
+		ArenaExperiment->ResetExperiment();
+		const auto& Travel = RunDefinition->ChamberTravel;
+		ChamberExit->OpenExit(ArenaCenterLocation, Travel.ExitOffset, Travel.ExitHalfWidth);
+		SetRunState(ERLRunState::AwaitingExit);
+		UE_LOG(LogTemp, Display, TEXT("Round %d: awaiting outward chamber exit crossing."), GetCurrentRoundNumber());
+		return;
+	}
+	EnterNextChamber();
+}
+
+void ARLGameModeBase::EnterNextChamber()
+{
+	const bool bUsingExit = RunState == ERLRunState::AwaitingExit;
+	if ((!bUsingExit && RunState != ERLRunState::Intermission) || !RunDefinition) { return; }
+	bEnterFromChamber = bUsingExit;
+	ChamberExit->CloseExit();
+	if (bUsingExit) { UE_LOG(LogTemp, Display, TEXT("Chamber exit crossed after round %d."), GetCurrentRoundNumber()); }
 	if (IsEndlessRun() && RunDefinition->Rounds.IsValidIndex(CurrentRoundIndex) &&
 		CurrentRoundIndex == RunDefinition->Rounds.Num() - 1 && !IsCurrentRoundTutorial())
 	{
@@ -1162,6 +1189,7 @@ void ARLGameModeBase::SetRunState(ERLRunState NewState)
 	}
 
 	RunState = NewState;
+	if (RunState != ERLRunState::AwaitingExit) { ChamberExit->CloseExit(); }
 	if (RunState != ERLRunState::PlayingRound) { CombatPacing->ResetPacing(); }
 	if ((RunState == ERLRunState::TutorialCompleted ||
 		RunState == ERLRunState::RunCompleted || RunState == ERLRunState::GameOver) &&

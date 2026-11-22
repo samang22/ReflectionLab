@@ -4,7 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "RLEnemyMovementDataAsset.generated.h"
 
-UCLASS(BlueprintType)
+UCLASS(BlueprintType, EditInlineNew)
 class REFLECTIONLAB_API URLEnemyMovementDataAsset : public UDataAsset
 {
 	GENERATED_BODY()

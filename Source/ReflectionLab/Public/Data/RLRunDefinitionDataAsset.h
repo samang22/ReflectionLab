@@ -11,6 +11,21 @@ class ARLEnemyCharacter;
 class URLArenaExperimentDataAsset;
 
 USTRUCT(BlueprintType)
+struct REFLECTIONLAB_API FRLChamberTravelSettings
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Chamber")
+	bool bWalkToExit = true;
+	// Local XY offsets from the game mode's arena center, inside the existing walls.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Chamber")
+	FVector2D ExitOffset = FVector2D(1250, 1250);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Chamber")
+	FVector2D EntryOffset = FVector2D(-1250, -1250);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Chamber", meta=(ClampMin="100"))
+	float ExitHalfWidth = 220;
+};
+
+USTRUCT(BlueprintType)
 struct REFLECTIONLAB_API FRLEnemyHealthMix
 {
 	GENERATED_BODY()
@@ -37,7 +52,8 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Rounds now end after the final wave."))
 	float DurationSeconds = 300.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Round", meta = (ClampMin = "0.0"))
+	// Serialization compatibility only; post-reward progression is now immediate.
+	UPROPERTY(meta = (DeprecatedProperty, DeprecationMessage = "Post-round waiting has been removed."))
 	float IntermissionDurationSeconds = 3.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Instanced, Category = "Round")
@@ -74,6 +90,8 @@ class REFLECTIONLAB_API URLRunDefinitionDataAsset : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Run|Chamber Travel")
+	FRLChamberTravelSettings ChamberTravel;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Run|Combat Pacing")
 	FRLCombatPacingSettings CleanupPacing;
 	// Migration-only source fields. Runtime uses FRLRoundDefinition exclusively.

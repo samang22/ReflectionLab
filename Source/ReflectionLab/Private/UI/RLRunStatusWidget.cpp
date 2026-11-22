@@ -612,6 +612,11 @@ void URLRunStatusWidget::UpdateStateText()
 	case ERLRunState::RewardSelection:
 		StateText->SetVisibility(ESlateVisibility::Collapsed);
 		break;
+	case ERLRunState::AwaitingExit:
+		SetStateMessage(
+			NSLOCTEXT("ReflectionLab", "WalkToChamberExit", "WALK THROUGH THE CYAN EXIT"),
+			FLinearColor(0.1f, 0.9f, 1.0f), 36);
+		break;
 	case ERLRunState::Intermission:
 		if (RoundClearMessageRemaining > 0.0f)
 		{
@@ -626,7 +631,7 @@ void URLRunStatusWidget::UpdateStateText()
 		{
 			SetStateMessage(
 				FText::FromString(FString::Printf(
-					TEXT("NEXT TEST IN %d"),
+					TEXT("PREPARING NEXT CHAMBER  %d"),
 					FMath::CeilToInt(BoundGameMode->GetIntermissionRemainingSeconds()))),
 				FLinearColor(1.0f, 0.75f, 0.15f),
 				48);

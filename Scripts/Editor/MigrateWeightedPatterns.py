@@ -7,9 +7,13 @@ Reward Count -> Weight is handled by the project's CoreRedirects on load.
 import unreal
 
 ROOT = "/Game/ReflectionLab/Data/Difficulty"
+run = unreal.load_asset(f"{ROOT}/DA_DefaultRun")
+uses_embedded_schedules = bool(run and run.get_editor_property("explicit_round_layout"))
 schedules = []
 for number in range(1, 6):
     path = f"{ROOT}/DA_Round{number:02d}_Difficulty"
+    if uses_embedded_schedules and not unreal.EditorAssetLibrary.does_asset_exist(path):
+        continue
     asset = unreal.load_asset(path)
     if not isinstance(asset, unreal.RLDifficultyScheduleDataAsset):
         raise RuntimeError(f"Campaign schedule is missing: {path}")
