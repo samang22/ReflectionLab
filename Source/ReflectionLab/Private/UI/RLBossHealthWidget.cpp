@@ -10,6 +10,8 @@
 #include "Enemies/Components/RLBossOverloadComponent.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "EngineUtils.h"
+#include "Engine/World.h"
+#include "Framework/GameMode/RLGameModeBase.h"
 
 void URLBossHealthWidget::NativeOnInitialized()
 {
@@ -34,7 +36,12 @@ void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	if (!GetOwningPlayerPawn()) { Panel->SetVisibility(ESlateVisibility::Collapsed); return; }
-	if (!BoundBoss.IsValid() || !BoundBoss->IsPoolActive())
+	const auto* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ARLGameModeBase>() : nullptr;
+	if (Mode && Mode->IsLinearCampaign())
+	{
+		BoundBoss = Mode->GetChamberBoss();
+	}
+	else if (!BoundBoss.IsValid() || !BoundBoss->IsPoolActive())
 	{
 		BoundBoss.Reset();
 		SearchDelay -= InDeltaTime;
@@ -47,7 +54,7 @@ void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 			}
 		}
 	}
-	ARLRobotBossCharacter* Boss = BoundBoss.Get();
+	ARLEnemyCharacter* Boss = BoundBoss.Get();
 	URLHealthComponent* Health = Boss ? Boss->FindComponentByClass<URLHealthComponent>() : nullptr;
 	if (!Boss || Boss->IsSpawning() || !Health || Health->IsDead())
 	{

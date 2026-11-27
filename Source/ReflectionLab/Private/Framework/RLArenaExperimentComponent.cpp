@@ -13,7 +13,7 @@ URLArenaExperimentComponent::URLArenaExperimentComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
-void URLArenaExperimentComponent::Configure(URLArenaExperimentDataAsset* Data)
+void URLArenaExperimentComponent::Configure(URLArenaExperimentDataAsset* Data, const ULevel* Room)
 {
 	// Persistent arenas retain camera/player position across waves of the same round.
 	if (Data && Settings == Data && (Data->Type == ERLArenaExperimentType::MirrorArena ||
@@ -26,7 +26,7 @@ void URLArenaExperimentComponent::Configure(URLArenaExperimentDataAsset* Data)
 	if (Data->Type == ERLArenaExperimentType::MirrorArena)
 	{
 		if (!MirrorArena) { MirrorArena = NewObject<URLMirrorArenaComponent>(GetOwner()); MirrorArena->RegisterComponent(); }
-		if (MirrorArena->Configure(Data)) { Settings = Data; SetComponentTickEnabled(true); }
+		if (MirrorArena->Configure(Data, Room)) { Settings = Data; SetComponentTickEnabled(true); }
 		return;
 	}
 	if (Data->Type == ERLArenaExperimentType::AccelerationField || Data->Type == ERLArenaExperimentType::RefractionGate)
@@ -44,7 +44,7 @@ void URLArenaExperimentComponent::Configure(URLArenaExperimentDataAsset* Data)
 		return;
 	}
 	if (!Crossfire) { Crossfire = NewObject<URLCrossfireExperimentComponent>(GetOwner()); Crossfire->RegisterComponent(); }
-	Crossfire->Configure(Data);
+	Crossfire->Configure(Data, Room);
 	if (Crossfire->HasActiveExperiment()) { Settings = Data; SetComponentTickEnabled(true); }
 }
 

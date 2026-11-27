@@ -3,6 +3,7 @@
 #include "Framework/RLWaveDefinitionResolver.h"
 #include "Framework/RLCombatPacingComponent.h"
 #include "Framework/RLChamberExitComponent.h"
+#include "Framework/RLLinearChamberComponent.h"
 #include "Data/RLArenaExperimentDataAsset.h"
 
 #include "Combat/RLProjectile.h"
@@ -28,6 +29,9 @@
 
 ARLGameModeBase::ARLGameModeBase()
 {
+	LinearChamber = CreateDefaultSubobject<URLLinearChamberComponent>(TEXT("LinearChamber"));
+	LinearRunDefinition = TSoftObjectPtr<URLRunDefinitionDataAsset>(FSoftObjectPath(
+		TEXT("/Game/ReflectionLab/Data/Difficulty/DA_LinearRun.DA_LinearRun")));
 	ChamberExit = CreateDefaultSubobject<URLChamberExitComponent>(TEXT("ChamberExit"));
 	CombatPacing = CreateDefaultSubobject<URLCombatPacingComponent>(TEXT("CombatPacing"));
 	ArenaExperiment = CreateDefaultSubobject<URLArenaExperimentComponent>(TEXT("ArenaExperiment"));
@@ -42,11 +46,52 @@ ARLGameModeBase::ARLGameModeBase()
 URLArenaExperimentDataAsset* ARLGameModeBase::GetCurrentArenaExperiment() const
 {
 	const auto* Round = GetCurrentRoundDefinition();
-	return Round && !Round->bIsTutorial && !Round->EnemyClass ? Round->Experiment.Get() : nullptr;
+	return Round && !Round->bIsTutorial && (!Round->EnemyClass || IsLinearCampaign()) ? Round->Experiment.Get() : nullptr;
+}
+
+bool ARLGameModeBase::IsLinearCampaign() const
+{
+	return !bTutorialOnlyMode && RunDefinition && !RunDefinition->Rounds.IsEmpty() &&
+		(!RunDefinition->Rounds[0].RoomLevel.IsNull() ||
+		 RunDefinition->Rounds[0].ChamberEncounter == ERLChamberEncounter::Training);
+}
+
+ARLEnemyCharacter* ARLGameModeBase::GetChamberBoss() const { return LinearChamber->GetBoss(); }
+
+FBox2D ARLGameModeBase::GetCampaignProjectilePlayArea() const
+{
+	return IsLinearCampaign() ? LinearChamber->GetProjectilePlayArea() : FBox2D(ForceInit);
+}
+
+bool ARLGameModeBase::TryGetExitGuideTarget(const FVector& PlayerLocation, FVector& OutTarget) const
+{
+	if (RunState != ERLRunState::AwaitingExit || !ChamberExit->IsExitOpen())
+	{
+		return false;
+	}
+	OutTarget = IsLinearCampaign()
+		? LinearChamber->GetExitGuideTarget(PlayerLocation)
+		: ChamberExit->GetExitLocation() + FVector(0, 0, 150);
+	return true;
 }
 
 FText ARLGameModeBase::GetArenaExperimentStatus() const
 {
+	const auto* Round = GetCurrentRoundDefinition();
+	if (IsLinearCampaign() && Round)
+	{
+		switch (Round->ChamberEncounter)
+		{
+		case ERLChamberEncounter::Explosion:
+			return NSLOCTEXT("ReflectionLab", "ExplosiveChamber", "EXPLOSION  /  RETURN THE BLAST INTO THE GROUP");
+		case ERLChamberEncounter::Rhythm:
+			return NSLOCTEXT("ReflectionLab", "RhythmChamber", "RHYTHM  /  PARRY BLUE LANES, ROLL THROUGH RED");
+		case ERLChamberEncounter::FinalBoss:
+			return NSLOCTEXT("ReflectionLab", "FinalChamber", "FINAL TEST  /  DODGE THE BEAM AND RETURN TURRET FIRE");
+		default:
+			break;
+		}
+	}
 	return ArenaExperiment ? ArenaExperiment->GetStatusText() : FText::GetEmpty();
 }
 
@@ -58,6 +103,10 @@ void ARLGameModeBase::InitGame(
 	Super::InitGame(MapName, Options, ErrorMessage);
 	const FString RunMode = UGameplayStatics::ParseOption(Options, TEXT("RunMode"));
 	bTutorialOnlyMode = RunMode.Equals(TEXT("Tutorial"), ESearchCase::IgnoreCase);
+	if (!bTutorialOnlyMode && !LinearRunDefinition.IsNull())
+	{
+		if (auto* Campaign = LinearRunDefinition.LoadSynchronous()) { RunDefinition = Campaign; }
+	}
 }
 
 void ARLGameModeBase::BeginPlay()
@@ -74,6 +123,8 @@ void ARLGameModeBase::BeginPlay()
 
 void ARLGameModeBase::StartRun()
 {
+	bAwaitingChamberEntry = false;
+	LinearChamber->ClearEncounter();
 	bEnterFromChamber = false;
 	ChamberExit->CloseExit();
 	PrepareShortRounds();
@@ -109,7 +160,31 @@ void ARLGameModeBase::StartRun()
 	{
 		CleanupRoundActors(*FirstRound);
 	}
+	if (IsLinearCampaign())
+	{
+		ContinueCampaignStart(StartingRoundIndex, GetWorld()->GetRealTimeSeconds() + 20.0);
+		return;
+	}
 	BeginRoundCountdown(StartingRoundIndex);
+}
+
+void ARLGameModeBase::ContinueCampaignStart(int32 RoundIndex, double Deadline)
+{
+	const ERLCampaignRoomLoad Result = LinearChamber->LoadRooms(RunDefinition->Rounds);
+	if (Result == ERLCampaignRoomLoad::Ready)
+	{
+		BeginRoundCountdown(RoundIndex);
+		return;
+	}
+	if (Result == ERLCampaignRoomLoad::Loading && GetWorld()->GetRealTimeSeconds() < Deadline)
+	{
+		GetWorldTimerManager().SetTimer(CountdownTimerHandle,
+			FTimerDelegate::CreateUObject(this, &ThisClass::ContinueCampaignStart, RoundIndex, Deadline),
+			0.05f, false);
+		return;
+	}
+	UE_LOG(LogTemp, Error, TEXT("Campaign startup could not finish loading the room levels."));
+	StopRun();
 }
 
 void ARLGameModeBase::PrepareShortRounds()
@@ -129,6 +204,9 @@ void ARLGameModeBase::PrepareShortRounds()
 
 void ARLGameModeBase::StopRun()
 {
+	bAwaitingChamberEntry = false;
+	LinearChamber->ClearEncounter();
+	LinearChamber->ResetRoomCamera();
 	bEnterFromChamber = false;
 	ChamberExit->CloseExit();
 	GetWorldTimerManager().ClearTimer(RoundUpdateTimerHandle);
@@ -164,7 +242,7 @@ void ARLGameModeBase::RestartRun()
 		return;
 	}
 
-	// Restarting tutorial-only mode should not silently switch to the main run.
+	// Preserve the selected mode when restarting the map.
 	UGameplayStatics::OpenLevel(this, CurrentLevelName, true,
 		bTutorialOnlyMode ? TEXT("RunMode=Tutorial") : TEXT("RunMode=Main"));
 }
@@ -243,7 +321,7 @@ int32 ARLGameModeBase::GetRoundCount() const
 	int32 RoundCount = 0;
 	for (const FRLRoundDefinition& RoundDefinition : RunDefinition->Rounds)
 	{
-		if (!RoundDefinition.bIsTutorial)
+		if (IsLinearCampaign() || !RoundDefinition.bIsTutorial)
 		{
 			++RoundCount;
 		}
@@ -293,7 +371,7 @@ int32 ARLGameModeBase::GetCurrentRoundNumber() const
 	int32 RoundNumber = 0;
 	for (int32 Index = 0; Index <= CurrentRoundIndex; ++Index)
 	{
-		if (!RunDefinition->Rounds[Index].bIsTutorial)
+		if (IsLinearCampaign() || !RunDefinition->Rounds[Index].bIsTutorial)
 		{
 			++RoundNumber;
 		}
@@ -428,7 +506,18 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex)
 
 	CacheEnemySpawners();
 	StopEnemySpawners();
-	ResetPlayerToArenaCenter();
+	if (IsLinearCampaign())
+	{
+		if (!LinearChamber->PrepareRoom(RoundIndex, bEnterFromChamber))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Campaign entry could not activate round %d."), RoundIndex + 1);
+			StopRun();
+			return;
+		}
+		if (!bEnterFromChamber) { ResetPlayerToArenaCenter(); }
+		bEnterFromChamber = false;
+	}
+	else { ResetPlayerToArenaCenter(); }
 	CurrentRoundIndex = RoundIndex;
 	SetTutorialEnemyMovementLocked(RunDefinition->Rounds[RoundIndex].bIsTutorial);
 	CurrentPhaseIndex = INDEX_NONE;
@@ -466,13 +555,15 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 		return;
 	}
 
-	FVector TargetLocation = ArenaCenterLocation;
+	FVector TargetLocation = IsLinearCampaign()
+		? LinearChamber->GetSpawnTransform(TEXT("PlayerSpawnPoint")).GetLocation()
+		: ArenaCenterLocation;
 	if (bEnterFromChamber && RunDefinition)
 	{
 		const FVector2D Offset = RunDefinition->ChamberTravel.EntryOffset;
 		TargetLocation += FVector(Offset.X, Offset.Y, 0);
 	}
-	TargetLocation.Z = PlayerCharacter->GetActorLocation().Z;
+	if (!IsLinearCampaign()) { TargetLocation.Z = PlayerCharacter->GetActorLocation().Z; }
 	PlayerCharacter->GetDodgeRollComponent()->StopRoll();
 	const bool bMoved = PlayerCharacter->TeleportTo(
 		TargetLocation,
@@ -481,7 +572,8 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 		false);
 	if (!bMoved)
 	{
-		FVector Fallback = ArenaCenterLocation;
+		FVector Fallback = IsLinearCampaign() && LinearChamber->FindRoomMarker(TEXT("RoomRoot"))
+			? LinearChamber->FindRoomMarker(TEXT("RoomRoot"))->GetActorLocation() : ArenaCenterLocation;
 		Fallback.Z = PlayerCharacter->GetActorLocation().Z;
 		PlayerCharacter->TeleportTo(Fallback, PlayerCharacter->GetActorRotation(), false, false);
 		UE_LOG(LogTemp, Warning, TEXT("Chamber entry is obstructed; attempted arena-center fallback."));
@@ -524,6 +616,7 @@ void ARLGameModeBase::StartRound(int32 RoundIndex)
 	CountdownEndTimeSeconds = 0.0f;
 	RoundStartTimeSeconds = GetWorld()->GetTimeSeconds();
 	BindPlayerStats();
+	if (IsLinearCampaign()) { LinearChamber->MarkActive(); }
 	SetRunState(ERLRunState::PlayingRound);
 	BeginWave(0);
 
@@ -610,7 +703,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	}
 
 	URLArenaExperimentDataAsset* Experiment = GetCurrentArenaExperiment();
-	ArenaExperiment->Configure(Experiment);
+	ArenaExperiment->Configure(Experiment, IsLinearCampaign() ? LinearChamber->GetActiveLevel() : nullptr);
 	if (!ArenaExperiment->HasActiveExperiment()) { Experiment = nullptr; }
 	const FRLWaveDefinition WaveDefinition = RLWaveDefinitionResolver::Resolve(
 		Schedule->Waves[WaveIndex], *RoundDefinition, GetRoundAttackFrequencyMultiplier(), Experiment);
@@ -635,6 +728,8 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	}
 
 	const bool bTutorialRound = RoundDefinition->bIsTutorial;
+	const bool bChamber = IsLinearCampaign() && !bTutorialRound;
+	const auto Encounter = RoundDefinition->ChamberEncounter;
 	const int32 RequestedEnemyCount = bTutorialRound
 		? 1
 		: FMath::Max(1, WaveDefinition.EnemyCount);
@@ -645,7 +740,15 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 		for (int32 Attempt = 0; Attempt < ValidSpawners.Num(); ++Attempt)
 		{
 			const int32 SpawnerIndex = (EnemyIndex + Attempt) % ValidSpawners.Num();
-			if (Experiment && (Experiment->Type == ERLArenaExperimentType::Crossfire || Experiment->Type == ERLArenaExperimentType::MirrorArena ||
+			if (IsLinearCampaign())
+			{
+				const bool bBoss = bTutorialRound || EnemyIndex == RequestedEnemyCount - 1;
+				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(
+					LinearChamber->GetSpawnTransform(bBoss ? TEXT("BossSpawnPoint") : TEXT("EnemySpawnPoint"),
+						bBoss ? 0 : EnemyIndex));
+			}
+			else if (Experiment && (Experiment->Type == ERLArenaExperimentType::Crossfire ||
+				Experiment->Type == ERLArenaExperimentType::MirrorArena ||
 				(Experiment->Type == ERLArenaExperimentType::AccelerationField && Experiment->Acceleration.bEnableReturnBarriers)))
 			{
 				FTransform ExperimentSpawn;
@@ -671,6 +774,19 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 					SpawnedEnemy->SetTutorialCombatControlled(true);
 					SpawnedEnemy->SetTutorialInvulnerable(true);
 				}
+				if (bChamber && EnemyIndex == RequestedEnemyCount - 1)
+				{
+					if (Encounter != ERLChamberEncounter::FinalBoss)
+					{
+						SpawnedEnemy->FindComponentByClass<URLHealthComponent>()->InitializeHealth(
+							FMath::Max(1.0f, RoundDefinition->ChamberBossHealth));
+					}
+					LinearChamber->BeginEncounter(Encounter, SpawnedEnemy);
+				}
+				else if (bChamber && Encounter == ERLChamberEncounter::Explosion)
+				{
+					SpawnedEnemy->SetTutorialMovementLocked(true);
+				}
 				bSpawned = true;
 				break;
 			}
@@ -691,7 +807,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 			RequestedEnemyCount,
 			SpawnedEnemyCount);
 	}
-	CombatPacing->Configure(RunDefinition->CleanupPacing, !bTutorialRound && !RoundDefinition->EnemyClass);
+	CombatPacing->Configure(RunDefinition->CleanupPacing, !bChamber && !bTutorialRound && !RoundDefinition->EnemyClass);
 }
 
 void ARLGameModeBase::FinishRound()
@@ -705,8 +821,10 @@ void ARLGameModeBase::FinishRound()
 		SetRunState(ERLRunState::RunCompleted);
 		return;
 	}
+	if (IsLinearCampaign()) { LinearChamber->MarkCleared(); }
 	if (RoundDefinition->bIsTutorial)
 	{
+		if (IsLinearCampaign()) { RoundsCleared = GetCurrentRoundNumber(); }
 		StopEnemySpawners();
 		TutorialEnemy.Reset();
 		SetTutorialEnemyMovementLocked(false);
@@ -731,11 +849,12 @@ void ARLGameModeBase::FinishRound()
 
 	if (!RunDefinition || (CurrentRoundIndex + 1 >= RunDefinition->Rounds.Num() && !IsEndlessRun()))
 	{
+		if (IsLinearCampaign()) { LinearChamber->MarkCompleted(); }
 		SetRunState(RunDefinition && RunDefinition->bRepeatFinalRound && !bTutorialOnlyMode
 			? ERLRunState::CampaignCleared : ERLRunState::RunCompleted);
 		return;
 	}
-	if (!RoundDefinition->bIsTutorial)
+	if (!IsLinearCampaign() || RoundDefinition->bOfferChamberReward)
 	{
 		BeginRewardSelection();
 		return;
@@ -749,7 +868,7 @@ void ARLGameModeBase::BeginRewardSelection()
 	if (PendingRewardChoices.Num() < 3)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Reward selection skipped: insufficient reward choices."));
-		if (IsCurrentRoundTutorial())
+		if (IsCurrentRoundTutorial() && !IsLinearCampaign())
 		{
 			SetRunState(ERLRunState::TutorialCompleted);
 			return;
@@ -884,11 +1003,24 @@ void ARLGameModeBase::FinishIntermission()
 	GetWorldTimerManager().ClearTimer(IntermissionTimerHandle);
 	IntermissionEndTimeSeconds = 0.0f;
 	if (RunState != ERLRunState::Intermission) { return; }
-	if (RunDefinition && RunDefinition->ChamberTravel.bWalkToExit && !IsCurrentRoundTutorial())
+	if (IsLinearCampaign() || (RunDefinition && RunDefinition->ChamberTravel.bWalkToExit && !IsCurrentRoundTutorial()))
 	{
 		ArenaExperiment->ResetExperiment();
 		const auto& Travel = RunDefinition->ChamberTravel;
-		ChamberExit->OpenExit(ArenaCenterLocation, Travel.ExitOffset, Travel.ExitHalfWidth);
+		if (IsLinearCampaign())
+		{
+			const AActor* Exit = LinearChamber->GetExitThreshold();
+			if (!Exit)
+			{
+				UE_LOG(LogTemp, Error, TEXT("Campaign round %d has no exit threshold."), GetCurrentRoundNumber());
+				StopRun();
+				return;
+			}
+			LinearChamber->OpenRoomExit();
+			ChamberExit->OpenExit(Exit->GetActorLocation(), FVector2D::ZeroVector,
+				LinearChamber->GetGateHalfWidth(Exit), Exit->GetActorForwardVector(), false);
+		}
+		else { ChamberExit->OpenExit(ArenaCenterLocation, Travel.ExitOffset, Travel.ExitHalfWidth); }
 		SetRunState(ERLRunState::AwaitingExit);
 		UE_LOG(LogTemp, Display, TEXT("Round %d: awaiting outward chamber exit crossing."), GetCurrentRoundNumber());
 		return;
@@ -900,6 +1032,27 @@ void ARLGameModeBase::EnterNextChamber()
 {
 	const bool bUsingExit = RunState == ERLRunState::AwaitingExit;
 	if ((!bUsingExit && RunState != ERLRunState::Intermission) || !RunDefinition) { return; }
+	if (bUsingExit && IsLinearCampaign() && !bAwaitingChamberEntry)
+	{
+		const int32 NextIndex = CurrentRoundIndex + 1;
+		const AActor* Entrance = LinearChamber->GetEntranceThreshold(NextIndex);
+		if (!Entrance || !LinearChamber->BeginConnector(NextIndex))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Campaign connector after round %d is unavailable."), GetCurrentRoundNumber());
+			StopRun();
+			return;
+		}
+		bAwaitingChamberEntry = true;
+		ChamberExit->OpenExit(Entrance->GetActorLocation(), FVector2D::ZeroVector,
+			LinearChamber->GetGateHalfWidth(Entrance), Entrance->GetActorForwardVector(), false);
+		return;
+	}
+	bAwaitingChamberEntry = false;
+	AdvanceFromChamber(bUsingExit);
+}
+
+void ARLGameModeBase::AdvanceFromChamber(bool bUsingExit)
+{
 	bEnterFromChamber = bUsingExit;
 	ChamberExit->CloseExit();
 	if (bUsingExit) { UE_LOG(LogTemp, Display, TEXT("Chamber exit crossed after round %d."), GetCurrentRoundNumber()); }
@@ -1017,6 +1170,14 @@ void ARLGameModeBase::CompleteTutorialCombatIntroduction()
 		ClearActiveProjectiles();
 		Enemy->SetTutorialInvulnerable(false);
 		Enemy->SetTutorialCombatControlled(false);
+		if (IsLinearCampaign())
+		{
+			if (const auto* Round = GetCurrentRoundDefinition())
+			{
+				Enemy->FindComponentByClass<URLHealthComponent>()->InitializeHealth(FMath::Max(1.0f, Round->ChamberBossHealth));
+			}
+			LinearChamber->BeginEncounter(ERLChamberEncounter::Training, Enemy);
+		}
 		UE_LOG(LogTemp, Display, TEXT("Tutorial enemy is now vulnerable."));
 	}
 }
@@ -1126,6 +1287,7 @@ void ARLGameModeBase::StopEnemySpawners()
 
 void ARLGameModeBase::CleanupRoundActors(const FRLRoundDefinition& RoundDefinition)
 {
+	LinearChamber->ClearEncounter();
 	ArenaExperiment->ResetExperiment();
 	if (RoundDefinition.bClearProjectilesOnComplete)
 	{
@@ -1219,7 +1381,7 @@ int32 ARLGameModeBase::ResolveStartingRoundIndex() const
 		int32 MainRoundNumber = 0;
 		for (int32 RoundIndex = 0; RoundIndex < RunDefinition->Rounds.Num(); ++RoundIndex)
 		{
-			if (!RunDefinition->Rounds[RoundIndex].bIsTutorial &&
+			if ((IsLinearCampaign() || !RunDefinition->Rounds[RoundIndex].bIsTutorial) &&
 				++MainRoundNumber == RunDefinition->StartingRoundNumber)
 			{
 				return RoundIndex;
@@ -1228,6 +1390,8 @@ int32 ARLGameModeBase::ResolveStartingRoundIndex() const
 		UE_LOG(LogTemp, Warning, TEXT("Starting round %d does not exist; using normal entry."),
 			RunDefinition->StartingRoundNumber);
 	}
+
+	if (IsLinearCampaign()) { return 0; }
 
 	for (int32 RoundIndex = 0; RoundIndex < RunDefinition->Rounds.Num(); ++RoundIndex)
 	{

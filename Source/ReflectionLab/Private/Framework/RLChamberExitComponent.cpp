@@ -15,16 +15,18 @@ URLChamberExitComponent::URLChamberExitComponent()
 	PrimaryComponentTick.TickGroup = TG_PostPhysics;
 }
 
-void URLChamberExitComponent::OpenExit(const FVector& Center, const FVector2D& Offset, float Width)
+void URLChamberExitComponent::OpenExit(const FVector& Center, const FVector2D& Offset, float Width,
+	const FVector& DirectionOverride, bool bBuildMarker)
 {
 	CloseExit();
 	ExitLocation = Center + FVector(Offset.X, Offset.Y, 0);
-	ExitDirection = FVector(Offset.X, Offset.Y, 0).GetSafeNormal2D();
+	ExitDirection = DirectionOverride.IsNearlyZero()
+		? FVector(Offset.X, Offset.Y, 0).GetSafeNormal2D() : DirectionOverride.GetSafeNormal2D();
 	if (ExitDirection.IsNearlyZero()) { ExitDirection = FVector::ForwardVector; }
 	HalfWidth = FMath::Max(100.0f, Width);
 	TrackedPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (TrackedPawn.IsValid()) { PreviousPlayerLocation = TrackedPawn->GetActorLocation(); }
-	BuildVisual();
+	if (bBuildMarker) { BuildVisual(); }
 	bOpen = true;
 	SetComponentTickEnabled(true);
 }

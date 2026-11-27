@@ -3,7 +3,9 @@
 #include "Framework/RLArenaExperimentComponent.h"
 #include "Framework/RLBallisticsExperimentComponent.h"
 #include "Framework/RLMirrorArenaComponent.h"
+#include "Framework/RLLinearChamberComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLFixedTurret.h"
 #include "Combat/RLAccelerationBarrier.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -15,6 +17,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -162,8 +165,10 @@ bool FRLCrossfireMazeTest::RunTest(const FString& Parameters)
 {
 	FRevisionWorld Context; UWorld* World = Context.World;
 	if (!TestNotNull(TEXT("World"), World)) { return false; }
-	auto* Data = LoadExperiment(TEXT("DA_CrossfireExperiment"));
-	if (!TestNotNull(TEXT("Authored maze settings"), Data)) { return false; }
+	auto* Authored = LoadExperiment(TEXT("DA_CrossfireExperiment"));
+	if (!TestNotNull(TEXT("Authored maze settings"), Authored)) { return false; }
+	auto* Data = DuplicateObject<URLArenaExperimentDataAsset>(Authored, World);
+	Data->Crossfire.TurretLayout.bEnabled = false;
 	TestTrue(TEXT("Authored alternating lanes enabled"), Data->Crossfire.bAlternatingFiringLanes);
 	TestEqual(TEXT("Four fixed walls and two gates"), Data->Crossfire.MazeWalls.Num(), 6);
 	auto* Owner = World->SpawnActor<AActor>();
@@ -241,6 +246,54 @@ bool FRLCrossfireMazeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLCrossfireTurretLayoutTest, "ReflectionLab.Experiments.CrossfireTurretLayout",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRLCrossfireTurretLayoutTest::RunTest(const FString& Parameters)
+{
+	FRevisionWorld Context;
+	UWorld* World = Context.World;
+	auto* Data = LoadExperiment(TEXT("DA_CrossfireExperiment"));
+	if (!TestNotNull(TEXT("World"), World) || !TestNotNull(TEXT("Crossfire asset"), Data)) { return false; }
+	auto* Experiment = NewObject<URLArenaExperimentComponent>(World->SpawnActor<AActor>());
+	Experiment->RegisterComponent();
+	Experiment->Configure(Data);
+	const auto& Layout = Data->Crossfire.TurretLayout;
+	TestTrue(TEXT("Saved turret layout is active"), Layout.bEnabled && Experiment->HasActiveExperiment());
+	TestEqual(TEXT("Two covered enemies and one exposed enemy"), Layout.EnemyPositions.Num(), 3);
+
+	auto HasBlockedShot = [World](const FVector& Start, const FVector& End)
+	{
+		FHitResult Hit;
+		return World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_WorldStatic,
+			FCollisionShape::MakeSphere(20));
+	};
+	const FVector LaneStart(-1400, 700, 100);
+	const FVector LaneEnd(1250, 700, 100);
+	TestFalse(TEXT("Turret fire lane stays open"), HasBlockedShot(LaneStart, LaneEnd));
+	for (int32 Index = 0; Index < Layout.EnemyPositions.Num(); ++Index)
+	{
+		FTransform Spawn;
+		TestTrue(TEXT("Configured enemy position is available"), Experiment->FindTeamSpawn(Index, 3, Spawn));
+		const FVector Enemy(Layout.EnemyPositions[Index], 100);
+		TestEqual(TEXT("Cover blocks both rear enemies from center"), HasBlockedShot(FVector(0, 0, 100), Enemy), Index > 0);
+		TestFalse(TEXT("Moving to return fire lane opens a shot"), HasBlockedShot(LaneEnd, Enemy));
+	}
+	const auto Walkable = WalkableCells(World, 42);
+	TestTrue(TEXT("Player can reach the firing lane"), Walkable.Contains(FIntPoint(12, 7)));
+	TestTrue(TEXT("Player can also go around the other end of the wall"), Walkable.Contains(FIntPoint(12, -7)));
+	TActorIterator<ARLWallTurret> Turret(World);
+	if (TestTrue(TEXT("Wall turret spawned"), static_cast<bool>(Turret)))
+	{
+		const TWeakObjectPtr<ARLWallTurret> SpawnedTurret(*Turret);
+		++Turret;
+		TestFalse(TEXT("Exactly one turret"), static_cast<bool>(Turret));
+		Experiment->ResetExperiment();
+		TestFalse(TEXT("Finishing the encounter removes the turret"), SpawnedTurret.IsValid());
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLExpandedMirrorTest, "ReflectionLab.Experiments.ExpandedMirrorRoutes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FRLExpandedMirrorTest::RunTest(const FString& Parameters)
@@ -291,6 +344,115 @@ bool FRLExpandedMirrorTest::RunTest(const FString& Parameters)
 		}
 	}
 	Arena->ResetArena();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLCampaignBlockoutTest, "ReflectionLab.Campaign.AuthoredRoomRoutes",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
+{
+	FRevisionWorld Context;
+	UWorld* World = Context.World;
+	if (!TestNotNull(TEXT("Test world"), World)) { return false; }
+	const auto* Run = LoadObject<URLRunDefinitionDataAsset>(nullptr,
+		TEXT("/Game/ReflectionLab/Data/Difficulty/DA_LinearRun.DA_LinearRun"));
+	if (!TestNotNull(TEXT("Campaign definition"), Run)) { return false; }
+	if (!TestEqual(TEXT("Campaign length"), Run->Rounds.Num(), 5)) { return false; }
+	TestEqual(TEXT("Campaign starts in the explosive room"),
+		Run->Rounds[0].ChamberEncounter, ERLChamberEncounter::Explosion);
+
+	auto* Owner = World->SpawnActor<AActor>();
+	auto* Campaign = NewObject<URLLinearChamberComponent>(Owner);
+	Campaign->RegisterComponent();
+	if (!TestTrue(TEXT("Stored levels and gates load"),
+		Campaign->LoadRooms(Run->Rounds) == ERLCampaignRoomLoad::Ready)) { return false; }
+
+	const FCollisionShape RoundShot = FCollisionShape::MakeSphere(16);
+	const auto IsBlocked = [World, RoundShot](const FVector& From, const FVector& To)
+	{
+		FHitResult Hit;
+		return World->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_Visibility, RoundShot);
+	};
+
+	for (int32 Index = 0; Index < Run->Rounds.Num(); ++Index)
+	{
+		if (!TestTrue(TEXT("Room becomes ready"), Campaign->PrepareRoom(Index, Index > 0))) { return false; }
+		const FVector Origin = Campaign->FindRoomMarker(TEXT("RoomRoot"))->GetActorLocation();
+		TestEqual(TEXT("Room placed at the configured world offset"), Origin, Run->Rounds[Index].RoomWorldOffset);
+		Campaign->MarkActive();
+		TestFalse(TEXT("Cannot enter the connector before clearing the room"), Campaign->BeginConnector(Index + 1));
+		const auto Encounter = Run->Rounds[Index].ChamberEncounter;
+		TestFalse(TEXT("Tutorial is separate from the campaign"), Run->Rounds[Index].bIsTutorial);
+		if (Encounter == ERLChamberEncounter::Cover)
+		{
+			FVector Boss = Campaign->GetSpawnTransform(TEXT("BossSpawnPoint")).GetLocation();
+			Boss.Z = 100;
+			TestTrue(TEXT("Cover blocks a direct central shot"), IsBlocked(Origin + FVector(0, 0, 100), Boss));
+			TestFalse(TEXT("Side lane has room for a reflected shot"), IsBlocked(Origin + FVector(710, 700, 100), Boss));
+		}
+		if (Encounter == ERLChamberEncounter::Rhythm)
+		{
+			const FVector From = Origin + FVector(0, 240, 100);
+			const FVector To = Origin + FVector(0, 420, 100);
+			FHitResult Hit;
+			TestTrue(TEXT("The rhythm rail restrains the player"), World->SweepSingleByChannel(
+				Hit, From, To, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(42, 90)));
+			TestFalse(TEXT("The rhythm rail leaves the hazard's shot lane open"), IsBlocked(From, To));
+		}
+		if (Encounter == ERLChamberEncounter::Mirror || Encounter == ERLChamberEncounter::FinalBoss)
+		{
+			const bool bFinalRoom = Encounter == ERLChamberEncounter::FinalBoss;
+			const FName TargetTag = bFinalRoom ? TEXT("BossAlternatePoint") : TEXT("BossSpawnPoint");
+			FVector Target = Campaign->GetSpawnTransform(TargetTag).GetLocation();
+			Target.Z = 100;
+			auto* Pool = World->GetSubsystem<URLProjectilePoolSubsystem>();
+			auto* Definition = NewObject<URLProjectileDefinitionDataAsset>();
+			Definition->ProjectileSpeed = 1000;
+			auto* Reflector = World->SpawnActor<ACharacter>(Origin + FVector(0, 0, 450), FRotator::ZeroRotator);
+			bool bHasReturnRoute = false;
+			for (AActor* Actor : Campaign->GetActiveLevel()->Actors)
+			{
+				auto* Wall = Cast<ARLProjectileMirrorWall>(Actor);
+				if (!IsValid(Wall)) { continue; }
+				for (int32 LocalY = -750; LocalY <= 750 && !bHasReturnRoute; LocalY += 150)
+				{
+					const FVector Start = Origin + FVector(0, LocalY, 100);
+					if (!IsBlocked(Start, Target)) { continue; }
+					const FVector Aim = Wall->GetMirroredTarget(Target, 16);
+					const FVector Direction = (Aim - Start).GetSafeNormal2D();
+					FHitResult Hit;
+					if (!World->SweepSingleByChannel(Hit, Start, Aim, FQuat::Identity, ECC_Visibility, RoundShot) ||
+						Hit.GetActor() != Wall) { continue; }
+					auto* Shot = Pool->AcquireProjectile(ARLProjectile::StaticClass(),
+						FTransform(Direction.Rotation(), Start), Owner, nullptr);
+					if (!Shot) { continue; }
+					Shot->InitializeFromDefinition(Definition, nullptr);
+					FRLProjectileReflectionParams Params;
+					Params.SpeedMultiplier = 1;
+					Shot->Reflect(Reflector, Reflector, Direction, Params);
+					auto* Movement = Shot->FindComponentByClass<UProjectileMovementComponent>();
+					const int32 Steps = FMath::CeilToInt(FVector::Dist2D(Start, Aim) / 20);
+					for (int32 Step = 0; Step < Steps && Shot->IsPoolActive() && !Shot->IsFadingOut(); ++Step)
+					{
+						Movement->TickComponent(0.02f, LEVELTICK_All, nullptr);
+						bHasReturnRoute |= Shot->GetFieldResponse()->GetMirrorBounceCount() > 0 &&
+							FVector::DistSquared2D(Shot->GetActorLocation(), Target) < FMath::Square(58.0);
+					}
+					Pool->ReleaseProjectile(Shot);
+				}
+				if (bHasReturnRoute) { break; }
+			}
+			TestTrue(bFinalRoom ? TEXT("Final room has a real collision-based return route")
+				: TEXT("Reflection room has a real collision-based return route"), bHasReturnRoute);
+		}
+		Campaign->MarkCleared();
+		if (Index + 1 < Run->Rounds.Num())
+		{
+			Campaign->OpenRoomExit();
+			TestTrue(TEXT("Clear unlocks the next connector"), Campaign->BeginConnector(Index + 1));
+			TestFalse(TEXT("Connector cannot be entered twice"), Campaign->BeginConnector(Index + 1));
+		}
+	}
 	return true;
 }
 #endif

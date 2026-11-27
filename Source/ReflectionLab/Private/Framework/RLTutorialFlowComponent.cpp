@@ -63,7 +63,10 @@ void URLTutorialFlowComponent::UpdateTutorial()
 		}
 		ShowTutorialPrompt(
 			LOCTEXT("RoundRewardTitle", "ROUND CLEAR — CHOOSE A REWARD"),
-			LOCTEXT("RoundRewardBody",
+			GameMode->IsLinearCampaign()
+				? LOCTEXT("TrainingRoomRewardBody",
+					"Choose an upgrade to carry into the next experiment.\nThe exit opens after you select a card.")
+				: LOCTEXT("RoundRewardBody",
 				"After clearing a round, choose one of three reward cards.\nThe selected upgrade lasts for the rest of that run.\nClose this message and select a card to finish the tutorial.\nTutorial upgrades reset when you start the main game."),
 			ERLTutorialStage::WaitingForRewardChoice);
 		return;

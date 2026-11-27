@@ -1,0 +1,545 @@
+#include "Framework/RLLinearChamberComponent.h"
+#include "Combat/RLProjectile.h"
+#include "Combat/RLExpandingRingAttack.h"
+#include "Combat/RLProjectilePoolSubsystem.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Data/RLProjectileDefinitionDataAsset.h"
+#include "Data/RLBossLaserDataAsset.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLBossLaserComponent.h"
+#include "Enemies/RLFixedTurret.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "Engine/Level.h"
+#include "Engine/LevelStreamingDynamic.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "Player/Components/RLHealthComponent.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	constexpr float BeatSeconds = 1.0f;
+	constexpr float RhythmSpeed = 1500.0f;
+	constexpr float NormalSourceX = 850.0f;
+	constexpr float DangerSourceY = -640.0f;
+}
+
+URLLinearChamberComponent::URLLinearChamberComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
+	static ConstructorHelpers::FClassFinder<ARLProjectile> Projectile(
+		TEXT("/Game/ReflectionLab/Gameplay/Projectiles/BP_RLProjectile"));
+	static ConstructorHelpers::FObjectFinder<URLProjectileDefinitionDataAsset> Normal(
+		TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_Normal.DA_Projectile_Normal"));
+	static ConstructorHelpers::FObjectFinder<URLProjectileDefinitionDataAsset> Explosive(
+		TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_Explosive.DA_Projectile_Explosive"));
+	static ConstructorHelpers::FObjectFinder<URLProjectileDefinitionDataAsset> Danger(
+		TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_DelayedExplosive.DA_Projectile_DelayedExplosive"));
+	ProjectileClass = Projectile.Class;
+	NormalShot = Normal.Object;
+	ExplosiveShot = Explosive.Object;
+	DangerShot = Danger.Object;
+}
+
+AStaticMeshActor* URLLinearChamberComponent::AddPanel(const FVector& Offset, const FVector& Size, bool bBlock,
+	UMaterialInterface* Material)
+{
+	auto* Panel = GetWorld()->SpawnActor<AStaticMeshActor>(Origin + Offset, FRotator::ZeroRotator);
+	if (!Panel) { return nullptr; }
+	auto* Mesh = Panel->GetStaticMeshComponent();
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	if (!Material)
+	{
+		Material = LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Game/ReflectionLab/Art/Materials/World/M_LabWallPanels.M_LabWallPanels"));
+	}
+	if (Material) { Mesh->SetMaterial(0, Material); }
+	Mesh->SetVisibility(true);
+	Mesh->SetCollisionProfileName(bBlock ? TEXT("BlockAll") : TEXT("NoCollision"));
+	Mesh->SetCanEverAffectNavigation(false);
+	Panel->SetActorScale3D(Size / 100.0f);
+	return Panel;
+}
+
+namespace
+{
+	AActor* FindTaggedActor(const ULevel* Level, FName Tag)
+	{
+		if (!Level) { return nullptr; }
+		for (AActor* Actor : Level->Actors)
+		{
+			if (IsValid(Actor) && Actor->ActorHasTag(Tag)) { return Actor; }
+		}
+		return nullptr;
+	}
+}
+
+ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDefinition>& Rounds)
+{
+	if (RoomLevels.IsEmpty())
+	{
+		UWorld* World = GetWorld();
+		for (int32 Index = 0; Index < Rounds.Num(); ++Index)
+		{
+			const auto& Round = Rounds[Index];
+			bool bRoomLoaded = false;
+			auto* Room = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Round.RoomLevel,
+				Round.RoomWorldOffset, FRotator::ZeroRotator, bRoomLoaded);
+			RoomLevels.Add(Room);
+			RoomStates.Add(ERLCampaignRoomState::Inactive);
+			RoomCameraLengths.Add(Round.RoomCameraArmLength);
+			bool bConnectorLoaded = Index == Rounds.Num() - 1;
+			ULevelStreamingDynamic* Connector = bConnectorLoaded ? nullptr :
+				ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Round.ExitConnectorLevel,
+					Round.RoomWorldOffset, FRotator::ZeroRotator, bConnectorLoaded);
+			ConnectorLevels.Add(Connector);
+			if (!bRoomLoaded || !bConnectorLoaded)
+			{
+				UE_LOG(LogTemp, Error, TEXT("Cannot load campaign room or connector for round %d."), Index + 1);
+			}
+		}
+		// The blockout levels are small and physically adjacent. Load them once before the run starts.
+		World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+	}
+	if (RoomLevels.Num() != Rounds.Num()) { return ERLCampaignRoomLoad::Failed; }
+	const auto IsFailed = [](const ULevelStreamingDynamic* Level)
+	{
+		return !Level || Level->GetLevelStreamingState() == ELevelStreamingState::FailedToLoad;
+	};
+	bool bVisible = true;
+	for (int32 Index = 0; Index < RoomLevels.Num(); ++Index)
+	{
+		const bool bHasNext = Index + 1 < RoomLevels.Num();
+		if (IsFailed(RoomLevels[Index]) || (bHasNext && IsFailed(ConnectorLevels[Index])))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Campaign streaming failed for round %d."), Index + 1);
+			return ERLCampaignRoomLoad::Failed;
+		}
+		bVisible &= RoomLevels[Index]->IsLevelVisible() &&
+			(!bHasNext || ConnectorLevels[Index]->IsLevelVisible());
+	}
+	// Actor registration can continue on later frames when rendering is active.
+	if (!bVisible) { return ERLCampaignRoomLoad::Loading; }
+
+	for (int32 Index = 0; Index < RoomLevels.Num(); ++Index)
+	{
+		const ULevel* Room = RoomLevels[Index]->GetLoadedLevel();
+		const bool bHasNext = Index + 1 < RoomLevels.Num();
+		if (!FindTaggedActor(Room, TEXT("RoomRoot")) || !FindTaggedActor(Room, TEXT("RoomBounds")) ||
+			!FindTaggedActor(Room, TEXT("PlayerSpawnPoint")) || !FindTaggedActor(Room, TEXT("BossSpawnPoint")) ||
+			!FindTaggedActor(Room, TEXT("EntrancePoint")) || !FindTaggedActor(Room, TEXT("EntranceDoor")) ||
+			(bHasNext && (!FindTaggedActor(Room, TEXT("ExitPoint")) || !FindTaggedActor(Room, TEXT("ExitDoor")))))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Missing authored room markers, door or connector in campaign round %d."), Index + 1);
+			return ERLCampaignRoomLoad::Failed;
+		}
+		SetDoor(Index, TEXT("EntranceDoor"), false);
+		SetDoor(Index, TEXT("ExitDoor"), false);
+		RoomStates[Index] = ERLCampaignRoomState::Inactive;
+	}
+	ActiveRoomIndex = INDEX_NONE;
+	ProjectilePlayArea = FBox2D(ForceInit);
+	return ERLCampaignRoomLoad::Ready;
+}
+
+ULevel* URLLinearChamberComponent::GetActiveLevel() const
+{
+	return RoomLevels.IsValidIndex(ActiveRoomIndex) && RoomLevels[ActiveRoomIndex]
+		? RoomLevels[ActiveRoomIndex]->GetLoadedLevel() : nullptr;
+}
+
+const AActor* URLLinearChamberComponent::FindRoomMarker(FName Tag) const
+{
+	return FindTaggedActor(GetActiveLevel(), Tag);
+}
+
+bool URLLinearChamberComponent::PrepareRoom(int32 Index, bool bArrivedOnFoot)
+{
+	if (!RoomStates.IsValidIndex(Index) || (bArrivedOnFoot && RoomStates[Index] != ERLCampaignRoomState::Ready))
+	{
+		return false;
+	}
+	if (RoomStates.IsValidIndex(ActiveRoomIndex) && ActiveRoomIndex != Index)
+	{
+		RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Completed;
+	}
+
+	ActiveRoomIndex = Index;
+	const AActor* Root = FindRoomMarker(TEXT("RoomRoot"));
+	const AActor* Bounds = FindRoomMarker(TEXT("RoomBounds"));
+	if (!Root || !Bounds) { return false; }
+	Origin = Root->GetActorLocation();
+	const FVector2D Center(Bounds->GetActorLocation());
+	const FVector2D Extent = FVector2D(Bounds->GetActorScale3D().GetAbs()) * 100.0;
+	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);
+	SetDoor(Index, TEXT("EntranceDoor"), false);
+	SetDoor(Index, TEXT("ExitDoor"), false);
+	RoomStates[Index] = ERLCampaignRoomState::Ready;
+	ApplyRoomCamera(RoomCameraLengths[Index], FindRoomMarker(TEXT("CameraBounds")));
+	UE_LOG(LogTemp, Display, TEXT("Campaign room ready: round %d at %s."), Index + 1, *Origin.ToCompactString());
+	return true;
+}
+
+void URLLinearChamberComponent::MarkActive()
+{
+	if (RoomStates.IsValidIndex(ActiveRoomIndex)) { RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Active; }
+}
+
+void URLLinearChamberComponent::MarkCleared()
+{
+	if (RoomStates.IsValidIndex(ActiveRoomIndex)) { RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Cleared; }
+}
+
+void URLLinearChamberComponent::MarkCompleted()
+{
+	if (RoomStates.IsValidIndex(ActiveRoomIndex)) { RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Completed; }
+}
+
+void URLLinearChamberComponent::OpenRoomExit()
+{
+	if (RoomStates.IsValidIndex(ActiveRoomIndex) && RoomStates[ActiveRoomIndex] == ERLCampaignRoomState::Cleared)
+	{
+		SetDoor(ActiveRoomIndex, TEXT("ExitDoor"), true);
+	}
+}
+
+bool URLLinearChamberComponent::BeginConnector(int32 NextIndex)
+{
+	if (!RoomStates.IsValidIndex(ActiveRoomIndex) || !RoomStates.IsValidIndex(NextIndex) ||
+		RoomStates[ActiveRoomIndex] != ERLCampaignRoomState::Cleared ||
+		RoomStates[NextIndex] != ERLCampaignRoomState::Inactive || !GetEntranceThreshold(NextIndex))
+	{
+		return false;
+	}
+	SetDoor(ActiveRoomIndex, TEXT("ExitDoor"), false);
+	SetDoor(NextIndex, TEXT("EntranceDoor"), true);
+	RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Exiting;
+	RoomStates[NextIndex] = ERLCampaignRoomState::Ready;
+	ApplyRoomCamera(0);
+	return true;
+}
+
+void URLLinearChamberComponent::SetDoor(int32 Index, FName Tag, bool bOpen)
+{
+	if (!RoomLevels.IsValidIndex(Index) || !RoomLevels[Index]) { return; }
+	if (AActor* Door = FindTaggedActor(RoomLevels[Index]->GetLoadedLevel(), Tag))
+	{
+		Door->SetActorHiddenInGame(bOpen);
+		Door->SetActorEnableCollision(!bOpen);
+	}
+}
+
+void URLLinearChamberComponent::ApplyRoomCamera(float Length, const AActor* Bounds)
+{
+	auto* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	auto* Boom = Pawn ? Pawn->FindComponentByClass<USpringArmComponent>() : nullptr;
+	if (!Boom) { return; }
+	if (CameraBoom.Get() != Boom)
+	{
+		CameraBoom = Boom;
+		DefaultArmLength = Boom->TargetArmLength;
+		DefaultCameraOffset = Boom->TargetOffset;
+	}
+	TargetArmLength = Length > 0 ? Length : DefaultArmLength;
+	CameraBounds = Bounds
+		? FBox::BuildAABB(Bounds->GetActorLocation(), Bounds->GetActorScale3D().GetAbs() * 100.0)
+		: FBox(ForceInit);
+	SetComponentTickEnabled(true);
+}
+
+void URLLinearChamberComponent::UpdateRoomCamera(float DeltaTime)
+{
+	auto* Boom = CameraBoom.Get();
+	if (!Boom || !Boom->GetOwner()) { return; }
+	FVector Offset = DefaultCameraOffset;
+	if (CameraBounds.IsValid)
+	{
+		const FVector Position = Boom->GetOwner()->GetActorLocation();
+		const FVector Clamped = CameraBounds.GetClosestPointTo(Position);
+		Offset += FVector(Clamped.X - Position.X, Clamped.Y - Position.Y, 0.0);
+	}
+	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, TargetArmLength, DeltaTime, 4.0f);
+	Boom->TargetOffset = FMath::VInterpTo(Boom->TargetOffset, Offset, DeltaTime, 6.0f);
+}
+
+void URLLinearChamberComponent::ResetRoomCamera()
+{
+	if (auto* Boom = CameraBoom.Get())
+	{
+		Boom->TargetArmLength = DefaultArmLength;
+		Boom->TargetOffset = DefaultCameraOffset;
+	}
+	CameraBounds = FBox(ForceInit);
+	CameraBoom.Reset();
+	SetComponentTickEnabled(ActiveBoss.IsValid());
+}
+
+FTransform URLLinearChamberComponent::GetSpawnTransform(FName Tag, int32 Index) const
+{
+	const ULevel* Level = GetActiveLevel();
+	TArray<const AActor*> Markers;
+	if (Level)
+	{
+		for (const AActor* Actor : Level->Actors)
+		{
+			if (IsValid(Actor) && Actor->ActorHasTag(Tag)) { Markers.Add(Actor); }
+		}
+	}
+	Markers.Sort([](const AActor& A, const AActor& B) { return A.GetFName().LexicalLess(B.GetFName()); });
+	if (Markers.IsValidIndex(Index))
+	{
+		const AActor* Marker = Markers[Index];
+		return FTransform(Marker->GetActorRotation(), Marker->GetActorLocation());
+	}
+	return FTransform(FRotator(0, 180, 0), Origin + FVector(0, 0, 96));
+}
+
+const AActor* URLLinearChamberComponent::GetExitThreshold() const
+{
+	return FindRoomMarker(TEXT("ExitPoint"));
+}
+
+const AActor* URLLinearChamberComponent::GetEntranceThreshold(int32 Index) const
+{
+	return RoomLevels.IsValidIndex(Index) && RoomLevels[Index]
+		? FindTaggedActor(RoomLevels[Index]->GetLoadedLevel(), TEXT("EntrancePoint")) : nullptr;
+}
+
+float URLLinearChamberComponent::GetGateHalfWidth(const AActor* Threshold) const
+{
+	return Threshold ? Threshold->GetActorScale3D().Y * 100.0f : 200.0f;
+}
+
+FVector URLLinearChamberComponent::GetExitGuideTarget(const FVector& PlayerLocation) const
+{
+	const AActor* Target = GetExitThreshold();
+	if (RoomStates.IsValidIndex(ActiveRoomIndex) && RoomStates[ActiveRoomIndex] == ERLCampaignRoomState::Exiting)
+	{
+		Target = GetEntranceThreshold(ActiveRoomIndex + 1);
+		for (int32 Index = 1; Index <= 3; ++Index)
+		{
+			const FName Tag(*FString::Printf(TEXT("ConnectorWaypoint%d"), Index));
+			const auto* Connector = ConnectorLevels[ActiveRoomIndex].Get();
+			const AActor* Waypoint = FindTaggedActor(Connector ? Connector->GetLoadedLevel() : nullptr, Tag);
+			if (Waypoint && PlayerLocation.X < Waypoint->GetActorLocation().X - 35.0f)
+			{
+				Target = Waypoint;
+				break;
+			}
+		}
+	}
+	return (Target ? Target->GetActorLocation() : Origin) + FVector(0, 0, 150);
+}
+
+void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, ARLEnemyCharacter* Boss)
+{
+	ClearEncounter();
+	ActiveEncounter = Encounter;
+	ActiveBoss = Boss;
+	if (!Boss) { return; }
+	if (Encounter == ERLChamberEncounter::Explosion || Encounter == ERLChamberEncounter::Rhythm)
+	{
+		Boss->SetTutorialCombatControlled(true);
+		Boss->SetTutorialMovementLocked(true);
+	}
+	if (Encounter == ERLChamberEncounter::FinalBoss || Encounter == ERLChamberEncounter::Explosion)
+	{
+		const FTransform TurretSpawn = GetSpawnTransform(TEXT("TurretSpawnPoint"));
+		EncounterTurret = GetWorld()->SpawnActor<ARLWallTurret>(ARLWallTurret::StaticClass(), TurretSpawn);
+		if (EncounterTurret)
+		{
+			if (Encounter == ERLChamberEncounter::FinalBoss) { EncounterTurret->ConfigureTelegraphedFire(1.8f, 1.0f); }
+			else { EncounterTurret->SetTurretEnabled(false); }
+		}
+	}
+	SetComponentTickEnabled(CameraBoom.IsValid() ||
+		(Encounter != ERLChamberEncounter::Cover && Encounter != ERLChamberEncounter::Legacy));
+}
+
+void URLLinearChamberComponent::ClearEncounter()
+{
+	SetComponentTickEnabled(CameraBoom.IsValid());
+	if (auto* Boss = ActiveBoss.Get())
+	{
+		if (auto* Laser = Boss->FindComponentByClass<URLBossLaserComponent>()) { Laser->SetBeatControlled(false); }
+	}
+	for (AStaticMeshActor* Panel : EncounterPanels) { if (IsValid(Panel)) { Panel->Destroy(); } }
+	EncounterPanels.Reset();
+	if (IsValid(EncounterTurret)) { EncounterTurret->Destroy(); }
+	EncounterTurret = nullptr;
+	Cue = nullptr;
+	ActiveBoss.Reset();
+	ActiveEncounter = ERLChamberEncounter::Legacy;
+	Elapsed = 0;
+	NextBeat = 0;
+	NextCue = 0;
+	bFinalRearPosition = false;
+}
+
+void URLLinearChamberComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+	ClearEncounter();
+	ResetRoomCamera();
+	Super::EndPlay(Reason);
+}
+
+void URLLinearChamberComponent::FireShot(const FVector& Offset, const FVector& Direction, bool bParryable, float Speed)
+{
+	auto* Pool = GetWorld()->GetSubsystem<URLProjectilePoolSubsystem>();
+	auto* Boss = ActiveBoss.Get();
+	auto* Definition = bParryable || !DangerShot ? NormalShot.Get() : DangerShot.Get();
+	if (!Pool || !Boss || !Definition || !ProjectileClass) { return; }
+	auto* Projectile = Pool->AcquireProjectile(ProjectileClass, FTransform(Direction.Rotation(), Origin + Offset), Boss, Boss);
+	if (!Projectile) { return; }
+	Projectile->InitializeFromDefinition(Definition, nullptr, false);
+	Projectile->SetParryEnabled(bParryable);
+	if (Speed > 0) { Projectile->SetProjectileSpeed(Speed, Direction); }
+}
+
+void URLLinearChamberComponent::ShowCue(float Coordinate, bool bDanger)
+{
+	if (!Cue)
+	{
+		Cue = AddPanel(FVector::ZeroVector, FVector(1), false);
+		if (!Cue) { return; }
+		Cue->GetStaticMeshComponent()->SetCastShadow(false);
+		EncounterPanels.Add(Cue);
+	}
+	Cue->SetActorLocation(Origin + (bDanger ? FVector(Coordinate, 0, 3) : FVector(0, Coordinate, 3)));
+	Cue->SetActorScale3D(bDanger ? FVector(1.9, 6.4, 0.03) : FVector(13.0, 0.16, 0.03));
+	Cue->GetStaticMeshComponent()->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, bDanger
+		? TEXT("/Game/ReflectionLab/Art/Materials/Projectiles/MI_Projectile_Hostile.MI_Projectile_Hostile")
+		: TEXT("/Game/ReflectionLab/Art/Materials/World/M_LabGuideCyan.M_LabGuideCyan")));
+	Cue->SetActorHiddenInGame(false);
+}
+
+void URLLinearChamberComponent::FireRhythmBeat(int32 Beat, int32 Cycle)
+{
+	if (Beat <= 1)
+	{
+		const float Side = Beat == 0 ? -1.0f : 1.0f;
+		FireShot(FVector(NormalSourceX * Side, Side * 135, 100), FVector(-Side, 0, 0), true, RhythmSpeed);
+	}
+	else if (Beat == 2 && Cycle > 0 && Cue)
+	{
+		const float X = Cue->GetActorLocation().X - Origin.X;
+		for (float Offset : {-72.0f, 0.0f, 72.0f})
+		{
+			FireShot(FVector(X + Offset, DangerSourceY, 100), FVector::RightVector, false, RhythmSpeed);
+		}
+		if (DangerShot && DangerShot->LaunchSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, DangerShot->LaunchSound, Origin);
+		}
+	}
+}
+
+void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Function)
+{
+	Super::TickComponent(DeltaTime, TickType, Function);
+	UpdateRoomCamera(DeltaTime);
+	auto* Boss = ActiveBoss.Get();
+	if (!Boss || !Boss->IsPoolActive())
+	{
+		if (ActiveEncounter != ERLChamberEncounter::Legacy) { ClearEncounter(); }
+		return;
+	}
+	if (Boss->IsSpawning()) { return; }
+	const auto* Health = Boss->FindComponentByClass<URLHealthComponent>();
+	if (Health && Health->IsDead()) { return; }
+	Elapsed += DeltaTime;
+	if (ActiveEncounter == ERLChamberEncounter::Training && Elapsed >= 12.0f)
+	{
+		Boss->SetTutorialCombatControlled(true);
+		if (auto* Ring = Boss->FireTutorialRingAttack()) { Ring->StartPracticeAttack(); }
+		Boss->SetTutorialCombatControlled(false);
+		Elapsed = 0;
+	}
+	else if (ActiveEncounter == ERLChamberEncounter::Explosion && Elapsed >= (NextBeat + 1) * 1.8f)
+	{
+		const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+		if (NextBeat % 2 == 0 || !ExplosiveShot)
+		{
+			Boss->FireTutorialProjectile(NormalShot);
+		}
+		else if (!EncounterTurret || !EncounterTurret->FireManualVolley(ExplosiveShot))
+		{
+			Boss->FireTutorialProjectile(ExplosiveShot);
+		}
+		if (Player) { Boss->SetActorRotation((Player->GetActorLocation() - Boss->GetActorLocation()).GetSafeNormal2D().Rotation()); }
+		++NextBeat;
+	}
+	else if (ActiveEncounter == ERLChamberEncounter::Mirror)
+	{
+		const bool bAlternate = FMath::Fmod(Elapsed, 10.0f) >= 5.0f;
+		FVector Target = GetSpawnTransform(bAlternate ? TEXT("BossAlternatePoint") : TEXT("BossSpawnPoint")).GetLocation();
+		Target.Z = Boss->GetActorLocation().Z;
+		Boss->SetActorLocation(FMath::VInterpConstantTo(Boss->GetActorLocation(), Target, DeltaTime, 160), true);
+	}
+	else if (ActiveEncounter == ERLChamberEncounter::Rhythm)
+	{
+		const int32 CueBeat = NextCue % 4;
+		if (Elapsed >= (NextCue + 1) * BeatSeconds - 0.8f)
+		{
+			if (CueBeat <= 1) { ShowCue(CueBeat == 0 ? -135.0f : 135.0f, false); }
+			else if (CueBeat == 2 && NextCue >= 4)
+			{
+				const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+				ShowCue(Player ? FMath::Clamp(Player->GetActorLocation().X - Origin.X, -560.0, 560.0) : 0.0, true);
+			}
+			else if (Cue) { Cue->SetActorHiddenInGame(true); }
+			++NextCue;
+		}
+		const int32 Beat = NextBeat % 4;
+		const float Travel = Beat == 2 ? -DangerSourceY / RhythmSpeed : NormalSourceX / RhythmSpeed;
+		if (Elapsed >= (NextBeat + 1) * BeatSeconds - Travel)
+		{
+			FireRhythmBeat(Beat, NextBeat / 4);
+			++NextBeat;
+		}
+	}
+	else if (ActiveEncounter == ERLChamberEncounter::FinalBoss &&
+		Health && Health->GetCurrentHealth() <= Health->GetMaxHealth() * 0.5f)
+	{
+		if (!bFinalRearPosition)
+		{
+			FVector Rear = GetSpawnTransform(TEXT("BossAlternatePoint")).GetLocation();
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(FinalRoomBossPosition), false, Boss);
+			FHitResult Ground;
+			if (!GetWorld()->LineTraceSingleByChannel(Ground, Rear + FVector(0, 0, 300),
+				Rear - FVector(0, 0, 300), ECC_WorldStatic, Query)) { return; }
+			const UCapsuleComponent* Capsule = Boss->GetCapsuleComponent();
+			Rear.Z = Ground.ImpactPoint.Z + Capsule->GetScaledCapsuleHalfHeight() + 2.0;
+			if (GetWorld()->OverlapBlockingTestByChannel(Rear, FQuat::Identity, ECC_Pawn,
+				Capsule->GetCollisionShape(), Query)) { return; }
+			// Use the verified floor position; TeleportTo may adjust a large boss upwards.
+			Boss->GetCharacterMovement()->StopMovementImmediately();
+			bFinalRearPosition = Boss->SetActorLocation(Rear, false, nullptr, ETeleportType::TeleportPhysics);
+			if (!bFinalRearPosition) { return; }
+			Elapsed = 0;
+			if (auto* Laser = Boss->FindComponentByClass<URLBossLaserComponent>()) { Laser->SetBeatControlled(true); }
+		}
+		const int32 Beat = NextBeat % 4;
+		const float CycleStart = (NextBeat / 4) * 4.0f;
+		auto* Laser = Boss->FindComponentByClass<URLBossLaserComponent>();
+		const float Prep = Laser && Laser->Settings ? Laser->Settings->PreparationDuration : 2.0f;
+		if (Elapsed >= CycleStart + FMath::Max(0.05f, 3.0f - Prep) && NextCue <= NextBeat / 4)
+		{
+			if (Laser) { Laser->TryPrepareOnBeat(); }
+			++NextCue;
+		}
+		if (Elapsed >= CycleStart + Beat + 1.0f - NormalSourceX / RhythmSpeed)
+		{
+			if (Beat <= 1) { FireRhythmBeat(Beat, 0); }
+			++NextBeat;
+		}
+	}
+}

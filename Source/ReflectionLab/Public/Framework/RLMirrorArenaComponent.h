@@ -7,6 +7,7 @@ class ARLProjectileMirrorWall;
 class AStaticMeshActor;
 class ARLEnemyCharacter;
 class USpringArmComponent;
+class ULevel;
 
 UCLASS()
 class REFLECTIONLAB_API URLMirrorArenaComponent : public UActorComponent
@@ -16,7 +17,7 @@ public:
 	URLMirrorArenaComponent();
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-	bool Configure(URLArenaExperimentDataAsset* Data);
+	bool Configure(URLArenaExperimentDataAsset* Data, const ULevel* Room = nullptr);
 	void ResetArena();
 	bool FindSpawn(int32 Index, FTransform& Transform) const;
 	void RegisterEnemy(ARLEnemyCharacter* Enemy);
@@ -33,4 +34,5 @@ private:
 	FVector OriginalBoomLocation = FVector::ZeroVector;
 	FVector CameraAnchor = FVector::ZeroVector;
 	bool bOriginalAbsoluteLocation = false;
+	bool bUseAuthoredMirrors = false;
 };

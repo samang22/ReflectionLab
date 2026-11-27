@@ -1,0 +1,85 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Data/RLRunDefinitionDataAsset.h"
+#include "RLLinearChamberComponent.generated.h"
+
+class AStaticMeshActor;
+class ARLWallTurret;
+class ARLProjectile;
+class URLProjectileDefinitionDataAsset;
+class UMaterialInterface;
+class ULevel;
+class ULevelStreamingDynamic;
+class USpringArmComponent;
+
+enum class ERLCampaignRoomState : uint8 { Inactive, Ready, Active, Cleared, Exiting, Completed };
+enum class ERLCampaignRoomLoad : uint8 { Loading, Ready, Failed };
+
+UCLASS()
+class REFLECTIONLAB_API URLLinearChamberComponent : public UActorComponent
+{
+	GENERATED_BODY()
+public:
+	URLLinearChamberComponent();
+	ERLCampaignRoomLoad LoadRooms(const TArray<FRLRoundDefinition>& Rounds);
+	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
+	void MarkActive();
+	void MarkCleared();
+	void MarkCompleted();
+	void ResetRoomCamera();
+	void OpenRoomExit();
+	bool BeginConnector(int32 NextIndex);
+	ULevel* GetActiveLevel() const;
+	FBox2D GetProjectilePlayArea() const { return ProjectilePlayArea; }
+	FTransform GetSpawnTransform(FName Tag, int32 Index = 0) const;
+	const AActor* FindRoomMarker(FName Tag) const;
+	const AActor* GetEntranceThreshold(int32 Index) const;
+	const AActor* GetExitThreshold() const;
+	float GetGateHalfWidth(const AActor* Threshold) const;
+	void BeginEncounter(ERLChamberEncounter Encounter, ARLEnemyCharacter* Boss);
+	void ClearEncounter();
+	ARLEnemyCharacter* GetBoss() const { return ActiveBoss.Get(); }
+	FVector GetExitGuideTarget(const FVector& PlayerLocation) const;
+
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Function) override;
+
+private:
+	AStaticMeshActor* AddPanel(const FVector& Offset, const FVector& Size, bool bBlock,
+		UMaterialInterface* Material = nullptr);
+	void FireRhythmBeat(int32 Beat, int32 Cycle);
+	void FireShot(const FVector& Offset, const FVector& Direction, bool bParryable, float Speed = 0);
+	void ShowCue(float Y, bool bDanger);
+
+	UPROPERTY(Transient) TArray<TObjectPtr<AStaticMeshActor>> EncounterPanels;
+	UPROPERTY(Transient) TArray<TObjectPtr<ULevelStreamingDynamic>> RoomLevels;
+	UPROPERTY(Transient) TArray<TObjectPtr<ULevelStreamingDynamic>> ConnectorLevels;
+	TArray<ERLCampaignRoomState> RoomStates;
+	TArray<float> RoomCameraLengths;
+	int32 ActiveRoomIndex = INDEX_NONE;
+	TWeakObjectPtr<USpringArmComponent> CameraBoom;
+	float DefaultArmLength = 0.0f;
+	float TargetArmLength = 0.0f;
+	FVector DefaultCameraOffset = FVector::ZeroVector;
+	FBox CameraBounds = FBox(ForceInit);
+	FBox2D ProjectilePlayArea = FBox2D(ForceInit);
+	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr);
+	void UpdateRoomCamera(float DeltaTime);
+	void SetDoor(int32 Index, FName Tag, bool bOpen);
+	UPROPERTY(Transient) TObjectPtr<AStaticMeshActor> Cue;
+	UPROPERTY(Transient) TObjectPtr<ARLWallTurret> EncounterTurret;
+	UPROPERTY() TSubclassOf<ARLProjectile> ProjectileClass;
+	UPROPERTY() TObjectPtr<URLProjectileDefinitionDataAsset> NormalShot;
+	UPROPERTY() TObjectPtr<URLProjectileDefinitionDataAsset> ExplosiveShot;
+	UPROPERTY() TObjectPtr<URLProjectileDefinitionDataAsset> DangerShot;
+	TWeakObjectPtr<ARLEnemyCharacter> ActiveBoss;
+	ERLChamberEncounter ActiveEncounter = ERLChamberEncounter::Legacy;
+	FVector Origin = FVector::ZeroVector;
+	float Elapsed = 0;
+	int32 NextBeat = 0;
+	int32 NextCue = 0;
+	bool bFinalRearPosition = false;
+};

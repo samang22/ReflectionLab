@@ -17,6 +17,8 @@ public:
 	URLBossLaserComponent();
 	void Initialize(USkeletalMeshComponent* InMesh, UStaticMeshComponent* InBeam, UDecalComponent* InDecal);
 	void Cancel(bool bResumeCombat = false);
+	void SetBeatControlled(bool bEnabled) { bBeatControlled = bEnabled; }
+	bool TryPrepareOnBeat();
 	bool IsPreparing() const { return Phase == EPhase::Preparing; }
 	bool IsFiring() const { return Phase == EPhase::Firing; }
 	bool IsFading() const { return Phase == EPhase::Fading; }
@@ -48,6 +50,7 @@ private:
 	FVector LockedDirection = FVector::ForwardVector;
 	FVector LockedOrigin = FVector::ZeroVector;
 	bool bAimLocked = false;
+	bool bBeatControlled = false;
 	float Remaining = 0.0f;
 	float DamageDelay = 0.0f;
 };

@@ -190,7 +190,7 @@ void URLBossLaserComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	Remaining -= FMath::Max(0.0f, DeltaTime);
 	if (Phase == EPhase::Waiting)
 	{
-		if (Remaining <= 0.0f && !HasActivePeerLaser()) { BeginPreparation(); }
+		if (!bBeatControlled && Remaining <= 0.0f && !HasActivePeerLaser()) { BeginPreparation(); }
 	}
 	else if (Phase == EPhase::Preparing)
 	{
@@ -209,6 +209,21 @@ void URLBossLaserComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		if (Remaining <= 0.0f) { Cancel(true); }
 		else { UpdateVisualOpacity(FMath::Clamp(Remaining / Settings->FadeOutDuration, 0.0f, 1.0f)); }
 	}
+}
+
+bool URLBossLaserComponent::TryPrepareOnBeat()
+{
+	const auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	const auto* Overload = GetOwner()->FindComponentByClass<URLBossOverloadComponent>();
+	const auto* Charge = GetOwner()->FindComponentByClass<URLBossChargeComponent>();
+	if (!bBeatControlled || !IsComponentTickEnabled() || !Enemy || !Enemy->IsPoolActive() ||
+		Enemy->IsSpawning() || Phase != EPhase::Waiting ||
+		(Overload && Overload->WantsOverload()) || (Charge && Charge->IsActive()))
+	{
+		return false;
+	}
+	BeginPreparation();
+	return true;
 }
 
 bool URLBossLaserComponent::HasActivePeerLaser() const

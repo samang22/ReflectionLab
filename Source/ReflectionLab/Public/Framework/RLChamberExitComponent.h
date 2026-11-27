@@ -13,7 +13,8 @@ class REFLECTIONLAB_API URLChamberExitComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	URLChamberExitComponent();
-	void OpenExit(const FVector& Center, const FVector2D& Offset, float Width);
+	void OpenExit(const FVector& Center, const FVector2D& Offset, float Width,
+		const FVector& DirectionOverride = FVector::ZeroVector, bool bBuildMarker = true);
 	void CloseExit();
 	bool IsExitOpen() const { return bOpen; }
 	FVector GetExitLocation() const { return ExitLocation; }

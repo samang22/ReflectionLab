@@ -15,6 +15,7 @@ class URLArenaExperimentDataAsset;
 class URLArenaExperimentComponent;
 class URLCombatPacingComponent;
 class URLChamberExitComponent;
+class URLLinearChamberComponent;
 struct FRLDifficultyPhase;
 struct FRLWaveDefinition;
 struct FRLRoundDefinition;
@@ -66,6 +67,11 @@ class REFLECTIONLAB_API ARLGameModeBase : public AGameModeBase
 
 public:
 	ARLGameModeBase();
+	ARLEnemyCharacter* GetChamberBoss() const;
+	FBox2D GetCampaignProjectilePlayArea() const;
+	bool IsLinearCampaign() const;
+	bool IsAwaitingChamberEntry() const { return bAwaitingChamberEntry; }
+	bool TryGetExitGuideTarget(const FVector& PlayerLocation, FVector& OutTarget) const;
 	// Called by the one-way exit after a valid outward crossing.
 	void EnterNextChamber();
 	URLArenaExperimentDataAsset* GetCurrentArenaExperiment() const;
@@ -207,6 +213,10 @@ public:
 	FRLWaveChangedSignature OnWaveChanged;
 
 protected:
+	UPROPERTY(VisibleAnywhere, Category="Run|Chamber")
+	TObjectPtr<URLLinearChamberComponent> LinearChamber;
+	UPROPERTY(EditDefaultsOnly, Category="Run|Chamber")
+	TSoftObjectPtr<URLRunDefinitionDataAsset> LinearRunDefinition;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Run|Chamber Travel")
 	TObjectPtr<URLChamberExitComponent> ChamberExit;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Run|Combat Pacing")
@@ -264,6 +274,9 @@ private:
 	friend class FRLTutorialRewardTest;
 	bool bShortRoundsPrepared = false;
 	bool bEnterFromChamber = false;
+	bool bAwaitingChamberEntry = false;
+	void AdvanceFromChamber(bool bUsingExit);
+	void ContinueCampaignStart(int32 RoundIndex, double Deadline);
 	void SetRunState(ERLRunState NewState);
 	const FRLRoundDefinition* GetCurrentRoundDefinition() const;
 	int32 ResolveStartingRoundIndex() const;

@@ -8,6 +8,7 @@
 #include "Components/BoxComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -76,9 +77,23 @@ bool URLMirrorArenaComponent::AddBarrier(const FVector& Location, const FVector&
 	return true;
 }
 
-bool URLMirrorArenaComponent::Configure(URLArenaExperimentDataAsset* Data)
+bool URLMirrorArenaComponent::Configure(URLArenaExperimentDataAsset* Data, const ULevel* Room)
 {
 	ResetArena();
+	if (Room)
+	{
+		bUseAuthoredMirrors = true;
+		for (AActor* Actor : Room->Actors)
+		{
+			auto* Wall = Cast<ARLProjectileMirrorWall>(Actor);
+			if (!IsValid(Wall)) { continue; }
+			Wall->Configure(Wall->GetActorScale3D().X * 50.0f, Data->SurfaceMaterial, Data->Mirror.MaxMirrorBounces);
+			ExtraMirrors.Add(Wall);
+		}
+		if (ExtraMirrors.IsEmpty()) { ResetArena(); return false; }
+		Settings = Data;
+		return true;
+	}
 	if (!Data || !FMath::IsFinite(Data->Mirror.LaneHalfWidth) || Data->Mirror.LaneHalfWidth < 300 || Data->Mirror.LaneHalfWidth > 600 ||
 		!FMath::IsFinite(Data->Mirror.LaneHalfLength) || Data->Mirror.LaneHalfLength < 150 || Data->Mirror.LaneHalfLength > 350 ||
 		!FMath::IsFinite(Data->Mirror.DiagonalMirrorHalfLength) || Data->Mirror.DiagonalMirrorHalfLength < 400 || Data->Mirror.DiagonalMirrorHalfLength > 1200 ||
@@ -91,7 +106,7 @@ bool URLMirrorArenaComponent::Configure(URLArenaExperimentDataAsset* Data)
 		Data->Mirror.MaxMirrorBounces < 1 || Data->Mirror.MaxMirrorBounces > 8) { return false; }
 	Settings = Data;
 	// Move an out-of-lane player before constructing colliders, never inside a wall.
-	if (auto* Player = Cast<ACharacter>(UGameplayStatics::GetPlayerPawn(this,0)))
+	if (auto* Player = Cast<ACharacter>(UGameplayStatics::GetPlayerPawn(this,0)); Player && Data->Mirror.bRestrictPlayerLane)
 	{
 		FVector Safe(0,0,Player->GetActorLocation().Z);
 		if (!GetWorld()->FindTeleportSpot(Player,Safe,Player->GetActorRotation())) { ResetArena(); return false; }
@@ -116,8 +131,9 @@ bool URLMirrorArenaComponent::Configure(URLArenaExperimentDataAsset* Data)
 	for (float Side : {-1.0f,1.0f})
 	{
 		if (!AddBarrier(FVector(Side*(Data->Mirror.LaneHalfWidth+100),0,100),FVector(80,Data->Mirror.ShotBarrierLength,200),false) ||
-			!AddBarrier(FVector(Side*(Data->Mirror.LaneHalfWidth+100),0,70),FVector(50,(Data->Mirror.LaneHalfLength+70)*2,140),true) ||
-			!AddBarrier(FVector(0,Side*(Data->Mirror.LaneHalfLength+70),70),FVector((Data->Mirror.LaneHalfWidth+100)*2,50,140),true))
+			(Data->Mirror.bRestrictPlayerLane &&
+			 (!AddBarrier(FVector(Side*(Data->Mirror.LaneHalfWidth+100),0,70),FVector(50,(Data->Mirror.LaneHalfLength+70)*2,140),true) ||
+			  !AddBarrier(FVector(0,Side*(Data->Mirror.LaneHalfLength+70),70),FVector((Data->Mirror.LaneHalfWidth+100)*2,50,140),true))))
 		{ ResetArena(); return false; }
 	}
 	if (auto* Player = UGameplayStatics::GetPlayerPawn(this,0))
@@ -154,6 +170,19 @@ void URLMirrorArenaComponent::RegisterEnemy(ARLEnemyCharacter* Enemy)
 	if (auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>())
 	{
 		const FVector Location = Enemy->GetActorLocation();
+		if (bUseAuthoredMirrors)
+		{
+			ARLProjectileMirrorWall* Nearest = nullptr;
+			float DistanceSquared = TNumericLimits<float>::Max();
+			for (ARLProjectileMirrorWall* Wall : ExtraMirrors)
+			{
+				if (!IsValid(Wall)) { continue; }
+				const float Distance = FVector::DistSquared2D(Location, Wall->GetActorLocation());
+				if (Distance < DistanceSquared) { DistanceSquared = Distance; Nearest = Wall; }
+			}
+			Attack->SetAimMirror(Nearest);
+			return;
+		}
 		ARLProjectileMirrorWall* AimWall = Location.X < 0 ? (Location.Y >= 0 ? Mirror.Get() : ExtraMirrors[1].Get())
 			: (Location.Y >= 0 ? ExtraMirrors[0].Get() : ExtraMirrors[2].Get());
 		Attack->SetAimMirror(AimWall);
@@ -181,7 +210,11 @@ void URLMirrorArenaComponent::ResetArena()
 	Enemies.Empty();
 	for (AStaticMeshActor* Actor : Barriers) { if (IsValid(Actor)) { Actor->Destroy(); } }
 	Barriers.Empty();
-	for (ARLProjectileMirrorWall* Extra : ExtraMirrors) { if (IsValid(Extra)) { Extra->Destroy(); } }
+	if (!bUseAuthoredMirrors)
+	{
+		for (ARLProjectileMirrorWall* Extra : ExtraMirrors) { if (IsValid(Extra)) { Extra->Destroy(); } }
+	}
+	bUseAuthoredMirrors = false;
 	ExtraMirrors.Empty();
 	if (IsValid(Mirror)) { Mirror->Destroy(); } Mirror = nullptr; Settings = nullptr;
 }

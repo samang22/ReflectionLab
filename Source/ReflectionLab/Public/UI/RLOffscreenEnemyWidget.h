@@ -29,12 +29,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy Indicators")
 	FLinearColor IndicatorColor = FLinearColor(1.0f, 0.25f, 0.12f, 0.9f);
 
+	UPROPERTY(EditDefaultsOnly, Category = "Exit Indicator")
+	FLinearColor ExitIndicatorColor = FLinearColor(0.08f, 0.95f, 1.0f, 1.0f);
+
 private:
-	struct FEnemyIndicator
+	struct FDirectionIndicator
 	{
 		FVector2D Position;
 		FVector2D Direction;
+		bool bExit;
 	};
 
-	TArray<FEnemyIndicator> Indicators;
+	TArray<FDirectionIndicator> Indicators;
 };

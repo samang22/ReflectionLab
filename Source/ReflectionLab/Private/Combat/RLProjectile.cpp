@@ -16,6 +16,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Engine/World.h"
+#include "Framework/GameMode/RLGameModeBase.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "NiagaraComponent.h"
 #include "TimerManager.h"
@@ -168,6 +169,8 @@ void ARLProjectile::ActivateProjectile(
 	APawn* NewInstigator)
 {
 	LifeSeconds = GlobalProjectileLifeSeconds;
+	const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+	CampaignPlayArea = Mode ? Mode->GetCampaignProjectilePlayArea() : FBox2D(ForceInit);
 	SetActorTickEnabled(false);
 	bIsReflected = false;
 	bIsFadingOut = false;
@@ -539,6 +542,7 @@ void ARLProjectile::SetProjectileSpeed(float NewSpeed, const FVector& Direction)
 bool ARLProjectile::IsOutsidePlayArea() const
 {
 	const FVector Location = GetActorLocation();
+	if (CampaignPlayArea.bIsValid) { return !CampaignPlayArea.IsInside(FVector2D(Location)); }
 	return FMath::Abs(Location.X - PlayAreaCenter.X) >
 			FMath::Max(1.0f, PlayAreaHalfExtent.X) ||
 		FMath::Abs(Location.Y - PlayAreaCenter.Y) >

@@ -10,6 +10,12 @@ class URLRunRewardDataAsset;
 class ARLEnemyCharacter;
 class URLArenaExperimentDataAsset;
 
+UENUM(BlueprintType)
+enum class ERLChamberEncounter : uint8
+{
+	Legacy, Training, Explosion, Cover, Mirror, Rhythm, FinalBoss
+};
+
 USTRUCT(BlueprintType)
 struct REFLECTIONLAB_API FRLChamberTravelSettings
 {
@@ -47,6 +53,25 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Round")
 	bool bIsTutorial = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
+	ERLChamberEncounter ChamberEncounter = ERLChamberEncounter::Legacy;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
+	bool bOfferChamberReward = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="1"))
+	float ChamberBossHealth = 8.0f;
+
+	// Standalone geometry levels. The connector is local to this room's world offset.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room")
+	TSoftObjectPtr<UWorld> RoomLevel;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room")
+	TSoftObjectPtr<UWorld> ExitConnectorLevel;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room")
+	FVector RoomWorldOffset = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room", meta=(ClampMin="0"))
+	float RoomCameraArmLength = 0.0f;
 
 	// Retained for existing asset compatibility. Wave completion now ends a round.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Rounds now end after the final wave."))

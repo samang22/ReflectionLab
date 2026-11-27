@@ -213,6 +213,7 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Bounds", meta = (ClampMin = "1.0"))
 	FVector2D PlayAreaHalfExtent = FVector2D(2200.0f, 2200.0f);
+	FBox2D CampaignPlayArea = FBox2D(ForceInit);
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Projectile|Explosive")
 	void OnExploded(const FVector& ExplosionLocation, float BlastRadius);

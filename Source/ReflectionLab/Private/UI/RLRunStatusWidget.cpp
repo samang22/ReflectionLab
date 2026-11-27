@@ -336,7 +336,7 @@ void URLRunStatusWidget::RefreshDisplay()
 	const int32 RoundCount = BoundGameMode->GetRoundCount();
 	if (RoundText)
 	{
-		RoundText->SetText(BoundGameMode->IsCurrentRoundTutorial()
+		RoundText->SetText(BoundGameMode->IsCurrentRoundTutorial() && !BoundGameMode->IsLinearCampaign()
 			? FText::FromString(TEXT("TUTORIAL"))
 			: BoundGameMode->IsEndlessRun()
 			? FText::FromString(FString::Printf(TEXT("TEST %02d"),
@@ -614,7 +614,11 @@ void URLRunStatusWidget::UpdateStateText()
 		break;
 	case ERLRunState::AwaitingExit:
 		SetStateMessage(
-			NSLOCTEXT("ReflectionLab", "WalkToChamberExit", "WALK THROUGH THE CYAN EXIT"),
+			BoundGameMode->IsLinearCampaign()
+				? (BoundGameMode->IsAwaitingChamberEntry()
+					? NSLOCTEXT("ReflectionLab", "EnterLinearChamber", "ENTER THE NEXT EXPERIMENT")
+					: NSLOCTEXT("ReflectionLab", "LeaveLinearChamber", "EXIT UNLOCKED"))
+				: NSLOCTEXT("ReflectionLab", "WalkToChamberExit", "WALK THROUGH THE CYAN EXIT"),
 			FLinearColor(0.1f, 0.9f, 1.0f), 36);
 		break;
 	case ERLRunState::Intermission:

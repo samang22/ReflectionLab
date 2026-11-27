@@ -61,11 +61,13 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	const UWorld* World = GetWorld();
 	const ARLGameModeBase* GameMode = World
 		? World->GetAuthGameMode<ARLGameModeBase>() : nullptr;
-	if (!PlayerController || !PlayerController->GetPawn() || !GameMode ||
-		GameMode->GetRunState() != ERLRunState::PlayingRound || World->IsPaused())
+	if (!PlayerController || !PlayerController->GetPawn() || !GameMode || World->IsPaused())
 	{
 		return;
 	}
+	FVector ExitTarget;
+	const bool bShowExit = GameMode->TryGetExitGuideTarget(PlayerController->GetPawn()->GetActorLocation(), ExitTarget);
+	if (!bShowExit && GameMode->GetRunState() != ERLRunState::PlayingRound) { return; }
 
 	int32 ViewportWidth = 0;
 	int32 ViewportHeight = 0;
@@ -77,21 +79,23 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	}
 
 	const FVector2D PixelToLocal(Size.X / ViewportWidth, Size.Y / ViewportHeight);
-	for (TActorIterator<ARLEnemyCharacter> It(GetWorld()); It; ++It)
+	const float Margin = FMath::Max(EdgeMargin, ArrowSize + 4.0f);
+	auto AddIndicator = [&](const FVector& Target, bool bExit)
 	{
-		const ARLEnemyCharacter* Enemy = *It;
-		if (!Enemy->IsPoolActive() || Enemy->IsHidden())
-		{
-			continue;
-		}
-
 		FVector2D ScreenPosition;
 		const bool bProjected = PlayerController->ProjectWorldLocationToScreen(
-			Enemy->GetActorLocation(), ScreenPosition, true);
+			Target, ScreenPosition, true);
 		if (bProjected && ScreenPosition.X >= 0.0f && ScreenPosition.X <= ViewportWidth &&
 			ScreenPosition.Y >= 0.0f && ScreenPosition.Y <= ViewportHeight)
 		{
-			continue;
+			if (!bExit) { return; }
+			const FVector2D Position = ScreenPosition * PixelToLocal - FVector2D(0, ArrowSize);
+			if (Position.X >= Margin && Position.X <= Size.X - Margin &&
+				Position.Y >= Margin && Position.Y <= Size.Y - Margin)
+			{
+				Indicators.Add({Position, FVector2D(0, 1), true});
+				return;
+			}
 		}
 
 		FVector2D Direction;
@@ -101,11 +105,11 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		}
 		else if (const APlayerCameraManager* Camera = PlayerController->PlayerCameraManager)
 		{
-			const FVector ToEnemy = Enemy->GetActorLocation() - Camera->GetCameraLocation();
+			const FVector ToTarget = Target - Camera->GetCameraLocation();
 			const FRotationMatrix CameraRotation(Camera->GetCameraRotation());
 			Direction = FVector2D(
-				FVector::DotProduct(ToEnemy, CameraRotation.GetUnitAxis(EAxis::Y)),
-				-FVector::DotProduct(ToEnemy, CameraRotation.GetUnitAxis(EAxis::Z)));
+				FVector::DotProduct(ToTarget, CameraRotation.GetUnitAxis(EAxis::Y)),
+				-FVector::DotProduct(ToTarget, CameraRotation.GetUnitAxis(EAxis::Z)));
 			if (Direction.IsNearlyZero())
 			{
 				Direction = FVector2D(0.0f, 1.0f);
@@ -113,14 +117,25 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		}
 		else
 		{
-			continue;
+			return;
 		}
 
 		FVector2D Position;
-		if (GetEdgePosition(Size, Direction, FMath::Max(EdgeMargin, ArrowSize + 4.0f), Position))
+		if (GetEdgePosition(Size, Direction, Margin, Position))
 		{
-			Indicators.Add({ Position, Direction.GetSafeNormal() });
+			Indicators.Add({Position, Direction.GetSafeNormal(), bExit});
 		}
+	};
+
+	if (bShowExit)
+	{
+		AddIndicator(ExitTarget, true);
+		return;
+	}
+	for (TActorIterator<ARLEnemyCharacter> It(World); It; ++It)
+	{
+		const ARLEnemyCharacter* Enemy = *It;
+		if (Enemy->IsPoolActive() && !Enemy->IsHidden()) { AddIndicator(Enemy->GetActorLocation(), false); }
 	}
 }
 
@@ -131,9 +146,9 @@ int32 URLOffscreenEnemyWidget::NativePaint(
 {
 	const int32 BaseLayer = Super::NativePaint(
 		Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
-	const FLinearColor Color = IndicatorColor * InWidgetStyle.GetColorAndOpacityTint();
-	for (const FEnemyIndicator& Indicator : Indicators)
+	for (const FDirectionIndicator& Indicator : Indicators)
 	{
+		const FLinearColor Color = (Indicator.bExit ? ExitIndicatorColor : IndicatorColor) * InWidgetStyle.GetColorAndOpacityTint();
 		const FVector2D Side(-Indicator.Direction.Y, Indicator.Direction.X);
 		const FVector2D Tip = Indicator.Position + Indicator.Direction * ArrowSize;
 		const FVector2D Back = Indicator.Position - Indicator.Direction * ArrowSize * 0.6f;

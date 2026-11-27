@@ -10,6 +10,7 @@ class URLArenaVariationComponent;
 class URLBallisticsExperimentComponent;
 class URLMirrorArenaComponent;
 class URLCrossfireExperimentComponent;
+class ULevel;
 
 UCLASS(ClassGroup=(ReflectionLab), meta=(BlueprintSpawnableComponent))
 class REFLECTIONLAB_API URLArenaExperimentComponent : public UActorComponent
@@ -17,7 +18,7 @@ class REFLECTIONLAB_API URLArenaExperimentComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	URLArenaExperimentComponent();
-	void Configure(URLArenaExperimentDataAsset* Data);
+	void Configure(URLArenaExperimentDataAsset* Data, const ULevel* Room = nullptr);
 	void ResetExperiment();
 	bool HasActiveExperiment() const { return Settings != nullptr; }
 	bool FindTeamSpawn(int32 Index, int32 Count, FTransform& OutTransform) const;
