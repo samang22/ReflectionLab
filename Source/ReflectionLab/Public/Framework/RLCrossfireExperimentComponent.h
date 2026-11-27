@@ -6,6 +6,8 @@ class URLArenaExperimentDataAsset;
 class ARLEnemyCharacter;
 class AStaticMeshActor;
 class UMaterialInstanceDynamic;
+class ARLWallTurret;
+class ULevel;
 
 UCLASS(ClassGroup=(ReflectionLab), meta=(BlueprintSpawnableComponent))
 class REFLECTIONLAB_API URLCrossfireExperimentComponent : public UActorComponent
@@ -13,7 +15,7 @@ class REFLECTIONLAB_API URLCrossfireExperimentComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	URLCrossfireExperimentComponent();
-	void Configure(URLArenaExperimentDataAsset* Data);
+	void Configure(URLArenaExperimentDataAsset* Data, const ULevel* Room = nullptr);
 	void ResetExperiment();
 	bool HasActiveExperiment() const { return Settings != nullptr; }
 	bool FindTeamSpawn(int32 Index, int32 Count, FTransform& OutTransform) const;
@@ -28,6 +30,8 @@ private:
 	TArray<FEnemyEntry> Enemies;
 	UPROPERTY(Transient)
 	TObjectPtr<URLArenaExperimentDataAsset> Settings;
+	UPROPERTY(Transient)
+	TObjectPtr<ARLWallTurret> Turret;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AStaticMeshActor>> Shutters;
 	UPROPERTY(Transient)

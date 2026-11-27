@@ -1,0 +1,260 @@
+#include "Enemies/RLFixedTurret.h"
+
+#include "Combat/RLProjectile.h"
+#include "Combat/RLProjectilePoolSubsystem.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Data/RLProjectileDefinitionDataAsset.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Framework/GameMode/RLGameModeBase.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	constexpr float BarrelTipDistance = 98.0f;
+	constexpr float DeploymentSeconds = 0.45f;
+
+	const FVector BarrelDirections[] = {
+		FVector::ForwardVector, FVector::RightVector,
+		-FVector::RightVector, -FVector::ForwardVector
+	};
+}
+
+ARLFixedTurret::ARLFixedTurret()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	SetCanBeDamaged(false);
+
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+	Assembly = CreateDefaultSubobject<USceneComponent>(TEXT("Assembly"));
+	Assembly->SetupAttachment(GetRootComponent());
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Panel(
+		TEXT("/Game/ReflectionLab/Art/Materials/World/MI_ArenaWall.MI_ArenaWall"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Accent(
+		TEXT("/Game/ReflectionLab/Art/Materials/World/M_LabGuideCyan.M_LabGuideCyan"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Warning(
+		TEXT("/Game/ReflectionLab/Art/Materials/Projectiles/MI_Projectile_Hostile.MI_Projectile_Hostile"));
+	BarrelMaterial = Accent.Object;
+	WarningMaterial = Warning.Object;
+	Housing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Housing"));
+	Housing->SetupAttachment(Assembly);
+	Housing->SetStaticMesh(Cube.Object);
+	Housing->SetMaterial(0, Panel.Object);
+	Housing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Housing->SetCanEverAffectNavigation(false);
+	Housing->SetRelativeScale3D(FVector(1.22, 1.22, 0.8));
+
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(BarrelDirections); ++Index)
+	{
+		auto* Barrel = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Barrel%d"), Index));
+		Barrel->SetupAttachment(Assembly);
+		Barrel->SetStaticMesh(Cube.Object);
+		Barrel->SetMaterial(0, Accent.Object);
+		Barrel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Barrel->SetCanEverAffectNavigation(false);
+		Barrel->SetRelativeScale3D(FVector(0.65, 0.2, 0.24));
+		Barrels.Add(Barrel);
+	}
+	static ConstructorHelpers::FClassFinder<ARLProjectile> Shot(
+		TEXT("/Game/ReflectionLab/Gameplay/Projectiles/BP_RLProjectile"));
+	static ConstructorHelpers::FObjectFinder<URLProjectileDefinitionDataAsset> Normal(
+		TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_Normal.DA_Projectile_Normal"));
+	ProjectileClass = Shot.Class;
+	ProjectileDefinition = Normal.Object;
+}
+
+void ARLFixedTurret::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	Housing->SetRelativeLocation(FVector(0, 0, MuzzleHeight - 23.0f));
+	for (int32 Index = 0; Index < Barrels.Num(); ++Index)
+	{
+		auto* Barrel = Barrels[Index].Get();
+		const bool bUsed = Index < GetBarrelCount();
+		Barrel->SetVisibility(bUsed);
+		Barrel->SetHiddenInGame(!bUsed);
+		if (bUsed)
+		{
+			const FVector Direction = GetBarrelDirection(Index);
+			Barrel->SetRelativeLocation(Direction * 65.0f + FVector(0, 0, MuzzleHeight));
+			Barrel->SetRelativeRotation(Direction.Rotation());
+		}
+	}
+}
+
+void ARLFixedTurret::BeginPlay()
+{
+	Super::BeginPlay();
+	bEnabledByLevel = bStartsEnabled;
+	SetDeploymentHeight(-GetDeploymentDepth());
+	RunMode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+	if (RunMode.IsValid())
+	{
+		RunMode->OnRunStateChanged.AddUniqueDynamic(this, &ThisClass::HandleRunStateChanged);
+	}
+	RefreshActivation();
+}
+
+void ARLFixedTurret::EndPlay(const EEndPlayReason::Type Reason)
+{
+	GetWorldTimerManager().ClearTimer(FireTimer);
+	GetWorldTimerManager().ClearTimer(WarningTimer);
+	if (RunMode.IsValid())
+	{
+		RunMode->OnRunStateChanged.RemoveDynamic(this, &ThisClass::HandleRunStateChanged);
+	}
+	Super::EndPlay(Reason);
+}
+
+void ARLFixedTurret::ConfigureTelegraphedFire(float Interval, float Delay)
+{
+	SetTurretEnabled(false);
+	ShotInterval = FMath::Max(0.3f, Interval);
+	FirstShotDelay = FMath::Max(0.0f, Delay);
+	if (!LaneGuide)
+	{
+		LaneGuide = NewObject<UStaticMeshComponent>(this);
+		LaneGuide->SetupAttachment(GetRootComponent());
+		LaneGuide->SetStaticMesh(Housing->GetStaticMesh());
+		LaneGuide->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		LaneGuide->SetCanEverAffectNavigation(false);
+		LaneGuide->SetCastShadow(false);
+		LaneGuide->RegisterComponent();
+	}
+	const FVector Direction = GetBarrelDirection(0);
+	LaneGuide->SetRelativeLocation(Direction * 320.0f + FVector(0, 0, 2.5f));
+	LaneGuide->SetRelativeRotation(Direction.Rotation());
+	LaneGuide->SetRelativeScale3D(FVector(4.4f, 0.10f, 0.02f));
+	LaneGuide->SetMaterial(0, BarrelMaterial);
+	SetTurretEnabled(true);
+}
+
+void ARLFixedTurret::SetTurretEnabled(bool bEnabled)
+{
+	bEnabledByLevel = bEnabled;
+	if (HasActorBegunPlay()) { RefreshActivation(); }
+}
+
+void ARLFixedTurret::HandleRunStateChanged(ERLRunState NewState, int32 RoundIndex)
+{
+	RefreshActivation();
+}
+
+void ARLFixedTurret::RefreshActivation()
+{
+	const bool bCombat = !RunMode.IsValid() ||
+		(RunMode->GetRunState() == ERLRunState::PlayingRound && !RunMode->IsCurrentRoundTutorial());
+	const bool bShouldFire = bEnabledByLevel && bCombat;
+	if (bFiringAllowed == bShouldFire) { return; }
+
+	bFiringAllowed = bShouldFire;
+	GetWorldTimerManager().ClearTimer(FireTimer);
+	GetWorldTimerManager().ClearTimer(WarningTimer);
+	ClearWarning();
+	if (LaneGuide) { LaneGuide->SetVisibility(bFiringAllowed); }
+	const float Depth = GetDeploymentDepth();
+	if (Depth > 0.0f) { SetActorTickEnabled(true); }
+	if (bFiringAllowed)
+	{
+		const float TimeToRise = Depth > 0.0f ? (-DeploymentHeight / Depth) * DeploymentSeconds : 0.0f;
+		const float FirstFire = FMath::Max(0.01f, FirstShotDelay + TimeToRise);
+		GetWorldTimerManager().SetTimer(FireTimer, this, &ThisClass::FireVolley,
+			FMath::Max(0.1f, ShotInterval), true, FirstFire);
+		if (LaneGuide)
+		{
+			GetWorldTimerManager().SetTimer(WarningTimer, this, &ThisClass::WarnBeforeVolley,
+				ShotInterval, true, FMath::Max(0.001f, FirstFire - 0.2f));
+		}
+	}
+}
+
+void ARLFixedTurret::SetDeploymentHeight(float Height)
+{
+	DeploymentHeight = Height;
+	Assembly->SetRelativeLocation(FVector(0, 0, Height));
+}
+
+void ARLFixedTurret::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float Depth = GetDeploymentDepth();
+	const float TargetHeight = bFiringAllowed ? 0.0f : -Depth;
+	SetDeploymentHeight(FMath::FInterpConstantTo(DeploymentHeight, TargetHeight, DeltaSeconds, Depth / DeploymentSeconds));
+	if (DeploymentHeight == TargetHeight) { SetActorTickEnabled(false); }
+}
+
+void ARLFixedTurret::FireVolley()
+{
+	ClearWarning();
+	if (bFiringAllowed) { SpawnVolley(ProjectileDefinition, false); }
+}
+
+bool ARLFixedTurret::FireManualVolley(URLProjectileDefinitionDataAsset* Definition)
+{
+	return !bEnabledByLevel && RunMode.IsValid() &&
+		RunMode->GetRunState() == ERLRunState::PlayingRound && SpawnVolley(Definition, true);
+}
+
+bool ARLFixedTurret::SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior)
+{
+	auto* Pool = GetWorld()->GetSubsystem<URLProjectilePoolSubsystem>();
+	if (DeploymentHeight < -KINDA_SMALL_NUMBER || !Pool || !ProjectileClass || !Definition)
+	{
+		return false;
+	}
+
+	bool bFired = false;
+	for (int32 Index = 0; Index < GetBarrelCount(); ++Index)
+	{
+		const FVector LocalDirection = GetBarrelDirection(Index);
+		const FVector Direction = GetActorTransform().TransformVectorNoScale(LocalDirection).GetSafeNormal2D();
+		const FVector SpawnLocation = GetActorTransform().TransformPosition(
+			LocalDirection * BarrelTipDistance + FVector(0, 0, MuzzleHeight));
+		if (!Direction.IsNearlyZero())
+		{
+			if (ARLProjectile* Shot = Pool->AcquireProjectile(
+				ProjectileClass, FTransform(Direction.Rotation(), SpawnLocation), this, nullptr))
+			{
+				Shot->InitializeFromDefinition(Definition, nullptr, bConfigureBehavior);
+				bFired = true;
+			}
+		}
+	}
+	if (bFired && Definition->LaunchSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Definition->LaunchSound, GetActorLocation(),
+			Definition->LaunchSoundVolume, Definition->LaunchSoundPitch);
+	}
+	return bFired;
+}
+
+void ARLFixedTurret::WarnBeforeVolley()
+{
+	if (bFiringAllowed && WarningMaterial)
+	{
+		Barrels[0]->SetMaterial(0, WarningMaterial);
+	}
+}
+
+void ARLFixedTurret::ClearWarning()
+{
+	if (LaneGuide) { Barrels[0]->SetMaterial(0, BarrelMaterial); }
+}
+
+FVector ARLWallTurret::GetBarrelDirection(int32 Index) const
+{
+	const int32 DirectionIndex = static_cast<int32>(FireDirection);
+	return BarrelDirections[FMath::Clamp(DirectionIndex, 0, static_cast<int32>(UE_ARRAY_COUNT(BarrelDirections)) - 1)];
+}
+
+FVector ARLFloorTurret::GetBarrelDirection(int32 Index) const
+{
+	return BarrelDirections[Index];
+}

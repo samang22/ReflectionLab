@@ -4,6 +4,7 @@
 #include "RLArenaExperimentSettings.generated.h"
 
 class ARLEnemyCharacter;
+class ARLWallTurret;
 class USoundBase;
 
 USTRUCT(BlueprintType)
@@ -18,9 +19,24 @@ struct REFLECTIONLAB_API FRLCrossfireMazeWall
 };
 
 USTRUCT(BlueprintType)
+struct REFLECTIONLAB_API FRLCrossfireTurretLayout
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bEnabled = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TSubclassOf<ARLWallTurret> TurretClass;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector2D TurretPosition = FVector2D(-1800, 700);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TurretYaw = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.3")) float ShotInterval = 1.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0")) float FirstShotDelay = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRLCrossfireMazeWall Cover;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FVector2D> EnemyPositions;
+};
+
+USTRUCT(BlueprintType)
 struct REFLECTIONLAB_API FRLCrossfireExperimentSettings
 {
 	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Turret encounter") FRLCrossfireTurretLayout TurretLayout;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bAlternatingFiringLanes = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="300", ClampMax="1000")) float LaneCenterOffset = 650;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bKeepLastOccupiedLaneOpen = true;
@@ -93,6 +109,7 @@ USTRUCT(BlueprintType)
 struct REFLECTIONLAB_API FRLMirrorExperimentSettings
 {
 	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRestrictPlayerLane = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="400", ClampMax="1200")) float DiagonalMirrorHalfLength = 650;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector2D DiagonalMirrorCenter = FVector2D(950, 800);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera", meta=(ClampMin="2000", ClampMax="6000")) float MirrorCameraArmLength = 4300;

@@ -6,6 +6,7 @@
 #include "Components/SphereComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLFixedTurret.h"
 #include "Enemies/Components/RLBossOverloadComponent.h"
 #include "GameFramework/DamageType.h"
 #include "Kismet/GameplayStatics.h"
@@ -109,8 +110,9 @@ bool URLProjectileContactComponent::ShouldIgnoreActor(const AActor* OtherActor) 
 	}
 
 	const APawn* ProjectileInstigator = Projectile->GetInstigator();
-	return ProjectileInstigator &&
-		ProjectileInstigator->IsA<ARLEnemyCharacter>() &&
+	const bool bFiredByTurret = !Projectile->IsReflected() && Cast<ARLFixedTurret>(Projectile->GetOwner()) != nullptr;
+	return (bFiredByTurret || (ProjectileInstigator &&
+		ProjectileInstigator->IsA<ARLEnemyCharacter>())) &&
 		OtherActor->IsA<ARLEnemyCharacter>();
 }
 

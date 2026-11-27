@@ -1,11 +1,13 @@
 #include "Framework/RLCrossfireExperimentComponent.h"
 #include "Data/RLArenaExperimentDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLFixedTurret.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -16,7 +18,7 @@ URLCrossfireExperimentComponent::URLCrossfireExperimentComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void URLCrossfireExperimentComponent::Configure(URLArenaExperimentDataAsset* Data)
+void URLCrossfireExperimentComponent::Configure(URLArenaExperimentDataAsset* Data, const ULevel* Room)
 {
 	ResetExperiment();
 	if (!Data || Data->Type != ERLArenaExperimentType::Crossfire) { return; }
@@ -33,7 +35,22 @@ void URLCrossfireExperimentComponent::Configure(URLArenaExperimentDataAsset* Dat
 		UE_LOG(LogTemp, Error, TEXT("Invalid arena experiment settings: %s"), *GetNameSafe(Data));
 		return;
 	}
-	for (const auto& Wall : Data->Crossfire.MazeWalls)
+	const auto& Encounter = Data->Crossfire.TurretLayout;
+	TArray<FRLCrossfireMazeWall> Layout = Data->Crossfire.MazeWalls;
+	if (Encounter.bEnabled)
+	{
+		if (!Encounter.TurretClass || Encounter.EnemyPositions.IsEmpty() || Encounter.TurretPosition.ContainsNaN() ||
+			!FMath::IsFinite(Encounter.TurretYaw) || !FMath::IsFinite(Encounter.ShotInterval) ||
+			!FMath::IsFinite(Encounter.FirstShotDelay) ||
+			Encounter.EnemyPositions.ContainsByPredicate([](const FVector2D& Position) { return Position.ContainsNaN(); }))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Invalid crossfire turret layout in %s"), *GetNameSafe(Data));
+			return;
+		}
+		Layout = {Encounter.Cover};
+		Layout[0].bAlwaysClosed = true;
+	}
+	for (const auto& Wall : Layout)
 	{
 		if (Wall.Center.ContainsNaN() || Wall.Size.ContainsNaN() || Wall.Size.GetMin() <= 0 || !FMath::IsFinite(Wall.Yaw) ||
 			Wall.PhaseGroup < 0 || Wall.PhaseGroup > 1 || FMath::Abs(Wall.Center.X) > 1700 || FMath::Abs(Wall.Center.Y) > 1700)
@@ -45,9 +62,22 @@ void URLCrossfireExperimentComponent::Configure(URLArenaExperimentDataAsset* Dat
 	Settings = Data;
 	Elapsed = 0;
 	LastPhase = INDEX_NONE;
+	if (Room && Encounter.bEnabled)
+	{
+		for (const AActor* Actor : Room->Actors)
+		{
+			if (IsValid(Actor) && Actor->ActorHasTag(TEXT("TurretSpawnPoint")))
+			{
+				Turret = GetWorld()->SpawnActor<ARLWallTurret>(Encounter.TurretClass, Actor->GetActorTransform());
+				if (Turret) { Turret->ConfigureTelegraphedFire(Encounter.ShotInterval, Encounter.FirstShotDelay); }
+				break;
+			}
+		}
+		if (!Turret) { ResetExperiment(); }
+		return;
+	}
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (!Cube) { ResetExperiment(); return; }
-	TArray<FRLCrossfireMazeWall> Layout = Data->Crossfire.MazeWalls;
 	if (Layout.IsEmpty())
 	{
 		for (int32 Index = 0; Index < 2; ++Index)
@@ -79,6 +109,10 @@ void URLCrossfireExperimentComponent::Configure(URLArenaExperimentDataAsset* Dat
 		if (Wall.bAlwaysClosed) { Shutter->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll")); }
 		Indicator->SetActorScale3D(FVector(Wall.Size.X / 100.0f, Wall.Size.Y / 100.0f, 0.01f));
 		UMaterialInstanceDynamic* Material = Shutter->GetStaticMeshComponent()->CreateDynamicMaterialInstance(0);
+		if (Wall.bAlwaysClosed && Material)
+		{
+			Material->SetVectorParameterValue(TEXT("SurfaceColor"), FLinearColor(0.16f, 0.2f, 0.23f));
+		}
 		Indicator->GetStaticMeshComponent()->SetMaterial(0, Material);
 		Shutters.Add(Shutter);
 		Indicators.Add(Indicator);
@@ -88,10 +122,19 @@ void URLCrossfireExperimentComponent::Configure(URLArenaExperimentDataAsset* Dat
 		PermanentWalls.Add(Wall.bAlwaysClosed);
 		bSkipClosing.Add(false);
 	}
+	if (Encounter.bEnabled)
+	{
+		Turret = GetWorld()->SpawnActor<ARLWallTurret>(Encounter.TurretClass,
+			FVector(Encounter.TurretPosition, 0), FRotator(0, Encounter.TurretYaw, 0));
+		if (!Turret) { ResetExperiment(); return; }
+		Turret->ConfigureTelegraphedFire(Encounter.ShotInterval, Encounter.FirstShotDelay);
+	}
 }
 
 void URLCrossfireExperimentComponent::ResetExperiment()
 {
+	if (IsValid(Turret)) { Turret->Destroy(); }
+	Turret = nullptr;
 	for (const auto& Entry : Enemies)
 	{
 		if (ARLEnemyCharacter* Enemy = Entry.Enemy.Get(); Enemy && Enemy->IsPoolActive())
@@ -157,7 +200,7 @@ bool URLCrossfireExperimentComponent::PlayerBlocksShutter(int32 Index) const
 
 void URLCrossfireExperimentComponent::AdvanceExperiment(float DeltaTime)
 {
-	if (!Settings) { return; }
+	if (!Settings || Settings->Crossfire.TurretLayout.bEnabled) { return; }
 	Elapsed += FMath::Max(0.0f, DeltaTime);
 	const int32 Phase = static_cast<int32>(Elapsed / Settings->Crossfire.PhaseDuration);
 	if (Phase != LastPhase)
@@ -216,6 +259,16 @@ void URLCrossfireExperimentComponent::AdvanceExperiment(float DeltaTime)
 bool URLCrossfireExperimentComponent::FindTeamSpawn(int32 Index, int32 Count, FTransform& OutTransform) const
 {
 	if (!Settings) { return false; }
+	const auto& Encounter = Settings->Crossfire.TurretLayout;
+	if (Encounter.bEnabled && Encounter.EnemyPositions.IsValidIndex(Index))
+	{
+		const FVector Position(Encounter.EnemyPositions[Index], 96.0f);
+		const bool bBlocked = GetWorld()->OverlapBlockingTestByChannel(
+			Position, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(42, 96));
+		if (bBlocked) { return false; }
+		OutTransform = FTransform((-Position).GetSafeNormal2D().Rotation(), Position);
+		return true;
+	}
 	const int32 TeamCount = FMath::Max(1, (Count + 1) / 2);
 	float Y = TeamCount > 1 ? FMath::Lerp(-Settings->Crossfire.TeamSpread, Settings->Crossfire.TeamSpread, static_cast<float>(Index / 2) / (TeamCount - 1)) : 0;
 	if (Settings->Crossfire.bAlternatingFiringLanes) { Y += (Index % 2 == 0 ? -1 : 1) * Settings->Crossfire.LaneCenterOffset; }
@@ -244,6 +297,10 @@ void URLCrossfireExperimentComponent::RegisterEnemy(ARLEnemyCharacter* Enemy, in
 FText URLCrossfireExperimentComponent::GetStatusText() const
 {
 	if (!Settings) { return FText::GetEmpty(); }
+	if (Settings->Crossfire.TurretLayout.bEnabled)
+	{
+		return NSLOCTEXT("ReflectionLab", "TurretCrossfire", "CROSSFIRE\nPARRY TURRET SHOTS AROUND COVER");
+	}
 	if (Settings->Crossfire.bAlternatingFiringLanes)
 	{
 		const int32 Mask = OccupiedTeamMask();
