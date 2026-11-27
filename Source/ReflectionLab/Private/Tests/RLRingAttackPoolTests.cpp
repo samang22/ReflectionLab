@@ -66,6 +66,22 @@ bool FRLRingWallPoolTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Wall fade completes before pool return"), Ring->IsPoolActive());
 		TestTrue(TEXT("Returned ring hidden"), Ring->IsHidden());
 		TestFalse(TEXT("Returned ring stops ticking"), Ring->IsActorTickEnabled());
+		auto* Practice = Pool->AcquireRing(FTransform::Identity, nullptr, nullptr, Data, false);
+		if (TestNotNull(TEXT("Practice ring from the same pool"), Practice))
+		{
+			TestTrue(TEXT("Practice ring starts before a nearby wall"), Practice->StartPracticeAttack());
+			Practice->Tick(0.3f);
+			Practice->Tick(0.5f);
+			TestTrue(TEXT("Practice ring still expands beyond the wall cutoff"), Practice->IsPoolActive());
+			Practice->ReturnToPool();
+		}
+		auto* CombatRing = Pool->AcquireRing(FTransform::Identity, nullptr, nullptr, Data, true);
+		if (TestNotNull(TEXT("Combat ring after practice"), CombatRing))
+		{
+			CombatRing->Tick(0.3f);
+			CombatRing->Tick(0.5f);
+			TestFalse(TEXT("Reused combat ring still fades at the wall"), CombatRing->IsPoolActive());
+		}
 		Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		ARLExpandingRingAttack* Reused = Pool->AcquireRing(FTransform::Identity, nullptr, nullptr, Data, true);
 		TestEqual(TEXT("Same ring reused"), Reused, Ring);

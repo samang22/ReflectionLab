@@ -270,7 +270,7 @@ void URLTutorialFlowComponent::UpdateTutorialRingRequest(ARLGameModeBase& GameMo
 	TutorialRing = Ring;
 	Ring->OnPlayerDodged.AddUniqueDynamic(this, &ThisClass::HandleTutorialRingDodged);
 	// Bind before activation so an immediate contact cannot lose the success event.
-	if (!Ring->StartAttack())
+	if (!Ring->StartPracticeAttack())
 	{
 		Ring->ReturnToPool();
 		TutorialRing.Reset();

@@ -59,6 +59,17 @@ bool ARLExpandingRingAttack::IsCombatActive() const
 
 bool ARLExpandingRingAttack::StartAttack()
 {
+	return StartWithWallLimit(true);
+}
+
+bool ARLExpandingRingAttack::StartPracticeAttack()
+{
+	// A nearby corridor panel must not cut the dodge lesson short.
+	return StartWithWallLimit(false);
+}
+
+bool ARLExpandingRingAttack::StartWithWallLimit(bool bStopAtWalls)
+{
 	if ((bPoolManaged && !bPoolActive) || bActive || bFadingOut || !HasActorBegunPlay() || !IsCombatActive()) { return false; }
 	ActiveSettings = AttackData ? AttackData->Settings : FRLRingAttackSettings();
 	if (!FMath::IsFinite(ActiveSettings.StartRadius) ||
@@ -83,7 +94,7 @@ bool ARLExpandingRingAttack::StartAttack()
 	// indefinitely if actor ticking is disabled by an external gameplay system.
 	SetLifeSpan(ActiveSettings.ActiveDuration + ActiveSettings.FadeOutDuration);
 	CurrentRadius = ActiveSettings.StartRadius;
-	WallStopRadius = FindWallStopRadius();
+	WallStopRadius = bStopAtWalls ? FindWallStopRadius() : TNumericLimits<float>::Max();
 	if (CurrentRadius >= WallStopRadius) { ReturnToPool(); return false; }
 	SetActorTickEnabled(true);
 	if (RingMaterial)
