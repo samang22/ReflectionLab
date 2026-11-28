@@ -519,6 +519,13 @@ void ARLProjectile::SetProjectileOwnerAndIgnore(AActor* NewOwner)
 	}
 }
 
+float ARLProjectile::GetTravelSpeed() const
+{
+	const float CurrentSpeed = ProjectileMovement->Velocity.Size();
+	// A paused bomb keeps its last configured travel speed.
+	return CurrentSpeed > UE_SMALL_NUMBER ? CurrentSpeed : ProjectileMovement->InitialSpeed;
+}
+
 void ARLProjectile::SetProjectileSpeed(float NewSpeed, const FVector& Direction)
 {
 	const FVector SafeDirection = Direction.GetSafeNormal();

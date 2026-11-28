@@ -57,7 +57,8 @@ private:
 	bool TryParryProjectile(ARLProjectile* Projectile, int32 ResultingCombo,
 		bool& bOutPerfectParry, bool& bOutCloseRangeParry);
 	void SpawnAdditionalReflectedProjectiles(ARLProjectile* SourceProjectile,
-		const TArray<FVector>& SplitDirections, const FRLProjectileReflectionParams& ReflectionParams);
+		const TArray<FVector>& SplitDirections, const FRLProjectileReflectionParams& ReflectionParams,
+		float IncomingExplosiveSpeed);
 	void EndParry(bool bSucceeded);
 	void ResetParryCooldown();
 	void ResetParryChain();

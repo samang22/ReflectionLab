@@ -110,6 +110,9 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Hostile fuse progresses"), FMath::IsNearlyEqual(
 			Projectile->GetExplosiveFuseRemainingSeconds(), 0.75f));
 		UProjectileMovementComponent* Movement = Projectile->FindComponentByClass<UProjectileMovementComponent>();
+		// The campaign turret overrides the definition's speed after initialization.
+		constexpr float TurretLaunchSpeed = 820.0f;
+		Projectile->SetProjectileSpeed(TurretLaunchSpeed, FVector::BackwardVector);
 		const double HostileBombSpeed = Movement->Velocity.Size();
 		FRLProjectileReflectionParams Reflection;
 		TestTrue(TEXT("Explosive reflection succeeds"), Projectile->Reflect(Player, Player, FVector::ForwardVector, Reflection));
@@ -134,6 +137,7 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 		FarEnemy->SetTutorialInvulnerable(true);
 		Projectile->ActivateProjectile(Origin, NearEnemy, NearEnemy);
 		Projectile->InitializeFromDefinition(Definition, Player);
+		Projectile->SetProjectileSpeed(TurretLaunchSpeed, FVector::BackwardVector);
 		Reflection.SpeedMultiplier = 1.2f;
 		TestTrue(TEXT("Reward-speed bomb reflects"), Projectile->Reflect(Player, Player, FVector::ForwardVector, Reflection));
 		TestTrue(TEXT("A 0.2 speed reward adds twenty percent to hostile bomb speed"),
@@ -326,9 +330,12 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 		Definition->Behavior = ERLProjectileBehavior::DelayedExplosive;
 		Definition->DelayedExplosiveTriggerDistance = 1000.0f;
 		Projectile->InitializeFromDefinition(Definition, Player);
+		const double DelayedHostileSpeed = Movement->Velocity.Size();
 		Projectile->Tick(0.01f);
 		TestTrue(TEXT("Delayed shot pauses before reflection"), Movement->Velocity.IsNearlyZero());
 		TestTrue(TEXT("Delayed explosive can be reflected"), Projectile->Reflect(Player, Player, FVector::ForwardVector, Reflection));
+		TestTrue(TEXT("Paused bomb reflects at its pre-pause speed"),
+			FMath::IsNearlyEqual(Movement->Velocity.Size(), DelayedHostileSpeed));
 		Projectile->Tick(0.1f);
 		TestTrue(TEXT("Reflected delayed bomb no longer resumes toward player"), Movement->Velocity.X > 0.0f);
 		Projectile->ReturnToPool();

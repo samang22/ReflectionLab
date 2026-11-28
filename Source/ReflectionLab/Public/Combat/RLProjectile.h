@@ -121,6 +121,7 @@ public:
 	// Component-facing queries and lifecycle commands. No mutable state is exposed.
 	bool IsFadingOut() const { return bIsFadingOut; }
 	float GetBaseSpeed() const { return ProjectileSpeed; }
+	float GetTravelSpeed() const;
 	float GetLifetimeSeconds() const { return LifeSeconds; }
 	float GetDamageAmount() const { return DamageAmount * GetReflectionDamageMultiplier(); }
 	float GetReflectionDamageMultiplier() const { return bIsReflected ? ReflectionState.DamageMultiplier : 1.0f; }

@@ -332,10 +332,10 @@ bool URLParryComponent::TryParryProjectile(
 	const bool bOverdrive = ProgressionComponent->GetEnhancementLevel() >= 4;
 	const bool bMaximumSpeed = bCloseRangeParry || RewardLevel >= 2;
 
-	// Bombs return 50% faster than their hostile travel speed. Purchased speed
-	// rewards scale this return; close/combo speed upgrades remain excluded.
-	const float SpeedMultiplier = Projectile->IsExplosive()
-		? 1.5f * (1.0f + (RewardComponent ? FMath::Max(0.0f, RewardComponent->GetReflectedSpeedBonus()) : 0.0f))
+	const bool bExplosive = Projectile->IsExplosive();
+	// Bombs keep their incoming speed, with only the round reward bonus applied.
+	const float SpeedMultiplier = bExplosive
+		? 1.0f + (RewardComponent ? FMath::Max(0.0f, RewardComponent->GetReflectedSpeedBonus()) : 0.0f)
 		: (bMaximumSpeed ? Stats.MaxReflectedSpeedMultiplier : Projectile->GetBaseReflectedSpeedMultiplier());
 
 	FRLProjectileReflectionParams ReflectionParams;
@@ -391,11 +391,12 @@ bool URLParryComponent::TryParryProjectile(
 		SplitDirections.Add(ParryDirection.RotateAngleAxis(SplitAngle, FVector::UpVector));
 	}
 
+	const float IncomingExplosiveSpeed = bExplosive ? Projectile->GetTravelSpeed() : 0.0f;
 	if (!Projectile->Reflect(GetOwner(), CastChecked<ACharacter>(GetOwner()), SplitDirections[0], ReflectionParams))
 	{
 		return false;
 	}
-	SpawnAdditionalReflectedProjectiles(Projectile, SplitDirections, ReflectionParams);
+	SpawnAdditionalReflectedProjectiles(Projectile, SplitDirections, ReflectionParams, IncomingExplosiveSpeed);
 	bOutPerfectParry = bPerfectParry;
 	bOutCloseRangeParry = bCloseRangeParry;
 
@@ -405,7 +406,8 @@ bool URLParryComponent::TryParryProjectile(
 void URLParryComponent::SpawnAdditionalReflectedProjectiles(
 	ARLProjectile* SourceProjectile,
 	const TArray<FVector>& SplitDirections,
-	const FRLProjectileReflectionParams& ReflectionParams)
+	const FRLProjectileReflectionParams& ReflectionParams,
+	float IncomingExplosiveSpeed)
 {
 	if (!IsValid(SourceProjectile) || SplitDirections.Num() <= 1)
 	{
@@ -437,6 +439,10 @@ void URLParryComponent::SpawnAdditionalReflectedProjectiles(
 				SourceProjectile->GetProjectileDefinition(),
 				GetOwner(),
 				SourceProjectile->IsExplosive() || SourceProjectile->IsRallyProjectile() || SourceProjectile->IsGuardProjectile());
+			if (IncomingExplosiveSpeed > 0.0f)
+			{
+				SplitProjectile->SetProjectileSpeed(IncomingExplosiveSpeed, SplitDirection);
+			}
 		}
 		if (!SplitProjectile ||
 			!SplitProjectile->Reflect(GetOwner(), CastChecked<ACharacter>(GetOwner()), SplitDirection, ReflectionParams))

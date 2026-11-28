@@ -398,9 +398,7 @@ float URLProjectileExplosionComponent::CalculateReturnSpeed(float RequestedMulti
 	const ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	const float Multiplier = RequestedMultiplier > 0.0f
 		? RequestedMultiplier : (bIsExplosive ? 1.0f : DefaultMultiplier);
-	const float BaseSpeed = bIsExplosive
-		? Projectile->GetBaseSpeed() * FMath::Clamp(Settings.ExplosiveSpeedMultiplier, 0.1f, 1.0f)
-		: Projectile->GetBaseSpeed();
+	const float BaseSpeed = bIsExplosive ? Projectile->GetTravelSpeed() : Projectile->GetBaseSpeed();
 	return BaseSpeed * FMath::Max(1.0f, Multiplier);
 }
 
