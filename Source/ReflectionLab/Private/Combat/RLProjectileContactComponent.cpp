@@ -1,5 +1,6 @@
 #include "Combat/RLProjectileContactComponent.h"
 
+#include "Combat/RLBreakableWall.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileSpecialComponent.h"
 #include "Combat/RLProjectileRallyComponent.h"
@@ -119,6 +120,19 @@ bool URLProjectileContactComponent::ShouldIgnoreActor(const AActor* OtherActor) 
 void URLProjectileContactComponent::ApplyDamageAndReturn(AActor* OtherActor)
 {
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
+	if (auto* Wall = Cast<ARLBreakableWall>(OtherActor))
+	{
+		const auto* Definition = Projectile->GetProjectileDefinition();
+		const auto* Special = Projectile->GetSpecialComponent();
+		if (Projectile->IsReflected() && (!Definition || Definition->Behavior == ERLProjectileBehavior::Normal) &&
+			!Special->IsFakeProjectile() && !Special->SplitsOnParry() && !Projectile->IsGuardProjectile() &&
+			!Projectile->IsRallyProjectile())
+		{
+			Wall->HitByNormalProjectile(Projectile->GetActorLocation());
+		}
+		Projectile->ReturnToPool();
+		return;
+	}
 	ARLEnemyCharacter* HitEnemy = Cast<ARLEnemyCharacter>(OtherActor);
 	// Collision callbacks and the arrival fallback may resolve the same target.
 	if (Projectile->IsReflected() && Projectile->GetRallyComponent()->IsRallyProjectile() && HitEnemy && Projectile->GetRallyComponent()->HasDamagedEnemy(HitEnemy)) { return; }

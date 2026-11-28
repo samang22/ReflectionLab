@@ -1,4 +1,6 @@
 #include "Combat/RLProjectileExplosionComponent.h"
+#include "Combat/RLBreakableWall.h"
+#include "Engine/OverlapResult.h"
 #include "Combat/RLProjectile.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Combat/RLProjectileVisualComponent.h"
@@ -275,6 +277,17 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 	}
 	SpawnExplosionVisual(ExplosionLocation, BlastRadius);
 	Projectile->NotifyExplosion(ExplosionLocation, BlastRadius);
+	if (Projectile->IsReflected() && Projectile->IsExplosive())
+	{
+		TArray<FOverlapResult> Overlaps;
+		Projectile->GetWorld()->OverlapMultiByObjectType(Overlaps, ExplosionLocation, FQuat::Identity,
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(BlastRadius));
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			if (auto* Wall = Cast<ARLBreakableWall>(Overlap.GetActor())) { Wall->HitByExplosion(ExplosionLocation); }
+		}
+	}
+	// A blast can destroy the last protective part and damage its core in the same hit.
 	ApplyExplosionDamage(ExplosionLocation, BlastRadius, bDamagePlayer, bDamageEnemies);
 
 	UE_LOG(
