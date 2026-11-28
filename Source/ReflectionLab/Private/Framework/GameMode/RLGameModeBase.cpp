@@ -83,7 +83,7 @@ FText ARLGameModeBase::GetArenaExperimentStatus() const
 		switch (Round->ChamberEncounter)
 		{
 		case ERLChamberEncounter::Explosion:
-			return NSLOCTEXT("ReflectionLab", "ExplosiveChamber", "EXPLOSION  /  RETURN THE BLAST INTO THE GROUP");
+			return NSLOCTEXT("ReflectionLab", "ExplosiveChamber", "EXPLOSION  /  PARRY THE BLUE-LANE BOMBS");
 		case ERLChamberEncounter::Rhythm:
 			return NSLOCTEXT("ReflectionLab", "RhythmChamber", "RHYTHM  /  PARRY BLUE LANES, ROLL THROUGH RED");
 		case ERLChamberEncounter::FinalBoss:
@@ -115,9 +115,9 @@ void ARLGameModeBase::BeginPlay()
 	ChamberExit->OnExitReached.AddUObject(this, &ThisClass::EnterNextChamber);
 	CacheEnemySpawners();
 
-	if (bAutoStartRun)
+	if (bAutoStartRun && !IsRoomPreview())
 	{
-		GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::StartRun);
+		CountdownTimerHandle = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::StartRun);
 	}
 }
 
@@ -160,7 +160,7 @@ void ARLGameModeBase::StartRun()
 	{
 		CleanupRoundActors(*FirstRound);
 	}
-	if (IsLinearCampaign())
+	if (IsLinearCampaign() && !IsRoomPreview())
 	{
 		ContinueCampaignStart(StartingRoundIndex, GetWorld()->GetRealTimeSeconds() + 20.0);
 		return;
@@ -1003,6 +1003,12 @@ void ARLGameModeBase::FinishIntermission()
 	GetWorldTimerManager().ClearTimer(IntermissionTimerHandle);
 	IntermissionEndTimeSeconds = 0.0f;
 	if (RunState != ERLRunState::Intermission) { return; }
+	if (IsRoomPreview())
+	{
+		LinearChamber->MarkCompleted();
+		SetRunState(ERLRunState::RunCompleted);
+		return;
+	}
 	if (IsLinearCampaign() || (RunDefinition && RunDefinition->ChamberTravel.bWalkToExit && !IsCurrentRoundTutorial()))
 	{
 		ArenaExperiment->ResetExperiment();
@@ -1376,6 +1382,12 @@ int32 ARLGameModeBase::ResolveStartingRoundIndex() const
 		return INDEX_NONE;
 	}
 
+#if WITH_EDITOR
+	if (IsLinearCampaign() && RunDefinition->Rounds.IsValidIndex(PIEStartingRoundIndex))
+	{
+		return PIEStartingRoundIndex;
+	}
+#endif
 	if (!bTutorialOnlyMode && RunDefinition->StartingRoundNumber > 0)
 	{
 		int32 MainRoundNumber = 0;

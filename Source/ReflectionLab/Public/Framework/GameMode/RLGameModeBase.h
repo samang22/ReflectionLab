@@ -80,6 +80,9 @@ public:
 		const FString& MapName,
 		const FString& Options,
 		FString& ErrorMessage) override;
+#if WITH_EDITOR
+	void StartRoomPreview();
+#endif
 
 	UFUNCTION(BlueprintCallable, Category = "Run")
 	void StartRun();
@@ -292,6 +295,11 @@ private:
 	FTimerHandle CountdownTimerHandle;
 	ERLRunState RunState = ERLRunState::Waiting;
 	int32 CurrentRoundIndex = INDEX_NONE;
+#if WITH_EDITOR
+	int32 PIEStartingRoundIndex = INDEX_NONE;
+	void SetupRoomPreviewActors();
+#endif
+	bool IsRoomPreview() const;
 	int32 RepeatedRoundCount = 0;
 	bool bEndlessModeEntered = false;
 	int32 CurrentPhaseIndex = INDEX_NONE;

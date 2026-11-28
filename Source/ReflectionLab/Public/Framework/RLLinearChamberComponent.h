@@ -7,6 +7,7 @@
 
 class AStaticMeshActor;
 class ARLWallTurret;
+class ARLBreakableWall;
 class ARLProjectile;
 class URLProjectileDefinitionDataAsset;
 class UMaterialInterface;
@@ -24,6 +25,9 @@ class REFLECTIONLAB_API URLLinearChamberComponent : public UActorComponent
 public:
 	URLLinearChamberComponent();
 	ERLCampaignRoomLoad LoadRooms(const TArray<FRLRoundDefinition>& Rounds);
+#if WITH_EDITOR
+	void UsePreviewRoom(const TArray<FRLRoundDefinition>& Rounds, int32 Index);
+#endif
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
 	void MarkActive();
 	void MarkCleared();
@@ -48,11 +52,16 @@ protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Function) override;
 
 private:
+	ULevel* GetRoomLevel(int32 Index) const;
 	AStaticMeshActor* AddPanel(const FVector& Offset, const FVector& Size, bool bBlock,
 		UMaterialInterface* Material = nullptr);
 	void FireRhythmBeat(int32 Beat, int32 Cycle);
 	void FireShot(const FVector& Offset, const FVector& Direction, bool bParryable, float Speed = 0);
 	void ShowCue(float Y, bool bDanger);
+	void SetupExplosiveBoss();
+	void UpdateExplosiveBoss();
+	void HandleExplosivePartBroken();
+	void ClearExplosiveBoss();
 
 	UPROPERTY(Transient) TArray<TObjectPtr<AStaticMeshActor>> EncounterPanels;
 	UPROPERTY(Transient) TArray<TObjectPtr<ULevelStreamingDynamic>> RoomLevels;
@@ -60,6 +69,9 @@ private:
 	TArray<ERLCampaignRoomState> RoomStates;
 	TArray<float> RoomCameraLengths;
 	int32 ActiveRoomIndex = INDEX_NONE;
+#if WITH_EDITOR
+	int32 PreviewRoomIndex = INDEX_NONE;
+#endif
 	TWeakObjectPtr<USpringArmComponent> CameraBoom;
 	float DefaultArmLength = 0.0f;
 	float TargetArmLength = 0.0f;
@@ -71,6 +83,11 @@ private:
 	void SetDoor(int32 Index, FName Tag, bool bOpen);
 	UPROPERTY(Transient) TObjectPtr<AStaticMeshActor> Cue;
 	UPROPERTY(Transient) TObjectPtr<ARLWallTurret> EncounterTurret;
+	UPROPERTY(Transient) TArray<TObjectPtr<ARLBreakableWall>> ExplosiveParts;
+	TWeakObjectPtr<ARLBreakableWall> WarningPart;
+	float NextExplosiveVolley = 0;
+	float NextPartVolley = 0;
+	int32 NextPartIndex = 0;
 	UPROPERTY() TSubclassOf<ARLProjectile> ProjectileClass;
 	UPROPERTY() TObjectPtr<URLProjectileDefinitionDataAsset> NormalShot;
 	UPROPERTY() TObjectPtr<URLProjectileDefinitionDataAsset> ExplosiveShot;

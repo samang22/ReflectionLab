@@ -5,9 +5,12 @@
 #include "Framework/RLMirrorArenaComponent.h"
 #include "Framework/RLLinearChamberComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/RLFixedTurret.h"
 #include "Combat/RLAccelerationBarrier.h"
+#include "Combat/RLBreakableWall.h"
 #include "Combat/RLProjectile.h"
+#include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
@@ -15,6 +18,7 @@
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Level.h"
@@ -23,6 +27,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Player/Components/RLHealthComponent.h"
 
 namespace
 {
@@ -453,6 +458,139 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("Connector cannot be entered twice"), Campaign->BeginConnector(Index + 1));
 		}
 	}
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLBreakableWallTest, "ReflectionLab.Combat.BreakableWall",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRLBreakableWallTest::RunTest(const FString& Parameters)
+{
+	FRevisionWorld Context;
+	UWorld* World = Context.World;
+	if (!TestNotNull(TEXT("Test world"), World)) { return false; }
+	const FVector WallLocation(500, 0, 0);
+	auto* Wall = World->SpawnActor<ARLBreakableWall>(WallLocation, FRotator::ZeroRotator);
+	auto* Reflector = World->SpawnActor<ACharacter>(FVector(-250, 0, 100), FRotator::ZeroRotator);
+	auto* Pool = World->GetSubsystem<URLProjectilePoolSubsystem>();
+	if (!Wall || !Reflector || !Pool) { return false; }
+
+	auto* Normal = NewObject<URLProjectileDefinitionDataAsset>();
+	auto* Explosive = NewObject<URLProjectileDefinitionDataAsset>();
+	Explosive->Behavior = ERLProjectileBehavior::Explosive;
+	auto Strike = [&](URLProjectileDefinitionDataAsset* Definition, bool bReflect)
+	{
+		auto* Shot = Pool->AcquireProjectile(ARLProjectile::StaticClass(),
+			FTransform(FRotator::ZeroRotator, WallLocation + FVector(-300, 0, 100)), nullptr, nullptr);
+		if (!TestNotNull(TEXT("Projectile"), Shot)) { return; }
+		Shot->InitializeFromDefinition(Definition, nullptr);
+		if (bReflect)
+		{
+			TestTrue(TEXT("Projectile reflected"),
+				Shot->Reflect(Reflector, Reflector, FVector::ForwardVector, FRLProjectileReflectionParams()));
+		}
+		if (Shot->IsExplosive())
+		{
+			// The blast reaches the wall face while its centre is outside the radius.
+			Shot->SetActorLocation(WallLocation + FVector(6.0 - Shot->GetExplosionRadius(), 0, 100));
+			Shot->Detonate();
+		}
+		else { Shot->GetContactComponent()->ResolveProjectileContact(Wall); }
+		Pool->ReleaseProjectile(Shot);
+	};
+	const auto Blocks = [&](ECollisionChannel Channel)
+	{
+		FHitResult Hit;
+		return World->LineTraceSingleByChannel(Hit, WallLocation + FVector(-100, 0, 100),
+			WallLocation + FVector(100, 0, 100), Channel) && Hit.GetActor() == Wall;
+	};
+
+	Strike(Normal, false);
+	Strike(Explosive, false);
+	TestEqual(TEXT("Hostile shots cannot damage the wall"), Wall->GetRemainingHealth(), 10);
+	for (int32 Hit = 1; Hit <= 9; ++Hit)
+	{
+		Strike(Normal, true);
+		TestEqual(TEXT("Each reflected normal shot deals one damage"), Wall->GetRemainingHealth(), 10 - Hit);
+	}
+	TestTrue(TEXT("Intact wall blocks pawns"), Blocks(ECC_Pawn));
+	TestTrue(TEXT("Intact wall blocks projectiles"), Blocks(ECC_WorldDynamic));
+	Strike(Normal, true);
+	TestEqual(TEXT("Tenth normal shot breaks it"), Wall->GetRemainingHealth(), 0);
+	TestFalse(TEXT("Destroyed wall no longer blocks pawns"), Blocks(ECC_Pawn));
+	TestFalse(TEXT("Destroyed wall no longer blocks projectiles"), Blocks(ECC_WorldDynamic));
+
+	Wall = World->SpawnActor<ARLBreakableWall>(WallLocation, FRotator::ZeroRotator);
+	if (!TestNotNull(TEXT("Fresh wall"), Wall)) { return false; }
+	TestEqual(TEXT("Fresh wall starts at full health"), Wall->GetRemainingHealth(), 10);
+	Strike(Explosive, true);
+	TestEqual(TEXT("One reflected explosive breaks a fresh wall"), Wall->GetRemainingHealth(), 0);
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLExplosiveBossPartsTest, "ReflectionLab.Campaign.ExplosiveBossParts",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRLExplosiveBossPartsTest::RunTest(const FString& Parameters)
+{
+	FRevisionWorld Context;
+	UWorld* World = Context.World;
+	const auto* Run = LoadObject<URLRunDefinitionDataAsset>(nullptr,
+		TEXT("/Game/ReflectionLab/Data/Difficulty/DA_LinearRun.DA_LinearRun"));
+	if (!World || !Run || Run->Rounds.IsEmpty()) { return false; }
+	auto* Owner = World->SpawnActor<AActor>();
+	auto* Chamber = NewObject<URLLinearChamberComponent>(Owner);
+	Chamber->RegisterComponent();
+	if (!TestTrue(TEXT("Explosive room loaded"),
+		Chamber->LoadRooms(Run->Rounds) == ERLCampaignRoomLoad::Ready && Chamber->PrepareRoom(0, false))) { return false; }
+	TestEqual(TEXT("The encounter spawns only the boss"), Run->Rounds[0].EnemyCountOverride, 1);
+	auto* Boss = World->GetSubsystem<URLEnemyPoolSubsystem>()->AcquireEnemy(
+		ARLEnemyCharacter::StaticClass(), Chamber->GetSpawnTransform(TEXT("BossSpawnPoint")));
+	auto* Reflector = World->SpawnActor<ACharacter>();
+	auto* Pool = World->GetSubsystem<URLProjectilePoolSubsystem>();
+	if (!Boss || !Reflector || !Pool) { return false; }
+	Chamber->BeginEncounter(ERLChamberEncounter::Explosion, Boss);
+
+	TArray<ARLBreakableWall*> Parts;
+	for (TActorIterator<ARLBreakableWall> It(World); It; ++It) { Parts.Add(*It); }
+	if (!TestEqual(TEXT("Four modules spawn"), Parts.Num(), 4)) { return false; }
+	Parts.Sort([](const ARLBreakableWall& A, const ARLBreakableWall& B)
+	{
+		return A.GetActorLocation().Y < B.GetActorLocation().Y;
+	});
+	Parts[0]->HitByNormalProjectile(Parts[0]->GetActorLocation());
+	TestEqual(TEXT("Ordinary returns do not damage modules"), Parts[0]->GetRemainingHealth(), 10);
+
+	auto* Definition = NewObject<URLProjectileDefinitionDataAsset>();
+	Definition->Behavior = ERLProjectileBehavior::Explosive;
+	Definition->ExplosionDamage = 1;
+	Definition->ReflectedExplosionRadius = 300;
+	const auto Explode = [&](FVector Location, bool bReflect)
+	{
+		Location.Z = 100;
+		auto* Shot = Pool->AcquireProjectile(ARLProjectile::StaticClass(),
+			FTransform(FRotator::ZeroRotator, Location), nullptr, nullptr);
+		if (!TestNotNull(TEXT("Bomb"), Shot)) { return; }
+		Shot->InitializeFromDefinition(Definition, nullptr);
+		if (bReflect)
+		{
+			TestTrue(TEXT("Bomb reflected"),
+				Shot->Reflect(Reflector, Reflector, FVector::ForwardVector, FRLProjectileReflectionParams()));
+		}
+		Shot->Detonate();
+		Pool->ReleaseProjectile(Shot);
+	};
+	const FVector PairCenter = (Parts[0]->GetActorLocation() + Parts[1]->GetActorLocation()) * 0.5;
+	Explode(PairCenter, false);
+	TestEqual(TEXT("Hostile blast leaves modules intact"), Parts[0]->GetRemainingHealth(), 10);
+	Explode(PairCenter, true);
+	TestEqual(TEXT("One aimed blast can destroy the left pair"), Parts[0]->GetRemainingHealth() + Parts[1]->GetRemainingHealth(), 0);
+	Explode(Parts[3]->GetActorLocation(), true);
+	TestEqual(TEXT("Single blast removes the outer right module"), Parts[3]->GetRemainingHealth(), 0);
+	TestEqual(TEXT("The inner right module is still intact"), Parts[2]->GetRemainingHealth(), 10);
+	TestEqual(TEXT("Core is invulnerable while one module remains"),
+		Boss->TakeDamage(1, FDamageEvent(), nullptr, Reflector), 0.0f);
+	auto* Health = Boss->FindComponentByClass<URLHealthComponent>();
+	const float HealthBefore = Health->GetCurrentHealth();
+	Explode(Boss->GetActorLocation() + FVector(0, 100, 0), true);
+	TestEqual(TEXT("Blast destroys the last module"), Parts[2]->GetRemainingHealth(), 0);
+	TestTrue(TEXT("That same blast damages the exposed core"), Health->GetCurrentHealth() < HealthBefore);
 	return true;
 }
 #endif

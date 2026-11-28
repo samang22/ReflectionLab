@@ -31,7 +31,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Turret")
 	void SetTurretEnabled(bool bEnabled);
 	void ConfigureTelegraphedFire(float Interval, float Delay);
-	bool FireManualVolley(URLProjectileDefinitionDataAsset* Definition);
+	bool FireManualVolley(URLProjectileDefinitionDataAsset* Definition, float LaunchSpeed = 0);
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -60,7 +60,7 @@ private:
 	void RefreshActivation();
 	void SetDeploymentHeight(float Height);
 	void FireVolley();
-	bool SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior);
+	bool SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior, float LaunchSpeed = 0);
 	void WarnBeforeVolley();
 	void ClearWarning();
 

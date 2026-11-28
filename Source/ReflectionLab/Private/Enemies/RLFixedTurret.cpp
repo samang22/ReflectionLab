@@ -196,13 +196,13 @@ void ARLFixedTurret::FireVolley()
 	if (bFiringAllowed) { SpawnVolley(ProjectileDefinition, false); }
 }
 
-bool ARLFixedTurret::FireManualVolley(URLProjectileDefinitionDataAsset* Definition)
+bool ARLFixedTurret::FireManualVolley(URLProjectileDefinitionDataAsset* Definition, float LaunchSpeed)
 {
 	return !bEnabledByLevel && RunMode.IsValid() &&
-		RunMode->GetRunState() == ERLRunState::PlayingRound && SpawnVolley(Definition, true);
+		RunMode->GetRunState() == ERLRunState::PlayingRound && SpawnVolley(Definition, true, LaunchSpeed);
 }
 
-bool ARLFixedTurret::SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior)
+bool ARLFixedTurret::SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior, float LaunchSpeed)
 {
 	auto* Pool = GetWorld()->GetSubsystem<URLProjectilePoolSubsystem>();
 	if (DeploymentHeight < -KINDA_SMALL_NUMBER || !Pool || !ProjectileClass || !Definition)
@@ -223,6 +223,7 @@ bool ARLFixedTurret::SpawnVolley(URLProjectileDefinitionDataAsset* Definition, b
 				ProjectileClass, FTransform(Direction.Rotation(), SpawnLocation), this, nullptr))
 			{
 				Shot->InitializeFromDefinition(Definition, nullptr, bConfigureBehavior);
+				if (LaunchSpeed > 0) { Shot->SetProjectileSpeed(LaunchSpeed, Direction); }
 				bFired = true;
 			}
 		}

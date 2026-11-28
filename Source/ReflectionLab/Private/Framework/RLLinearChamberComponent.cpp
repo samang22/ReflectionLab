@@ -150,10 +150,27 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 	return ERLCampaignRoomLoad::Ready;
 }
 
+#if WITH_EDITOR
+void URLLinearChamberComponent::UsePreviewRoom(const TArray<FRLRoundDefinition>& Rounds, int32 Index)
+{
+	PreviewRoomIndex = Index;
+	RoomStates.Init(ERLCampaignRoomState::Inactive, Rounds.Num());
+	RoomCameraLengths.SetNumZeroed(Rounds.Num());
+	RoomCameraLengths[Index] = Rounds[Index].RoomCameraArmLength;
+}
+#endif
+
+ULevel* URLLinearChamberComponent::GetRoomLevel(int32 Index) const
+{
+#if WITH_EDITOR
+	if (PreviewRoomIndex != INDEX_NONE && Index == PreviewRoomIndex) { return GetWorld()->PersistentLevel; }
+#endif
+	return RoomLevels.IsValidIndex(Index) && RoomLevels[Index] ? RoomLevels[Index]->GetLoadedLevel() : nullptr;
+}
+
 ULevel* URLLinearChamberComponent::GetActiveLevel() const
 {
-	return RoomLevels.IsValidIndex(ActiveRoomIndex) && RoomLevels[ActiveRoomIndex]
-		? RoomLevels[ActiveRoomIndex]->GetLoadedLevel() : nullptr;
+	return GetRoomLevel(ActiveRoomIndex);
 }
 
 const AActor* URLLinearChamberComponent::FindRoomMarker(FName Tag) const
@@ -229,8 +246,7 @@ bool URLLinearChamberComponent::BeginConnector(int32 NextIndex)
 
 void URLLinearChamberComponent::SetDoor(int32 Index, FName Tag, bool bOpen)
 {
-	if (!RoomLevels.IsValidIndex(Index) || !RoomLevels[Index]) { return; }
-	if (AActor* Door = FindTaggedActor(RoomLevels[Index]->GetLoadedLevel(), Tag))
+	if (AActor* Door = FindTaggedActor(GetRoomLevel(Index), Tag))
 	{
 		Door->SetActorHiddenInGame(bOpen);
 		Door->SetActorEnableCollision(!bOpen);
@@ -309,8 +325,7 @@ const AActor* URLLinearChamberComponent::GetExitThreshold() const
 
 const AActor* URLLinearChamberComponent::GetEntranceThreshold(int32 Index) const
 {
-	return RoomLevels.IsValidIndex(Index) && RoomLevels[Index]
-		? FindTaggedActor(RoomLevels[Index]->GetLoadedLevel(), TEXT("EntrancePoint")) : nullptr;
+	return FindTaggedActor(GetRoomLevel(Index), TEXT("EntrancePoint"));
 }
 
 float URLLinearChamberComponent::GetGateHalfWidth(const AActor* Threshold) const
@@ -350,15 +365,15 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 		Boss->SetTutorialCombatControlled(true);
 		Boss->SetTutorialMovementLocked(true);
 	}
-	if (Encounter == ERLChamberEncounter::FinalBoss || Encounter == ERLChamberEncounter::Explosion)
+	if (Encounter == ERLChamberEncounter::Explosion)
+	{
+		SetupExplosiveBoss();
+	}
+	if (Encounter == ERLChamberEncounter::FinalBoss)
 	{
 		const FTransform TurretSpawn = GetSpawnTransform(TEXT("TurretSpawnPoint"));
 		EncounterTurret = GetWorld()->SpawnActor<ARLWallTurret>(ARLWallTurret::StaticClass(), TurretSpawn);
-		if (EncounterTurret)
-		{
-			if (Encounter == ERLChamberEncounter::FinalBoss) { EncounterTurret->ConfigureTelegraphedFire(1.8f, 1.0f); }
-			else { EncounterTurret->SetTurretEnabled(false); }
-		}
+		if (EncounterTurret) { EncounterTurret->ConfigureTelegraphedFire(1.8f, 1.0f); }
 	}
 	SetComponentTickEnabled(CameraBoom.IsValid() ||
 		(Encounter != ERLChamberEncounter::Cover && Encounter != ERLChamberEncounter::Legacy));
@@ -367,6 +382,7 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 void URLLinearChamberComponent::ClearEncounter()
 {
 	SetComponentTickEnabled(CameraBoom.IsValid());
+	ClearExplosiveBoss();
 	if (auto* Boss = ActiveBoss.Get())
 	{
 		if (auto* Laser = Boss->FindComponentByClass<URLBossLaserComponent>()) { Laser->SetBeatControlled(false); }
@@ -463,19 +479,9 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		Boss->SetTutorialCombatControlled(false);
 		Elapsed = 0;
 	}
-	else if (ActiveEncounter == ERLChamberEncounter::Explosion && Elapsed >= (NextBeat + 1) * 1.8f)
+	else if (ActiveEncounter == ERLChamberEncounter::Explosion)
 	{
-		const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-		if (NextBeat % 2 == 0 || !ExplosiveShot)
-		{
-			Boss->FireTutorialProjectile(NormalShot);
-		}
-		else if (!EncounterTurret || !EncounterTurret->FireManualVolley(ExplosiveShot))
-		{
-			Boss->FireTutorialProjectile(ExplosiveShot);
-		}
-		if (Player) { Boss->SetActorRotation((Player->GetActorLocation() - Boss->GetActorLocation()).GetSafeNormal2D().Rotation()); }
-		++NextBeat;
+		UpdateExplosiveBoss();
 	}
 	else if (ActiveEncounter == ERLChamberEncounter::Mirror)
 	{
