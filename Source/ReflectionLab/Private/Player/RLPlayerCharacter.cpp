@@ -58,7 +58,7 @@ ARLPlayerCharacter::ARLPlayerCharacter()
 	CameraBoom->SetupAttachment(RootComponent);
 	CameraBoom->SetUsingAbsoluteRotation(true);
 	CameraBoom->TargetArmLength = 1950.0f;
-	CameraBoom->SetRelativeRotation(FRotator(-75.0f, 45.0f, 0.0f));
+	CameraBoom->SetRelativeRotation(FRotator(-75.0f, 90.0f, 0.0f));
 	CameraBoom->bDoCollisionTest = false;
 
 	TopDownCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("TopDownCamera"));
