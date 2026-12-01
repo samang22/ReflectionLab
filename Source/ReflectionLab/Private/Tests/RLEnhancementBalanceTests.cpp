@@ -56,6 +56,7 @@ bool FRLEnhancementBalanceTest::RunTest(const FString& Parameters)
 	if (Owner && Projectile && Enemy)
 	{
 		Enemy->SetTutorialCombatControlled(true);
+		Enemy->SetShieldEmitter(false);
 		URLHealthComponent* Health = Enemy->FindComponentByClass<URLHealthComponent>();
 		URLProjectileDefinitionDataAsset* Definition = NewObject<URLProjectileDefinitionDataAsset>();
 		Definition->DamageAmount = 1.0f;

@@ -99,7 +99,6 @@ private:
 	FRLDifficultyPhase ActiveDifficultyPhase;
 	FRLWaveDefinition ActiveWaveDefinition;
 	int32 CurrentSpawnBatchSize = 1;
-	int32 SpawnSequenceCount = 0;
 	bool bHasActiveDifficultyPhase = false;
 	bool bHasActiveWaveDefinition = false;
 };

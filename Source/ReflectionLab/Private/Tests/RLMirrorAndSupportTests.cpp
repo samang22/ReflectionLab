@@ -45,6 +45,9 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Second guard hit still cannot break protection"),Shield->TryAbsorbReflectedProjectile());
 	Source->ReturnToPool();
 	TestFalse(TEXT("Source death immediately disables protection before next arena tick"),Shield->IsSupportProtected());
+	TestTrue(TEXT("Support protection leaves the personal barrier intact"), Recipient->IsShieldEmitterActive());
+	TestEqual(TEXT("Personal barrier still blocks damage"), UGameplayStatics::ApplyDamage(Recipient,1,nullptr,Owner,nullptr), 0.0f);
+	TestTrue(TEXT("A reflected hit can now break the personal barrier"), Shield->TryAbsorbReflectedProjectile());
 	TestEqual(TEXT("Health damage resumes"),UGameplayStatics::ApplyDamage(Recipient,1,nullptr,Owner,nullptr),1.0f);
 	auto* ReusedSource=Pool->AcquireEnemy(ARLEnemyCharacter::StaticClass(),FTransform(FVector(1500,600,96)));
 	TestEqual(TEXT("Source actor recycled"),ReusedSource,Source);
@@ -111,6 +114,7 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 		Shots->ReleaseProjectile(Shot);
 		auto* Victim=Pool->AcquireEnemy(ARLEnemyCharacter::StaticClass(),FTransform(FVector(1100,0,96)));
 		Victim->FindComponentByClass<URLHealthComponent>()->InitializeHealth(4);
+		Victim->SetShieldEmitter(false);
 		Shot=Shots->AcquireProjectile(ARLProjectile::StaticClass(),FTransform(FVector(0,0,80)),Owner,nullptr);
 		Shot->InitializeFromDefinition(Definition,nullptr);
 		auto* Reflector=World->SpawnActor<ACharacter>(FVector(0,-150,96),FRotator::ZeroRotator);

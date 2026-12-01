@@ -76,6 +76,10 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 		Controller->Possess(Player);
 		NearEnemy->SetTutorialCombatControlled(true);
 		FarEnemy->SetTutorialCombatControlled(true);
+		TestTrue(TEXT("A newly spawned enemy has a personal barrier"), NearEnemy->IsShieldEmitterActive());
+		TestEqual(TEXT("A bat cannot hurt a shielded enemy"), NearEnemy->TakeBatHit(4.0f, Player), 0.0f);
+		NearEnemy->SetShieldEmitter(false);
+		FarEnemy->SetShieldEmitter(false);
 		URLHealthComponent* EnemyHealth = NearEnemy->FindComponentByClass<URLHealthComponent>();
 		EnemyHealth->InitializeHealth(10.0f);
 		FarEnemy->FindComponentByClass<URLHealthComponent>()->InitializeHealth(10.0f);
@@ -217,6 +221,7 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 		if (TestNotNull(TEXT("Rally impact enemy"), HitEnemy))
 		{
 			HitEnemy->SetTutorialCombatControlled(true);
+			HitEnemy->SetShieldEmitter(false);
 			URLHealthComponent* HitHealth = HitEnemy->FindComponentByClass<URLHealthComponent>();
 			HitHealth->InitializeHealth(10.0f);
 			Collision->OnComponentBeginOverlap.Broadcast(Collision, HitEnemy, nullptr, 0, false, FHitResult());
@@ -230,8 +235,10 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 			{
 				TestTrue(TEXT("Pool reused the previously invulnerable enemy"), ReusedEnemy == HitEnemy);
 				ReusedEnemy->SetTutorialCombatControlled(true);
-				TestEqual(TEXT("Tutorial invulnerability does not survive enemy pool reuse"),
-					ReusedEnemy->TakeDamage(1.0f, FDamageEvent(), nullptr, nullptr), 1.0f);
+				TestTrue(TEXT("Enemy pool reuse restores the barrier"), ReusedEnemy->IsShieldEmitterActive());
+				TestEqual(TEXT("Unreflected damage is blocked"),
+					ReusedEnemy->TakeDamage(1.0f, FDamageEvent(), nullptr, nullptr), 0.0f);
+				TestTrue(TEXT("Unreflected damage does not break the barrier"), ReusedEnemy->IsShieldEmitterActive());
 
 				// Exercise an actual swept collision, not a manually broadcast event or
 				// the rally arrival fallback. Both capsules must generate overlaps.
@@ -244,13 +251,6 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 					FHitResult Contact;
 					Movement->MoveUpdatedComponent(FVector(700.0f, 0.0f, 0.0f), Projectile->GetActorQuat(), true, &Contact);
 				};
-				TestFalse(TEXT("Reused enemy starts without a shield"), ReusedEnemy->IsShieldEmitterActive());
-				const float UnshieldedHealth = HitHealth->GetCurrentHealth();
-				SweepReturnIntoEnemy();
-				TestEqual(TEXT("A real swept rally hit damages an unshielded reused enemy"), HitHealth->GetCurrentHealth(), UnshieldedHealth - 1.0f);
-				TestFalse(TEXT("Unshielded swept hit consumes a non-piercing rally"), Projectile->CanBeReflected());
-
-				ReusedEnemy->SetShieldEmitter(true);
 				UStaticMeshComponent* PersonalShieldVisual = ReusedEnemy->FindComponentByClass<UStaticMeshComponent>();
 				if (TestNotNull(TEXT("Personal shield visual"), PersonalShieldVisual))
 				{
@@ -264,6 +264,7 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 				TestFalse(TEXT("A shield absorbs the rally without piercing"), Projectile->CanBeReflected());
 				SweepReturnIntoEnemy();
 				TestEqual(TEXT("The next rally damages the enemy after its shield breaks"), HitHealth->GetCurrentHealth(), ShieldedHealth - 1.0f);
+				TestEqual(TEXT("The bat also damages the exposed enemy"), ReusedEnemy->TakeBatHit(4.0f, Player), 4.0f);
 
 				ARLEnemyCharacter* Protector = World->SpawnActor<ARLEnemyCharacter>(
 					ARLEnemyCharacter::StaticClass(), FVector(600.0f, 100.0f, 100.0f), FRotator::ZeroRotator, Spawn);
@@ -319,7 +320,8 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 				{
 					TestTrue(TEXT("Activation collision uses the same pooled enemy"), ReusedEnemy == HitEnemy);
 					ReusedEnemy->SetTutorialCombatControlled(true);
-					TestEqual(TEXT("Activation overlap damages restored health instead of silently consuming the rally"), HitHealth->GetCurrentHealth(), 9.0f);
+					TestFalse(TEXT("Activation overlap breaks the restored barrier"), ReusedEnemy->IsShieldEmitterActive());
+					TestEqual(TEXT("Activation overlap leaves restored health intact"), HitHealth->GetCurrentHealth(), 10.0f);
 					TestFalse(TEXT("Activation impact consumes the rally"), Projectile->CanBeReflected());
 					ReusedEnemy->ReturnToPool();
 				}

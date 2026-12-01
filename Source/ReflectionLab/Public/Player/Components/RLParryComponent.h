@@ -7,6 +7,7 @@
 #include "RLParryComponent.generated.h"
 
 class ACharacter;
+class APawn;
 class ARLProjectile;
 class UAnimMontage;
 class URLPlayerStatsDataAsset;
@@ -54,6 +55,7 @@ private:
 	bool CanParry() const;
 	void UpdateParry();
 	bool IsProjectileWithinParryArc(const ARLProjectile* Projectile) const;
+	bool TryStrikeNearbyEnemies(APawn& Player) const;
 	bool TryParryProjectile(ARLProjectile* Projectile, int32 ResultingCombo,
 		bool& bOutPerfectParry, bool& bOutCloseRangeParry);
 	void SpawnAdditionalReflectedProjectiles(ARLProjectile* SourceProjectile,
@@ -71,6 +73,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<URLParryFeedbackComponent> FeedbackComponent;
 	FRLParryStats Stats;
+	float BatStrikeDamage = 4.0f;
 	FTimerHandle ParryAttemptTimerHandle;
 	FTimerHandle ParryCooldownTimerHandle;
 	bool bParryAttemptInProgress = false;

@@ -103,7 +103,6 @@ ARLEnemyCharacter* ARLEnemySpawner::SpawnEnemy()
 		if (ARLEnemyCharacter* Enemy =
 			PoolSubsystem->AcquireEnemy(SpawnClass, SpawnTransform))
 		{
-			++SpawnSequenceCount;
 			if (bHasActiveWaveDefinition)
 			{
 				Enemy->ApplyWaveDefinition(ActiveWaveDefinition);
@@ -112,14 +111,6 @@ ARLEnemyCharacter* ARLEnemySpawner::SpawnEnemy()
 			{
 				Enemy->ApplyDifficultyPhase(ActiveDifficultyPhase);
 			}
-			const int32 ShieldEnemyInterval = bHasActiveWaveDefinition
-				? FMath::Max(0, ActiveWaveDefinition.ShieldEnemyInterval)
-				: (bHasActiveDifficultyPhase
-					? FMath::Max(0, ActiveDifficultyPhase.ShieldEnemyInterval)
-					: 0);
-			Enemy->SetShieldEmitter(
-				ShieldEnemyInterval > 0 &&
-				SpawnSequenceCount % ShieldEnemyInterval == 0);
 			if (const ARLGameModeBase* GameMode =
 				GetWorld()->GetAuthGameMode<ARLGameModeBase>())
 			{
@@ -159,7 +150,6 @@ void ARLEnemySpawner::ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyP
 {
 	ActiveDifficultyPhase = DifficultyPhase;
 	bHasActiveDifficultyPhase = true;
-	SpawnSequenceCount = 0;
 	CurrentSpawnBatchSize = FMath::Max(1, DifficultyPhase.SpawnBatchSize);
 	MaxAliveEnemies = FMath::Max(0, DifficultyPhase.MaxAliveEnemies);
 	MinimumPlayerDistance = FMath::Max(0.0f, DifficultyPhase.MinimumSpawnDistance);
@@ -173,10 +163,6 @@ void ARLEnemySpawner::ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyP
 		if (ARLEnemyCharacter* Enemy = EnemyPtr.Get())
 		{
 			Enemy->ApplyDifficultyPhase(DifficultyPhase);
-			if (DifficultyPhase.ShieldEnemyInterval <= 0)
-			{
-				Enemy->SetShieldEmitter(false);
-			}
 		}
 	}
 
@@ -197,7 +183,6 @@ void ARLEnemySpawner::ConfigureWave(const FRLWaveDefinition& WaveDefinition)
 	ActiveWaveDefinition = WaveDefinition;
 	bHasActiveWaveDefinition = true;
 	bHasActiveDifficultyPhase = false;
-	SpawnSequenceCount = 0;
 	MaxAliveEnemies = FMath::Max(1, WaveDefinition.EnemyCount);
 	MinimumPlayerDistance = FMath::Max(0.0f, WaveDefinition.MinimumSpawnDistance);
 	SpawnRadius = FMath::Max(
@@ -210,10 +195,6 @@ void ARLEnemySpawner::ConfigureWave(const FRLWaveDefinition& WaveDefinition)
 		if (ARLEnemyCharacter* Enemy = EnemyPtr.Get())
 		{
 			Enemy->ApplyWaveDefinition(WaveDefinition);
-			if (WaveDefinition.ShieldEnemyInterval <= 0)
-			{
-				Enemy->SetShieldEmitter(false);
-			}
 		}
 	}
 }

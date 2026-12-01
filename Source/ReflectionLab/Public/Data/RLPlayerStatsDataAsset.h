@@ -53,6 +53,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Roll|Afterimage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float RollAfterimageOpacity = 0.25f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Bat", meta = (ClampMin = "0.0"))
+	float BatStrikeDamage = 4.0f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Timing", meta = (ClampMin = "0.0", DisplayName = "Failed Parry Cooldown"))
 	float FailedParryCooldown = 0.5f;
 

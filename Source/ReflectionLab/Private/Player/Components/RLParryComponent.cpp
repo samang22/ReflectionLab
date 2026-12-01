@@ -6,6 +6,8 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Data/RLPlayerStatsDataAsset.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Framework/GameMode/RLGameModeBase.h"
@@ -40,6 +42,8 @@ void URLParryComponent::Initialize(URLParryProgressionComponent* Progression,
 
 void URLParryComponent::Configure(const URLPlayerStatsDataAsset* PlayerStatsData)
 {
+	BatStrikeDamage = PlayerStatsData ? FMath::Max(0.0f, PlayerStatsData->BatStrikeDamage)
+		: GetDefault<URLPlayerStatsDataAsset>()->BatStrikeDamage;
 	FRLParryStats NewStats;
 	if (PlayerStatsData)
 	{
@@ -328,6 +332,7 @@ void URLParryComponent::UpdateParry()
 	{
 		FeedbackComponent->PlayBatHit(BatHit.ImpactPoint);
 	}
+	const bool bHitEnemy = (!Mode || Mode->GetRunState() == ERLRunState::PlayingRound) && TryStrikeNearbyEnemies(Player);
 	const bool bBossFollowUp = bHitBoss && Mode->IsChamberBossExposed();
 	if (ParriedProjectileCount > 0)
 	{
@@ -342,7 +347,7 @@ void URLParryComponent::UpdateParry()
 			ProgressionComponent->ConsumeOverdriveEnhancement();
 		}
 	}
-	else if (bHitBoss)
+	else if (bHitBoss || bHitEnemy)
 	{
 		FeedbackComponent->TriggerParryHitStop(false, false);
 		EndParry(true, bBossFollowUp);
@@ -352,6 +357,34 @@ void URLParryComponent::UpdateParry()
 		bBossFollowUpReady = true;
 		SetComponentTickEnabled(true);
 	}
+}
+
+bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player) const
+{
+	if (BatStrikeDamage <= 0.0f || !Player.IsPlayerControlled()) { return false; }
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrikeTargets), false, &Player);
+	TArray<FOverlapResult> Overlaps;
+	GetWorld()->OverlapMultiByObjectType(Overlaps, Player.GetActorLocation(), FQuat::Identity,
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ARLEnemyCharacter::BatStrikeRange), Query);
+
+	TArray<ARLEnemyCharacter*, TInlineAllocator<8>> Targets;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		auto* Enemy = Cast<ARLEnemyCharacter>(Overlap.GetActor());
+		if (IsValid(Enemy) && !Enemy->RequiresBatHit()) { Targets.AddUnique(Enemy); }
+	}
+
+	bool bHit = false;
+	for (ARLEnemyCharacter* Enemy : Targets)
+	{
+		FHitResult Hit;
+		if (IsValid(Enemy) && Enemy->TryGetBatHit(Player, Hit) && Enemy->TakeBatHit(BatStrikeDamage, &Player) > 0.0f)
+		{
+			FeedbackComponent->PlayBatHit(Hit.ImpactPoint);
+			bHit = true;
+		}
+	}
+	return bHit;
 }
 
 bool URLParryComponent::IsProjectileWithinParryArc(const ARLProjectile* Projectile) const

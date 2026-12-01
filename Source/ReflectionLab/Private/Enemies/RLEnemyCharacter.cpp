@@ -97,6 +97,7 @@ void ARLEnemyCharacter::BeginPlay()
 	SpawnVisualComponent->OnSpawnFinished.AddUObject(this, &ThisClass::HandleSpawnFinished);
 	if (bIsPoolActive)
 	{
+		ShieldComponent->SetEmitter(true);
 		BeginSpawnPresentation();
 	}
 }
@@ -207,7 +208,11 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (HealthComponent->IsDead()) { return RejectDamage(TEXT("DeadEnemy")); }
 	if (ShieldComponent->IsSupportProtected()) { return RejectDamage(TEXT("SupportProtection")); }
 	if (!FMath::IsFinite(DamageAmount) || DamageAmount <= 0.0f) { return RejectDamage(TEXT("InvalidDamage")); }
-	if (Projectile && Projectile->IsReflected() && TryAbsorbReflectedProjectile()) { return RejectDamage(TEXT("Shield")); }
+	if (ShieldComponent->IsEmitterActive())
+	{
+		if (Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(); }
+		return RejectDamage(TEXT("Shield"));
+	}
 
 	const float AppliedDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	// Super broadcasts damage events; a listener may have returned the enemy to the pool.
@@ -338,8 +343,8 @@ void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
 	bTutorialInvulnerable = false;
 	bRequiresBatHit = false;
 	HealthComponent->InitializeHealth(HealthComponent->GetMaxHealth());
-	ShieldComponent->SetEmitter(false);
 	ShieldComponent->SetSupportSource(nullptr);
+	ShieldComponent->SetEmitter(true);
 	SetActorHiddenInGame(false);
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 	{
