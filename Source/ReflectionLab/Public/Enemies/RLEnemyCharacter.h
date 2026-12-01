@@ -72,6 +72,11 @@ public:
 	ARLExpandingRingAttack* PrepareScriptedRingAttack();
 
 	bool TryAbsorbReflectedProjectile();
+	void SetRequiresBatHit(bool bRequired) { bRequiresBatHit = bRequired; }
+	bool RequiresBatHit() const { return bRequiresBatHit; }
+	static constexpr float BatStrikeRange = 240.0f;
+	bool TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const;
+	float TakeBatHit(float DamageAmount, APawn* Attacker);
 
 protected:
 	virtual void BeginPlay() override;
@@ -164,6 +169,8 @@ private:
 	void HandleSpawnFinished();
 	void ActivateFromPool(const FTransform& SpawnTransform);
 	void DeactivateForPool();
+	float ReceiveDamage(float DamageAmount, const FDamageEvent& DamageEvent,
+		AController* EventInstigator, AActor* DamageCauser, bool bBatHit);
 
 	UFUNCTION()
 	void HandleHealthChanged(float NewHealth, float NewMaxHealth);
@@ -172,4 +179,5 @@ private:
 
 	bool bIsPoolActive = true;
 	bool bTutorialInvulnerable = false;
+	bool bRequiresBatHit = false;
 };

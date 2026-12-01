@@ -1,4 +1,5 @@
 #include "Enemies/RLEnemyCharacter.h"
+#include "Engine/DamageEvents.h"
 
 #include "Animation/RLEnemyAnimInstance.h"
 #include "Combat/RLProjectile.h"
@@ -149,6 +150,43 @@ void ARLEnemyCharacter::HandleDeath()
 float ARLEnemyCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
 	AController* EventInstigator, AActor* DamageCauser)
 {
+	return ReceiveDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser, false);
+}
+
+float ARLEnemyCharacter::TakeBatHit(float DamageAmount, APawn* Attacker)
+{
+	if (!IsValid(Attacker) || !Attacker->IsPlayerControlled()) { return 0.0f; }
+	return ReceiveDamage(DamageAmount, FDamageEvent(), Attacker->GetController(), Attacker, true);
+}
+
+bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const
+{
+	if (!IsPoolActive() || IsSpawning() || bTutorialInvulnerable ||
+		ShieldComponent->IsEmitterActive() || ShieldComponent->IsSupportProtected()) { return false; }
+
+	const FVector Start = Attacker.GetActorLocation();
+	const FVector End = GetActorLocation();
+	const FVector TowardEnemy = (End - Start).GetSafeNormal2D();
+	constexpr float HalfAngle = 65.0f;
+	if (FVector::DistSquared2D(Start, End) > FMath::Square(BatStrikeRange) ||
+		FVector::DotProduct(Attacker.GetActorForwardVector().GetSafeNormal2D(), TowardEnemy) <
+			FMath::Cos(FMath::DegreesToRadians(HalfAngle)))
+	{
+		return false;
+	}
+
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrike), false, &Attacker);
+	Query.AddIgnoredActor(this);
+	if (GetWorld()->LineTraceTestByChannel(Start, End, ECC_WorldStatic, Query)) { return false; }
+
+	OutHit.ImpactNormal = -TowardEnemy;
+	OutHit.ImpactPoint = End + OutHit.ImpactNormal * (GetSimpleCollisionRadius() + 4.0f) + FVector(0, 0, 24);
+	return true;
+}
+
+float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& DamageEvent,
+	AController* EventInstigator, AActor* DamageCauser, bool bBatHit)
+{
 	const ARLProjectile* Projectile = Cast<ARLProjectile>(DamageCauser);
 	const bool bReflectedRally = Projectile && Projectile->IsReflected() && Projectile->IsRallyProjectile();
 	auto RejectDamage = [this, DamageAmount, DamageCauser, bReflectedRally](const TCHAR* Reason)
@@ -165,6 +203,7 @@ float ARLEnemyCharacter::TakeDamage(float DamageAmount, const FDamageEvent& Dama
 	if (!bIsPoolActive) { return RejectDamage(TEXT("InactiveEnemy")); }
 	if (IsSpawning()) { return RejectDamage(TEXT("SpawningEnemy")); }
 	if (bTutorialInvulnerable) { return RejectDamage(TEXT("TutorialInvulnerability")); }
+	if (bRequiresBatHit && !bBatHit) { return RejectDamage(TEXT("RequiresBatHit")); }
 	if (HealthComponent->IsDead()) { return RejectDamage(TEXT("DeadEnemy")); }
 	if (ShieldComponent->IsSupportProtected()) { return RejectDamage(TEXT("SupportProtection")); }
 	if (!FMath::IsFinite(DamageAmount) || DamageAmount <= 0.0f) { return RejectDamage(TEXT("InvalidDamage")); }
@@ -240,7 +279,6 @@ ARLExpandingRingAttack* ARLEnemyCharacter::PrepareScriptedRingAttack()
 void ARLEnemyCharacter::SetShieldEmitter(bool bEnabled)
 {
 	ShieldComponent->SetEmitter(bEnabled);
-	if (IsSpawning()) { ShieldVisual->SetVisibility(false, true); }
 }
 
 bool ARLEnemyCharacter::IsShieldEmitterActive() const
@@ -250,7 +288,7 @@ bool ARLEnemyCharacter::IsShieldEmitterActive() const
 
 bool ARLEnemyCharacter::TryAbsorbReflectedProjectile()
 {
-	if (IsSpawning()) { return false; }
+	if (IsSpawning() || bTutorialInvulnerable) { return false; }
 	return ShieldComponent->TryAbsorbReflectedProjectile();
 }
 
@@ -298,6 +336,7 @@ void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
 	// Restore gameplay state before the spawn presentation eventually enables collision.
 	bIsPoolActive = true;
 	bTutorialInvulnerable = false;
+	bRequiresBatHit = false;
 	HealthComponent->InitializeHealth(HealthComponent->GetMaxHealth());
 	ShieldComponent->SetEmitter(false);
 	ShieldComponent->SetSupportSource(nullptr);
@@ -323,6 +362,7 @@ void ARLEnemyCharacter::BeginSpawnPresentation()
 	EnemyMovementComponent->ActivateForPool();
 	if (SpawnVisualComponent->StartSpawn(GetMesh()))
 	{
+		ShieldComponent->UpdateVisual();
 		// Reset pool combat state now, before tutorial/wave setup can override it.
 		AttackComponent->ActivateForPool();
 		GetCharacterMovement()->StopMovementImmediately();
@@ -339,7 +379,7 @@ void ARLEnemyCharacter::HandleSpawnFinished()
 {
 	if (!bIsPoolActive) { return; }
 	EnemyMovementComponent->ResumeAfterSpawn();
-	ShieldVisual->SetVisibility(ShieldComponent->IsEmitterActive(), true);
+	ShieldComponent->UpdateVisual();
 	SetActorEnableCollision(true);
 	if (bIsPoolActive) { AttackComponent->StartFiring(); }
 }
@@ -357,6 +397,7 @@ void ARLEnemyCharacter::DeactivateForPool()
 	FeedbackComponent->ResetCombatAnimation();
 	bIsPoolActive = false;
 	bTutorialInvulnerable = false;
+	bRequiresBatHit = false;
 	HealthComponent->ClearHealth();
 	ShieldComponent->SetEmitter(false);
 	EnemyMovementComponent->DeactivateForPool();

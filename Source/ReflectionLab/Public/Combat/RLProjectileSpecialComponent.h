@@ -51,7 +51,7 @@ public:
 		APawn* OriginalInstigator,
 		AActor* PlayerActor, const FGuid& ParryAttemptId);
 	void Explode();
-	void TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies);
+	void TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies, class ARLExplosiveBossPart* HitBossPart = nullptr);
 
 private:
 	void ConfigureAsSplitFragment(float SpeedMultiplier, float VisualScale);

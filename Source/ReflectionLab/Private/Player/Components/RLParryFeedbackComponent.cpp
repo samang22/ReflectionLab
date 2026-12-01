@@ -10,6 +10,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraComponent.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -37,6 +38,33 @@ URLParryFeedbackComponent::URLParryFeedbackComponent()
 	OverdriveAuraComponent->SetupAttachment(this);
 	OverdriveAuraComponent->SetAutoActivate(false);
 	OverdriveAuraComponent->SetAutoDestroy(false);
+}
+
+void URLParryFeedbackComponent::PlayBatHit(const FVector& Location) const
+{
+	UWorld* World = GetWorld();
+	const AActor* Player = GetOwner();
+	if (!World || !Player || !BatHitSparks) { return; }
+
+	const FVector Forward = Player->GetActorForwardVector().GetSafeNormal2D();
+	constexpr float BurstCleanupDelay = 1.05f;
+	auto* Sparks = UGameplayStatics::SpawnEmitterAtLocation(this, BatHitSparks, Location,
+		FRotationMatrix::MakeFromZ(Forward).Rotator(), FVector(BatHitSparkScale), true, EPSCPoolMethod::ManualRelease);
+	if (!Sparks) { return; }
+
+	FTimerHandle Expiry;
+	World->GetTimerManager().SetTimer(Expiry, FTimerDelegate::CreateWeakLambda(Sparks, [Sparks]
+	{
+		if (Sparks->PoolingMethod == EPSCPoolMethod::ManualRelease)
+		{
+			Sparks->ReleaseToPool();
+			if (Sparks->PoolingMethod == EPSCPoolMethod::ManualRelease_OnComplete) { Sparks->Complete(); }
+		}
+		else
+		{
+			Sparks->DestroyComponent();
+		}
+	}), BurstCleanupDelay, false);
 }
 
 void URLParryFeedbackComponent::OnRegister()

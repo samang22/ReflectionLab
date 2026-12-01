@@ -5,6 +5,7 @@
 #include "RLBreakableWall.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UPrimitiveComponent;
 class UStaticMeshComponent;
 
 DECLARE_MULTICAST_DELEGATE(FRLBreakableWallBroken);
@@ -18,16 +19,22 @@ public:
 	ARLBreakableWall();
 	void HitByNormalProjectile(const FVector& ImpactLocation);
 	void HitByExplosion(const FVector& ExplosionLocation);
+	void RestoreHealth();
 	int32 GetRemainingHealth() const { return RemainingHealth; }
 	UStaticMeshComponent* GetWallMesh() const { return WallMesh; }
+	virtual UPrimitiveComponent* GetCollisionComponent() const;
 	void SetRequiresExplosion(bool bRequired) { bRequiresExplosion = bRequired; }
 	FRLBreakableWallBroken OnBroken;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual int32 GetMaxHealth() const { return BlastDamage; }
 
 private:
 	void ApplyHit(int32 Damage, const FVector& HitLocation);
 	void PlayDebris(const FVector& Location, bool bBroken);
 
-	static constexpr int32 MaxHealth = 10;
+	static constexpr int32 BlastDamage = 10;
 
 	UPROPERTY(VisibleAnywhere, Category = "Wall")
 	TObjectPtr<UStaticMeshComponent> WallMesh;
@@ -36,8 +43,9 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> DamageCracks;
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Wall")
-	int32 RemainingHealth = MaxHealth;
+	int32 RemainingHealth = BlastDamage;
 
 	UPROPERTY(EditAnywhere, Category = "Wall")
 	bool bRequiresExplosion = false;
+
 };

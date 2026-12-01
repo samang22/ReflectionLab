@@ -1,7 +1,9 @@
 #include "Framework/RLLinearChamberComponent.h"
+#include "Algo/Count.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
@@ -14,6 +16,7 @@
 #include "Engine/World.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
+#include "Engine/TriggerBox.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -190,19 +193,76 @@ bool URLLinearChamberComponent::PrepareRoom(int32 Index, bool bArrivedOnFoot)
 	}
 
 	ActiveRoomIndex = Index;
+	BossRoomEntry.Reset();
 	const AActor* Root = FindRoomMarker(TEXT("RoomRoot"));
 	const AActor* Bounds = FindRoomMarker(TEXT("RoomBounds"));
 	if (!Root || !Bounds) { return false; }
 	Origin = Root->GetActorLocation();
-	const FVector2D Center(Bounds->GetActorLocation());
-	const FVector2D Extent = FVector2D(Bounds->GetActorScale3D().GetAbs()) * 100.0;
-	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);
+	ApplyProjectileBounds(*Bounds);
 	SetDoor(Index, TEXT("EntranceDoor"), false);
 	SetDoor(Index, TEXT("ExitDoor"), false);
 	RoomStates[Index] = ERLCampaignRoomState::Ready;
 	ApplyRoomCamera(RoomCameraLengths[Index], FindRoomMarker(TEXT("CameraBounds")));
 	UE_LOG(LogTemp, Display, TEXT("Campaign room ready: round %d at %s."), Index + 1, *Origin.ToCompactString());
 	return true;
+}
+
+void URLLinearChamberComponent::ApplyProjectileBounds(const AActor& Bounds)
+{
+	const FVector2D Center(Bounds.GetActorLocation());
+	const FVector2D Extent = FVector2D(Bounds.GetActorScale3D().GetAbs()) * 100.0;
+	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);
+}
+
+bool URLLinearChamberComponent::PrepareApproachRoom(int32 EnemyCount)
+{
+	const AActor* Bounds = FindRoomMarker(TEXT("ApproachBounds"));
+	auto* Entry = Cast<ATriggerBox>(FindTaggedActor(GetActiveLevel(), TEXT("BossRoomEntry")));
+	const ULevel* Level = GetActiveLevel();
+	const int32 SpawnPointCount = Level ? Algo::CountIf(Level->Actors, [](const AActor* Actor)
+	{
+		return IsValid(Actor) && Actor->ActorHasTag(TEXT("ApproachEnemySpawn"));
+	}) : 0;
+	if (!Bounds || !FindRoomMarker(TEXT("ApproachPlayerSpawn")) || !FindRoomMarker(TEXT("ApproachExitDoor")) ||
+		!Entry || SpawnPointCount < EnemyCount)
+	{
+		return false;
+	}
+	BossRoomEntry = Entry;
+	SetDoor(ActiveRoomIndex, TEXT("ApproachExitDoor"), false);
+	ApplyProjectileBounds(*Bounds);
+	ApplyRoomCamera(0.0f, FindRoomMarker(TEXT("ApproachCameraBounds")));
+	return true;
+}
+
+void URLLinearChamberComponent::OpenApproachRoute()
+{
+	SetDoor(ActiveRoomIndex, TEXT("ApproachExitDoor"), true);
+	SetDoor(ActiveRoomIndex, TEXT("EntranceDoor"), true);
+	ApplyRoomCamera(0.0f);
+}
+
+bool URLLinearChamberComponent::TryEnterBossRoom(const APawn* Player)
+{
+	const auto* Entry = BossRoomEntry.Get();
+	const auto* Box = Entry ? Cast<UBoxComponent>(Entry->GetCollisionComponent()) : nullptr;
+	if (!Player || !Box) { return false; }
+
+	const FVector Position = Box->GetComponentTransform().InverseTransformPosition(Player->GetActorLocation()).GetAbs();
+	const FVector Extent = Box->GetUnscaledBoxExtent();
+	if (Position.X > Extent.X || Position.Y > Extent.Y || Position.Z > Extent.Z) { return false; }
+
+	const AActor* Bounds = FindRoomMarker(TEXT("RoomBounds"));
+	if (!Bounds) { return false; }
+	SetDoor(ActiveRoomIndex, TEXT("EntranceDoor"), false);
+	ApplyProjectileBounds(*Bounds);
+	ApplyRoomCamera(RoomCameraLengths[ActiveRoomIndex], FindRoomMarker(TEXT("CameraBounds")));
+	return true;
+}
+
+const AActor* URLLinearChamberComponent::GetBossRoomEntry() const
+{
+	return BossRoomEntry.Get();
 }
 
 void URLLinearChamberComponent::MarkActive()

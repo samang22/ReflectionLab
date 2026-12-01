@@ -274,9 +274,9 @@ void URLProjectileSpecialComponent::Explode()
 	Explosion()->Explode();
 }
 
-void URLProjectileSpecialComponent::TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies)
+void URLProjectileSpecialComponent::TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies, ARLExplosiveBossPart* HitBossPart)
 {
-	Explosion()->TriggerExplosion(bDamagePlayer, bDamageEnemies);
+	Explosion()->TriggerExplosion(bDamagePlayer, bDamageEnemies, HitBossPart);
 }
 
 float URLProjectileSpecialComponent::GetFuseRemainingSeconds() const

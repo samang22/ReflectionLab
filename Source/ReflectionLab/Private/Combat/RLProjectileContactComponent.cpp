@@ -1,6 +1,7 @@
 #include "Combat/RLProjectileContactComponent.h"
 
 #include "Combat/RLBreakableWall.h"
+#include "Enemies/RLExplosiveBossPart.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileSpecialComponent.h"
 #include "Combat/RLProjectileRallyComponent.h"
@@ -46,7 +47,7 @@ void URLProjectileContactComponent::ResolveProjectileContact(AActor* OtherActor)
 		return;
 	}
 
-	if (TryExplodeOnEnemyContact(OtherActor))
+	if (TryExplodeOnTargetContact(OtherActor))
 	{
 		return;
 	}
@@ -83,23 +84,30 @@ bool URLProjectileContactComponent::TryStopReflectedExplosiveOnContact(AActor* O
 {
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	if (!Projectile->GetSpecialComponent()->IsExplosive() || !Projectile->IsReflected() || !IsValid(OtherActor)) { return false; }
-	// Enemy contact detonates first; walls keep the restarted fuse running.
+	// Explosive targets are handled first. Other walls keep the restarted fuse running.
 	Projectile->PauseMotion();
 	Projectile->GetCollisionSphere()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	return true;
 }
 
-bool URLProjectileContactComponent::TryExplodeOnEnemyContact(AActor* OtherActor)
+bool URLProjectileContactComponent::TryExplodeOnTargetContact(AActor* OtherActor)
 {
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
-	if ((!Projectile->GetSpecialComponent()->IsExplosive() && !Projectile->GetSpecialComponent()->ExplodesOnEnemyImpact()) || !Projectile->IsReflected() ||
-		!IsValid(OtherActor) || !OtherActor->IsA<ARLEnemyCharacter>())
-	{
-		return false;
-	}
+	if (!Projectile->IsReflected() || !IsValid(OtherActor)) { return false; }
 
-	Projectile->GetSpecialComponent()->TriggerExplosion(false, true);
-	return true;
+	auto* Special = Projectile->GetSpecialComponent();
+	auto* Part = Cast<ARLExplosiveBossPart>(OtherActor);
+	if (Special->IsExplosive() && Part && Part->GetRemainingHealth() > 0)
+	{
+		Special->TriggerExplosion(false, true, Part);
+		return true;
+	}
+	if ((Special->IsExplosive() || Special->ExplodesOnEnemyImpact()) && OtherActor->IsA<ARLEnemyCharacter>())
+	{
+		Special->TriggerExplosion(false, true);
+		return true;
+	}
+	return false;
 }
 
 bool URLProjectileContactComponent::ShouldIgnoreActor(const AActor* OtherActor) const

@@ -1,5 +1,6 @@
 #include "Combat/RLProjectileExplosionComponent.h"
 #include "Combat/RLBreakableWall.h"
+#include "Enemies/RLExplosiveBossPart.h"
 #include "Engine/OverlapResult.h"
 #include "Combat/RLProjectile.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
@@ -240,7 +241,7 @@ void URLProjectileExplosionComponent::Explode()
 	TriggerExplosion(!Projectile->IsReflected(), Projectile->IsReflected());
 }
 
-void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies)
+void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies, ARLExplosiveBossPart* HitBossPart)
 {
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	if (!Projectile->IsPoolActive() || Projectile->IsFadingOut())
@@ -250,20 +251,6 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 
 	const FVector ExplosionLocation = Projectile->GetActorLocation();
 	const float BlastRadius = FMath::Max(1.0f, Settings.ExplosionRadius);
-	if (Settings.ExplosionSound)
-	{
-		UGameplayStatics::PlaySoundAtLocation(
-			Projectile,
-			Settings.ExplosionSound,
-			ExplosionLocation,
-			FRotator::ZeroRotator,
-			FMath::Max(0.0f, Settings.ExplosionSoundVolume),
-			1.0f,
-			0.0f,
-			nullptr,
-			ExplosionSoundConcurrency,
-			Projectile);
-	}
 	if (ExplosionVFX)
 	{
 		if (URLVFXPoolSubsystem* VFXPool = Projectile->GetWorld()->GetSubsystem<URLVFXPoolSubsystem>())
@@ -277,17 +264,63 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 	}
 	SpawnExplosionVisual(ExplosionLocation, BlastRadius);
 	Projectile->NotifyExplosion(ExplosionLocation, BlastRadius);
+	bool bBossShieldRuptured = false;
 	if (Projectile->IsReflected() && Projectile->IsExplosive())
 	{
 		TArray<FOverlapResult> Overlaps;
 		Projectile->GetWorld()->OverlapMultiByObjectType(Overlaps, ExplosionLocation, FQuat::Identity,
 			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(BlastRadius));
+		ARLExplosiveBossPart* ClosestPart = nullptr;
+		double ClosestDistanceSquared = TNumericLimits<double>::Max();
 		for (const FOverlapResult& Overlap : Overlaps)
 		{
-			if (auto* Wall = Cast<ARLBreakableWall>(Overlap.GetActor())) { Wall->HitByExplosion(ExplosionLocation); }
+			auto* Wall = Cast<ARLBreakableWall>(Overlap.GetActor());
+			if (!IsValid(Wall) || Wall->GetRemainingHealth() <= 0) { continue; }
+			auto* Part = Cast<ARLExplosiveBossPart>(Wall);
+			if (!Part)
+			{
+				Wall->HitByExplosion(ExplosionLocation);
+				continue;
+			}
+			if (HitBossPart) { continue; }
+
+			const auto* Collider = Part->GetCollisionComponent();
+			FVector ClosestPoint;
+			const float CollisionDistance = Collider->GetClosestPointOnCollision(ExplosionLocation, ClosestPoint);
+			const double DistanceSquared = CollisionDistance >= 0.0f
+				? FMath::Square(static_cast<double>(CollisionDistance))
+				: FVector::DistSquared(ExplosionLocation, Collider->Bounds.GetBox().GetClosestPointTo(ExplosionLocation));
+			if (DistanceSquared < ClosestDistanceSquared)
+			{
+				ClosestPart = Part;
+				ClosestDistanceSquared = DistanceSquared;
+			}
+		}
+		ARLExplosiveBossPart* DamagedPart = HitBossPart ? HitBossPart : ClosestPart;
+		if (IsValid(DamagedPart))
+		{
+			const auto* Boss = Cast<ARLEnemyCharacter>(DamagedPart->GetOwner());
+			const bool bHadShield = Boss && Boss->IsShieldEmitterActive();
+			DamagedPart->HitByExplosion(ExplosionLocation);
+			bBossShieldRuptured = bHadShield && IsValid(Boss) && !Boss->IsShieldEmitterActive();
 		}
 	}
-	// A blast can destroy the last protective part and damage its core in the same hit.
+	if (Settings.ExplosionSound)
+	{
+		// Leave room for the shield rupture cue on the blast that exposes the core.
+		const float VolumeScale = bBossShieldRuptured ? 0.20f : 1.0f;
+		UGameplayStatics::PlaySoundAtLocation(
+			Projectile,
+			Settings.ExplosionSound,
+			ExplosionLocation,
+			FRotator::ZeroRotator,
+			FMath::Max(0.0f, Settings.ExplosionSoundVolume) * VolumeScale,
+			1.0f,
+			0.0f,
+			nullptr,
+			ExplosionSoundConcurrency,
+			Projectile);
+	}
 	ApplyExplosionDamage(ExplosionLocation, BlastRadius, bDamagePlayer, bDamageEnemies);
 
 	UE_LOG(

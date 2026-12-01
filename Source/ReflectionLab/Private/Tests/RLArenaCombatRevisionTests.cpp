@@ -5,10 +5,15 @@
 #include "Framework/RLMirrorArenaComponent.h"
 #include "Framework/RLLinearChamberComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLEnemySpawnVisualComponent.h"
+#include "Enemies/Components/RLEnemyMovementComponent.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/RLFixedTurret.h"
 #include "Combat/RLAccelerationBarrier.h"
 #include "Combat/RLBreakableWall.h"
+#include "Components/ChildActorComponent.h"
+#include "Enemies/RLExplosiveBossPart.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -27,6 +32,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Player/Components/RLHealthComponent.h"
 
 namespace
@@ -540,22 +546,74 @@ bool FRLExplosiveBossPartsTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Explosive room loaded"),
 		Chamber->LoadRooms(Run->Rounds) == ERLCampaignRoomLoad::Ready && Chamber->PrepareRoom(0, false))) { return false; }
 	TestEqual(TEXT("The encounter spawns only the boss"), Run->Rounds[0].EnemyCountOverride, 1);
+	if (!TestNotNull(TEXT("The encounter has a dedicated boss blueprint class"), Run->Rounds[0].EnemyClass.Get()))
+	{
+		return false;
+	}
 	auto* Boss = World->GetSubsystem<URLEnemyPoolSubsystem>()->AcquireEnemy(
-		ARLEnemyCharacter::StaticClass(), Chamber->GetSpawnTransform(TEXT("BossSpawnPoint")));
+		Run->Rounds[0].EnemyClass, Chamber->GetSpawnTransform(TEXT("BossSpawnPoint")));
 	auto* Reflector = World->SpawnActor<ACharacter>();
+	auto* Controller = World->SpawnActor<APlayerController>();
 	auto* Pool = World->GetSubsystem<URLProjectilePoolSubsystem>();
-	if (!Boss || !Reflector || !Pool) { return false; }
+	if (!Boss || !Reflector || !Controller || !Pool) { return false; }
+	Reflector->SetActorLocation(Chamber->GetSpawnTransform(TEXT("PlayerSpawnPoint")).GetLocation());
+	Controller->Possess(Reflector);
+	const FQuat SpawnRotation = Chamber->GetSpawnTransform(TEXT("BossSpawnPoint")).GetRotation();
+	Boss->SetActorRotation(SpawnRotation * FRotator(0.0f, 35.0f, 0.0f).Quaternion());
 	Chamber->BeginEncounter(ERLChamberEncounter::Explosion, Boss);
+	auto* SpawnVisual = Boss->FindComponentByClass<URLEnemySpawnVisualComponent>();
+	if (SpawnVisual && Boss->IsSpawning()) { SpawnVisual->TickComponent(5.0f, LEVELTICK_All, nullptr); }
+	if (!TestFalse(TEXT("The boss spawn presentation has finished"), Boss->IsSpawning())) { return false; }
+	auto* Shield = Boss->FindComponentByClass<URLEnemyShieldComponent>();
+	auto* ShieldMesh = FindObjectFast<UStaticMeshComponent>(Boss, TEXT("ShieldVisual"));
+	auto* ShieldMaterial = ShieldMesh ? Cast<UMaterialInstanceDynamic>(ShieldMesh->GetMaterial(0)) : nullptr;
+	if (!TestNotNull(TEXT("Shield material"), ShieldMaterial) || !TestNotNull(TEXT("Shield component"), Shield)) { return false; }
+	const auto ShieldOpacity = [ShieldMaterial]() { return ShieldMaterial->K2_GetScalarParameterValue(TEXT("FadeOpacity")); };
+	const auto AdvanceShield = [Shield](float Seconds)
+	{
+		static_cast<UActorComponent*>(Shield)->TickComponent(Seconds, LEVELTICK_All, nullptr);
+	};
+	TestTrue(TEXT("The shield is active from the first visible frame"), Boss->IsShieldEmitterActive() && ShieldMesh->IsVisible());
+	TestEqual(TEXT("The initial shield starts transparent"), ShieldOpacity(), 0.0f);
+	AdvanceShield(0.125f);
+	TestEqual(TEXT("The shield quickly becomes visible during the fade"), ShieldOpacity(), 0.09f);
+	AdvanceShield(0.125f);
+	TestEqual(TEXT("The fade finishes at the original opacity"), ShieldOpacity(), 0.12f);
+	TestFalse(TEXT("A fully formed shield no longer ticks"), Shield->IsComponentTickEnabled());
+	TestTrue(TEXT("The encounter restores the authored boss rotation"), Boss->GetActorQuat().Equals(SpawnRotation));
+	const FVector OriginalPlayerPosition = Reflector->GetActorLocation();
+	Reflector->SetActorLocation(Boss->GetActorLocation() + FVector(0.0, 600.0, 0.0));
+	if (auto* Movement = Boss->FindComponentByClass<URLEnemyMovementComponent>())
+	{
+		Movement->TickComponent(0.016f, LEVELTICK_All, nullptr);
+	}
+	TestTrue(TEXT("The boss does not turn toward a player on its flank"), Boss->GetActorQuat().Equals(SpawnRotation));
+	Reflector->SetActorLocation(OriginalPlayerPosition);
 
-	TArray<ARLBreakableWall*> Parts;
-	for (TActorIterator<ARLBreakableWall> It(World); It; ++It) { Parts.Add(*It); }
+	TArray<ARLExplosiveBossPart*> Parts;
+	for (TActorIterator<ARLExplosiveBossPart> It(World); It; ++It) { Parts.Add(*It); }
 	if (!TestEqual(TEXT("Four modules spawn"), Parts.Num(), 4)) { return false; }
-	Parts.Sort([](const ARLBreakableWall& A, const ARLBreakableWall& B)
+	for (const ARLExplosiveBossPart* Part : Parts)
+	{
+		const auto* ChildComponent = Part->GetParentComponent();
+		TestTrue(TEXT("The boss blueprint owns the part through a child actor component"),
+			ChildComponent && ChildComponent->GetChildActor() == Part);
+		TestTrue(TEXT("Each module belongs to and is attached to the boss"),
+			Part->GetOwner() == Boss && Part->GetAttachParentActor() == Boss);
+		TestFalse(TEXT("The part mesh has no gameplay collision"), Part->GetWallMesh()->IsCollisionEnabled());
+		TestTrue(TEXT("A separate collider blocks on the intact part"), Part->GetCollisionComponent()->IsCollisionEnabled());
+	}
+	const FVector PartLocation = Parts[0]->GetActorLocation();
+	const FVector BossLocationBeforeMove = Boss->GetActorLocation();
+	Boss->SetActorLocation(BossLocationBeforeMove + FVector(75.0, 0.0, 0.0));
+	TestTrue(TEXT("The mount moves with the boss"), Parts[0]->GetActorLocation().Equals(PartLocation + FVector(75.0, 0.0, 0.0)));
+	Boss->SetActorLocation(BossLocationBeforeMove);
+	Parts.Sort([](const ARLExplosiveBossPart& A, const ARLExplosiveBossPart& B)
 	{
 		return A.GetActorLocation().Y < B.GetActorLocation().Y;
 	});
 	Parts[0]->HitByNormalProjectile(Parts[0]->GetActorLocation());
-	TestEqual(TEXT("Ordinary returns do not damage modules"), Parts[0]->GetRemainingHealth(), 10);
+	TestEqual(TEXT("Ordinary returns do not damage modules"), Parts[0]->GetRemainingHealth(), 30);
 
 	auto* Definition = NewObject<URLProjectileDefinitionDataAsset>();
 	Definition->Behavior = ERLProjectileBehavior::Explosive;
@@ -578,19 +636,92 @@ bool FRLExplosiveBossPartsTest::RunTest(const FString& Parameters)
 	};
 	const FVector PairCenter = (Parts[0]->GetActorLocation() + Parts[1]->GetActorLocation()) * 0.5;
 	Explode(PairCenter, false);
-	TestEqual(TEXT("Hostile blast leaves modules intact"), Parts[0]->GetRemainingHealth(), 10);
-	Explode(PairCenter, true);
-	TestEqual(TEXT("One aimed blast can destroy the left pair"), Parts[0]->GetRemainingHealth() + Parts[1]->GetRemainingHealth(), 0);
-	Explode(Parts[3]->GetActorLocation(), true);
-	TestEqual(TEXT("Single blast removes the outer right module"), Parts[3]->GetRemainingHealth(), 0);
-	TestEqual(TEXT("The inner right module is still intact"), Parts[2]->GetRemainingHealth(), 10);
-	TestEqual(TEXT("Core is invulnerable while one module remains"),
-		Boss->TakeDamage(1, FDamageEvent(), nullptr, Reflector), 0.0f);
+	TestEqual(TEXT("Hostile blast leaves modules intact"), Parts[0]->GetRemainingHealth(), 30);
+	TestTrue(TEXT("Core starts shielded"), Boss->IsShieldEmitterActive());
 	auto* Health = Boss->FindComponentByClass<URLHealthComponent>();
-	const float HealthBefore = Health->GetCurrentHealth();
-	Explode(Boss->GetActorLocation() + FVector(0, 100, 0), true);
-	TestEqual(TEXT("Blast destroys the last module"), Parts[2]->GetRemainingHealth(), 0);
-	TestTrue(TEXT("That same blast damages the exposed core"), Health->GetCurrentHealth() < HealthBefore);
+	Health->InitializeHealth(10.0f);
+	const FVector AimedBlast = FMath::Lerp(Parts[0]->GetActorLocation(), Parts[1]->GetActorLocation(), 0.35);
+	Explode(AimedBlast, true);
+	TestEqual(TEXT("An overlapping blast damages the closer module"), Parts[0]->GetRemainingHealth(), 20);
+	TestEqual(TEXT("That blast leaves the second module intact"), Parts[1]->GetRemainingHealth(), 30);
+	Explode(AimedBlast, true);
+	TestTrue(TEXT("Two blasts leave the part alive and the core shielded"), Boss->IsShieldEmitterActive());
+	Explode(AimedBlast, true);
+	TestEqual(TEXT("The third blast breaks the part"), Parts[0]->GetRemainingHealth(), 0);
+	TestFalse(TEXT("The destroyed part no longer blocks"), Parts[0]->GetCollisionComponent()->IsCollisionEnabled());
+	TestTrue(TEXT("Breaking one part exposes the core"), Chamber->IsExplosiveBossExposed());
+	TestFalse(TEXT("The boss shield is disabled during exposure"), Boss->IsShieldEmitterActive());
+	const FVector BossLocation = Boss->GetActorLocation();
+	const FVector TowardBoss = (BossLocation - Reflector->GetActorLocation()).GetSafeNormal2D();
+	Reflector->SetActorLocation(BossLocation - TowardBoss * 320.0);
+	Reflector->SetActorRotation(TowardBoss.Rotation());
+	TestFalse(TEXT("A swing outside melee range misses"), Chamber->TryStrikeExplosiveBoss(Reflector));
+	Reflector->SetActorLocation(BossLocation - TowardBoss * 160.0);
+	Reflector->SetActorRotation((-TowardBoss).Rotation());
+	TestFalse(TEXT("A swing facing away misses"), Chamber->TryStrikeExplosiveBoss(Reflector));
+	Reflector->SetActorRotation(TowardBoss.Rotation());
+	TestEqual(TEXT("Ordinary damage cannot hurt the exposed core"), Boss->TakeDamage(1, FDamageEvent(), Controller, Reflector), 0.0f);
+	TestTrue(TEXT("A close swing hits the exposed core"), Chamber->TryStrikeExplosiveBoss(Reflector));
+	TestEqual(TEXT("The bat removes two HP"), Health->GetCurrentHealth(), 8.0f);
+	TestTrue(TEXT("The core stays exposed below the damage cap"), Chamber->IsExplosiveBossExposed());
+	for (int32 Hit = 0; Hit < 3; ++Hit) { Parts[2]->HitByExplosion(Parts[2]->GetActorLocation()); }
+	TestTrue(TEXT("The final swing before the cap can apply partial damage"), Chamber->TryStrikeExplosiveBoss(Reflector));
+	TestEqual(TEXT("One exposure is capped at a quarter of maximum HP"), Health->GetCurrentHealth(), 7.5f);
+	TestFalse(TEXT("Reaching the cap ends the exposure immediately"), Chamber->IsExplosiveBossExposed());
+	TestTrue(TEXT("Reaching the cap restores the shield without advancing time"), Boss->IsShieldEmitterActive());
+	TestEqual(TEXT("A recovered shield restarts the fade at zero"), ShieldOpacity(), 0.0f);
+	AdvanceShield(0.05f);
+	TestFalse(TEXT("Swings beyond the cap deal no damage"), Chamber->TryStrikeExplosiveBoss(Reflector));
+	const auto AdvanceEncounter = [Chamber](float Seconds)
+	{
+		static_cast<UActorComponent*>(Chamber)->TickComponent(Seconds, LEVELTICK_All, nullptr);
+	};
+	AdvanceEncounter(6.03f);
+	TestTrue(TEXT("The core remains shielded after early recovery"), Boss->IsShieldEmitterActive());
+	TestFalse(TEXT("A close swing cannot hit the shielded core"), Chamber->TryStrikeExplosiveBoss(Reflector));
+	TestEqual(TEXT("The first part is still broken"), Parts[0]->GetRemainingHealth(), 0);
+	TestEqual(TEXT("A shielded core rejects damage"), Boss->TakeDamage(1, FDamageEvent(), nullptr, Reflector), 0.0f);
+	for (int32 Hit = 0; Hit < 3; ++Hit) { Explode(PairCenter, true); }
+	TestEqual(TEXT("A separate blast destroys the second module"), Parts[1]->GetRemainingHealth(), 0);
+	TestFalse(TEXT("A shield that breaks during its fade hides and stops ticking"),
+		ShieldMesh->IsVisible() || Shield->IsComponentTickEnabled());
+	TestTrue(TEXT("A new exposure restores the damage allowance"), Chamber->TryStrikeExplosiveBoss(Reflector));
+	AdvanceEncounter(3.00f);
+	TestEqual(TEXT("First part has regenerated at full health"), Parts[0]->GetRemainingHealth(), 30);
+	TestTrue(TEXT("Regenerated part blocks projectiles again"), Parts[0]->GetCollisionComponent()->IsCollisionEnabled());
+	TestEqual(TEXT("Second part has its own regeneration time"), Parts[1]->GetRemainingHealth(), 0);
+	TestFalse(TEXT("Regeneration does not shorten the latest exposure"), Boss->IsShieldEmitterActive());
+	const auto* PartCollider = Parts[0]->GetCollisionComponent();
+	const FVector ImpactTarget = PartCollider->Bounds.Origin;
+	const FVector ShotDirection = -PartCollider->GetForwardVector();
+	auto* ImpactShot = Pool->AcquireProjectile(ARLProjectile::StaticClass(),
+		FTransform(ShotDirection.Rotation(), ImpactTarget - ShotDirection * 120.0), nullptr, nullptr);
+	if (!TestNotNull(TEXT("Bomb for swept impact"), ImpactShot)) { return false; }
+	ImpactShot->InitializeFromDefinition(Definition, nullptr);
+	TestTrue(TEXT("Impact bomb reflected"), ImpactShot->Reflect(
+		Reflector, Reflector, ShotDirection, FRLProjectileReflectionParams()));
+	FHitResult Impact;
+	ImpactShot->SetActorLocation(ImpactTarget, true, &Impact);
+	TestTrue(TEXT("Bomb sweep hits the regenerated part"), Impact.GetActor() == Parts[0]);
+	TestTrue(TEXT("Bomb sweep hits the separate collider"), Impact.GetComponent() == PartCollider);
+	TestEqual(TEXT("The part takes damage immediately on impact"), Parts[0]->GetRemainingHealth(), 20);
+	TestTrue(TEXT("The bomb starts returning to the pool without waiting for its fuse"), ImpactShot->IsFadingOut());
+	AdvanceEncounter(3.03f);
+	TestTrue(TEXT("An exposure below the damage cap still expires on time"), Boss->IsShieldEmitterActive());
+	Chamber->ClearEncounter();
+	for (const ARLExplosiveBossPart* Part : Parts)
+	{
+		if (!TestTrue(TEXT("A child actor survives encounter cleanup"), IsValid(Part))) { return false; }
+		TestTrue(TEXT("Inactive parts are hidden"), Part->IsHidden());
+		TestFalse(TEXT("Inactive parts do not block"), Part->GetCollisionComponent()->IsCollisionEnabled());
+	}
+	Chamber->BeginEncounter(ERLChamberEncounter::Explosion, Boss);
+	for (const ARLExplosiveBossPart* Part : Parts)
+	{
+		TestFalse(TEXT("Re-entering shows the original child actor"), Part->IsHidden());
+		TestTrue(TEXT("Re-entering enables the original collider"), Part->GetCollisionComponent()->IsCollisionEnabled());
+		TestEqual(TEXT("Re-entering restores the original part health"), Part->GetRemainingHealth(), 30);
+	}
 	return true;
 }
 #endif

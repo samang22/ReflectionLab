@@ -21,6 +21,7 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 	void ConfigureProjectileDissolve();
+	void ConfigureShieldShatter(float Radius);
 	bool ActivatePooledProjectileEffect(UStaticMesh* Mesh, UMaterialInterface* SourceMaterial);
 	void DeactivateForPool();
 
@@ -87,6 +88,7 @@ private:
 	bool bPooledProjectileEffect = false;
 	FVector CachedShardBaseScale = FVector::OneVector;
 	float CachedBlastRadius = 1.0f;
+	float ShardStartRadius = 0.0f;
 	float ElapsedTime = 0.0f;
 	bool bInitialized = false;
 };

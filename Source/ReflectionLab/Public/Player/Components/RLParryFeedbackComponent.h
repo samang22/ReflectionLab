@@ -10,6 +10,7 @@ class UDecalComponent;
 class UNiagaraComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UParticleSystem;
 class USoundBase;
 class UAudioComponent;
 class URLPlayerStatsDataAsset;
@@ -27,7 +28,9 @@ public:
 	void ClearParrySuccessIndicator();
 	void PlayParrySwingSound() const;
 	void PlayParryImpactSound(const FVector& SoundLocation, int32 EnhancementLevel, bool bPerfectParry);
+	void PlayBatHit(const FVector& Location) const;
 	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive);
+	bool IsHitStopActive() const { return bParryHitStopActive; }
 	void RestoreTimeDilation();
 
 protected:
@@ -60,6 +63,12 @@ protected:
 	TObjectPtr<USoundBase> ParryImpactSound;
 
 private:
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit")
+	TObjectPtr<UParticleSystem> BatHitSparks;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit", meta = (ClampMin = "0.01"))
+	float BatHitSparkScale = 0.7f;
+
 	void UpdateParryRangeIndicator();
 	void UpdateParryIndicatorColor();
 	void UpdateOverdriveAura();

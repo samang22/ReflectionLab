@@ -8,11 +8,19 @@
 #include "Data/RLPlayerStatsDataAsset.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
+#include "Framework/GameMode/RLGameModeBase.h"
 #include "GameFramework/Character.h"
 #include "Player/Components/RLParryFeedbackComponent.h"
 #include "Player/Components/RLParryProgressionComponent.h"
 #include "Player/Components/RLRunRewardComponent.h"
 #include "TimerManager.h"
+
+namespace
+{
+	constexpr float BossFollowUpPlayRate = 1.3f;
+	constexpr float BossFollowUpBlendTime = 0.04f;
+	constexpr double BossFollowUpBufferSeconds = 0.1;
+}
 
 URLParryComponent::URLParryComponent()
 {
@@ -112,7 +120,28 @@ void URLParryComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (bParryActive && CanParry()) { UpdateParry(); }
+	if (bParryActive && CanParry())
+	{
+		UpdateParry();
+		return;
+	}
+	if (!bBossFollowUpReady) { return; }
+	if (!CanParry() || !CanUseBossFollowUp())
+	{
+		ClearBossFollowUp();
+		return;
+	}
+	if (BufferedBossSwingUntil < 0.0) { return; }
+	if (GetWorld()->GetRealTimeSeconds() > BufferedBossSwingUntil)
+	{
+		BufferedBossSwingUntil = -1.0;
+		return;
+	}
+	if (!FeedbackComponent->IsHitStopActive() && !bParryOnCooldown)
+	{
+		BufferedBossSwingUntil = -1.0;
+		TryStartParry();
+	}
 }
 
 void URLParryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -132,6 +161,7 @@ void URLParryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void URLParryComponent::CancelParry(bool bDowngradeEnhancement)
 {
+	ClearBossFollowUp();
 	if (bParryAttemptInProgress || bParryActive)
 	{
 		EndParry(false);
@@ -149,10 +179,33 @@ void URLParryComponent::ResetParryChain()
 	ProgressionComponent->ResetParryChain();
 }
 
+bool URLParryComponent::CanUseBossFollowUp() const
+{
+	const auto* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ARLGameModeBase>() : nullptr;
+	return bBossFollowUpReady && Mode && Mode->IsChamberBossExposed();
+}
+
+void URLParryComponent::ClearBossFollowUp()
+{
+	if (bBossFollowUpReady && !bParryActive) { SetComponentTickEnabled(false); }
+	bBossFollowUpReady = false;
+	BufferedBossSwingUntil = -1.0;
+}
+
 bool URLParryComponent::TryStartParry()
 {
-	if (!CanParry() || bParryAttemptInProgress || bParryOnCooldown || !GetWorld())
+	if (!CanParry() || bParryAttemptInProgress || !GetWorld())
 	{
+		return false;
+	}
+	const bool bFastFollowUp = CanUseBossFollowUp();
+	if (!bFastFollowUp) { ClearBossFollowUp(); }
+	if (bParryOnCooldown || (bFastFollowUp && FeedbackComponent->IsHitStopActive()))
+	{
+		if (bFastFollowUp)
+		{
+			BufferedBossSwingUntil = GetWorld()->GetRealTimeSeconds() + BossFollowUpBufferSeconds;
+		}
 		return false;
 	}
 
@@ -174,15 +227,19 @@ bool URLParryComponent::TryStartParry()
 	if (!AnimInstance) { return false; }
 	const float StartTime = FMath::Clamp(ParryAnimationStartTime, 0.0f,
 		FMath::Max(0.0f, MontageToPlay->GetPlayLength() - KINDA_SMALL_NUMBER));
-	const float MontageDuration = AnimInstance->Montage_Play(MontageToPlay, 1.0f,
-		EMontagePlayReturnType::Duration, StartTime);
+	const float MontageDuration = bFastFollowUp
+		? AnimInstance->Montage_PlayWithBlendIn(MontageToPlay, FAlphaBlendArgs(BossFollowUpBlendTime),
+			BossFollowUpPlayRate, EMontagePlayReturnType::Duration, StartTime)
+		: AnimInstance->Montage_Play(MontageToPlay, 1.0f, EMontagePlayReturnType::Duration, StartTime);
 	if (MontageDuration <= 0.0f)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Failed to play the parry montage."));
 		return false;
 	}
 
+	ClearBossFollowUp();
 	bParryAttemptInProgress = true;
+	bBossFollowUpInProgress = bFastFollowUp;
 	ParryAttemptId = FGuid::NewGuid();
 	FeedbackComponent->PlayParrySwingSound();
 	OnStateChanged.Broadcast();
@@ -191,8 +248,7 @@ bool URLParryComponent::TryStartParry()
 	// interrupted notify from leaving parry input permanently locked.
 	GetWorld()->GetTimerManager().SetTimer(
 		ParryAttemptTimerHandle,
-		this,
-		&ThisClass::EndParryWindow,
+		FTimerDelegate::CreateUObject(this, &ThisClass::EndParry, false, false),
 		FMath::Max(KINDA_SMALL_NUMBER, MontageDuration *
 			(1.0f - StartTime / MontageToPlay->GetPlayLength())) + 0.1f,
 		false);
@@ -217,6 +273,8 @@ void URLParryComponent::EndParryWindow()
 	{
 		return;
 	}
+	// The outgoing montage can end its notify after the next montage has started.
+	if (bBossFollowUpInProgress && !bParryActive) { return; }
 
 	EndParry(false);
 }
@@ -262,6 +320,15 @@ void URLParryComponent::UpdateParry()
 		}
 	}
 
+	auto* Mode = World->GetAuthGameMode<ARLGameModeBase>();
+	auto& Player = *CastChecked<ACharacter>(GetOwner());
+	FHitResult BatHit;
+	const bool bHitBoss = Mode && Mode->TryStrikeChamberBoss(&Player, BatHit);
+	if (bHitBoss)
+	{
+		FeedbackComponent->PlayBatHit(BatHit.ImpactPoint);
+	}
+	const bool bBossFollowUp = bHitBoss && Mode->IsChamberBossExposed();
 	if (ParriedProjectileCount > 0)
 	{
 		const FRLParryResult Result{ParriedProjectileCount, bPerfectParry, bCloseRangeParry, bOverdrive};
@@ -274,6 +341,16 @@ void URLParryComponent::UpdateParry()
 		{
 			ProgressionComponent->ConsumeOverdriveEnhancement();
 		}
+	}
+	else if (bHitBoss)
+	{
+		FeedbackComponent->TriggerParryHitStop(false, false);
+		EndParry(true, bBossFollowUp);
+	}
+	if (bBossFollowUp)
+	{
+		bBossFollowUpReady = true;
+		SetComponentTickEnabled(true);
 	}
 }
 
@@ -455,7 +532,7 @@ void URLParryComponent::SpawnAdditionalReflectedProjectiles(
 	}
 }
 
-void URLParryComponent::EndParry(bool bSucceeded)
+void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp)
 {
 	if (!bParryAttemptInProgress && !bParryActive)
 	{
@@ -464,6 +541,7 @@ void URLParryComponent::EndParry(bool bSucceeded)
 
 	bParryAttemptInProgress = false;
 	bParryActive = false;
+	bBossFollowUpInProgress = false;
 	SetComponentTickEnabled(false);
 	GetWorld()->GetTimerManager().ClearTimer(ParryAttemptTimerHandle);
 
@@ -477,7 +555,7 @@ void URLParryComponent::EndParry(bool bSucceeded)
 		bPlayMirroredParryNext = !bPlayMirroredParryNext;
 	}
 
-	const float CooldownDuration = bSucceeded
+	const float CooldownDuration = bBossFollowUp ? 0.0f : bSucceeded
 		? Stats.SuccessfulParryCooldown
 		: Stats.ReflectionCooldown;
 

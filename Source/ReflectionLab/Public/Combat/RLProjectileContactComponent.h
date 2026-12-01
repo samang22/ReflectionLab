@@ -20,7 +20,7 @@ public:
 private:
 	bool TryDetonateOnPlayerContact(AActor* OtherActor);
 	bool TryStopReflectedExplosiveOnContact(AActor* OtherActor);
-	bool TryExplodeOnEnemyContact(AActor* OtherActor);
+	bool TryExplodeOnTargetContact(AActor* OtherActor);
 	bool ShouldIgnoreActor(const AActor* OtherActor) const;
 	void ApplyDamageAndReturn(AActor* OtherActor);
 	bool TryContinueAfterEnemyHit(ARLEnemyCharacter* HitEnemy, float AppliedDamage);

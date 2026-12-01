@@ -68,6 +68,8 @@ class REFLECTIONLAB_API ARLGameModeBase : public AGameModeBase
 public:
 	ARLGameModeBase();
 	ARLEnemyCharacter* GetChamberBoss() const;
+	bool TryStrikeChamberBoss(APawn* Player, FHitResult& OutHit);
+	bool IsChamberBossExposed() const;
 	FBox2D GetCampaignProjectilePlayArea() const;
 	bool IsLinearCampaign() const;
 	bool IsAwaitingChamberEntry() const { return bAwaitingChamberEntry; }
@@ -316,6 +318,7 @@ private:
 	FName CurrentWaveName = NAME_None;
 	float NextWaveStartTimeSeconds = 0.0f;
 	bool bWaveTransitionPending = false;
+	bool bWaitingForChamberBossEntry = false;
 	bool bTutorialEnemyMovementLocked = false;
 	bool bTutorialOnlyMode = false;
 	UPROPERTY(Transient)

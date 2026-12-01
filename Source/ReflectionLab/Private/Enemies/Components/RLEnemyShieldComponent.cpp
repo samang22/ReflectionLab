@@ -5,9 +5,16 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/Components/RLHealthComponent.h"
 
+namespace
+{
+	const FName FadeOpacityParameter(TEXT("FadeOpacity"));
+	constexpr float ShieldOpacity = 0.12f;
+}
+
 URLEnemyShieldComponent::URLEnemyShieldComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
 void URLEnemyShieldComponent::Configure(UStaticMeshComponent* NewVisual,
@@ -21,7 +28,7 @@ void URLEnemyShieldComponent::Configure(UStaticMeshComponent* NewVisual,
 	{
 		MaterialInstance->SetVectorParameterValue(TEXT("ProjectileColor"), Color);
 		MaterialInstance->SetScalarParameterValue(TEXT("EmissiveIntensity"), 8.0f);
-		MaterialInstance->SetScalarParameterValue(TEXT("FadeOpacity"), 0.12f);
+		MaterialInstance->SetScalarParameterValue(FadeOpacityParameter, ShieldOpacity);
 	}
 	UpdateVisual();
 }
@@ -39,6 +46,11 @@ void URLEnemyShieldComponent::SetEmitter(bool bEnabled)
 	UpdateVisual();
 }
 
+void URLEnemyShieldComponent::SetFadeInSeconds(float Seconds)
+{
+	FadeInSeconds = FMath::IsFinite(Seconds) ? FMath::Max(0.0f, Seconds) : 0.0f;
+}
+
 bool URLEnemyShieldComponent::TryAbsorbReflectedProjectile()
 {
 	if (IsSupportProtected()) { return true; }
@@ -54,10 +66,42 @@ bool URLEnemyShieldComponent::TryAbsorbReflectedProjectile()
 void URLEnemyShieldComponent::UpdateVisual()
 {
 	if (!Visual) { return; }
+	const auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	const bool bSupported = IsSupportProtected();
+	const bool bVisible = Enemy && !Enemy->IsSpawning() && (IsEmitterActive() || bSupported);
+	const bool bBecomingVisible = bVisible && !Visual->IsVisible();
 	const float SphereMeshRadius = 50.0f;
 	Visual->SetRelativeScale3D(FVector(VisualRadius / SphereMeshRadius));
-	Visual->SetVisibility(IsEmitterActive() || IsSupportProtected(), true);
-	if (MaterialInstance) { MaterialInstance->SetVectorParameterValue(TEXT("ProjectileColor"), IsSupportProtected() ? SupportColor : PersonalColor); }
+	if (!bVisible)
+	{
+		SetComponentTickEnabled(false);
+	}
+	if (MaterialInstance)
+	{
+		MaterialInstance->SetVectorParameterValue(TEXT("ProjectileColor"), bSupported ? SupportColor : PersonalColor);
+		if (bBecomingVisible)
+		{
+			FadeElapsed = 0.0f;
+			const bool bFade = FadeInSeconds > 0.0f;
+			MaterialInstance->SetScalarParameterValue(FadeOpacityParameter, bFade ? 0.0f : ShieldOpacity);
+			SetComponentTickEnabled(bFade);
+		}
+	}
+	Visual->SetVisibility(bVisible, true);
+}
+
+void URLEnemyShieldComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!MaterialInstance || !Visual || !Visual->IsVisible())
+	{
+		SetComponentTickEnabled(false);
+		return;
+	}
+	FadeElapsed += DeltaTime;
+	const float Progress = FadeInSeconds > 0.0f ? FMath::Min(FadeElapsed / FadeInSeconds, 1.0f) : 1.0f;
+	MaterialInstance->SetScalarParameterValue(FadeOpacityParameter, ShieldOpacity * (1.0f - FMath::Square(1.0f - Progress)));
+	if (Progress >= 1.0f) { SetComponentTickEnabled(false); }
 }
 
 bool URLEnemyShieldComponent::IsSupportProtected() const

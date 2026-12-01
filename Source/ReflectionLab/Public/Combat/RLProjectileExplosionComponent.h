@@ -35,7 +35,7 @@ public:
 	void UpdateExplosive(float DeltaTime);
 	void UpdateDelayedExplosive(float DeltaTime);
 	void Explode();
-	void TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies);
+	void TriggerExplosion(bool bDamagePlayer, bool bDamageEnemies, class ARLExplosiveBossPart* HitBossPart = nullptr);
 private:
 	void ApplyExplosiveBlinkColor(bool bUseWarningColor);
 	void SpawnExplosionVisual(const FVector& ExplosionLocation, float BlastRadius);

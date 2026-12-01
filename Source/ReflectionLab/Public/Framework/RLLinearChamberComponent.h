@@ -6,8 +6,10 @@
 #include "RLLinearChamberComponent.generated.h"
 
 class AStaticMeshActor;
+class ATriggerBox;
+class APawn;
 class ARLWallTurret;
-class ARLBreakableWall;
+class ARLExplosiveBossPart;
 class ARLProjectile;
 class URLProjectileDefinitionDataAsset;
 class UMaterialInterface;
@@ -29,6 +31,10 @@ public:
 	void UsePreviewRoom(const TArray<FRLRoundDefinition>& Rounds, int32 Index);
 #endif
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
+	bool PrepareApproachRoom(int32 EnemyCount);
+	void OpenApproachRoute();
+	bool TryEnterBossRoom(const APawn* Player);
+	const AActor* GetBossRoomEntry() const;
 	void MarkActive();
 	void MarkCleared();
 	void MarkCompleted();
@@ -45,6 +51,8 @@ public:
 	void BeginEncounter(ERLChamberEncounter Encounter, ARLEnemyCharacter* Boss);
 	void ClearEncounter();
 	ARLEnemyCharacter* GetBoss() const { return ActiveBoss.Get(); }
+	bool IsExplosiveBossExposed() const { return bExplosiveBossExposed; }
+	bool TryStrikeExplosiveBoss(APawn* Player, FHitResult* OutHit = nullptr);
 	FVector GetExitGuideTarget(const FVector& PlayerLocation) const;
 
 protected:
@@ -60,7 +68,9 @@ private:
 	void ShowCue(float Y, bool bDanger);
 	void SetupExplosiveBoss();
 	void UpdateExplosiveBoss();
-	void HandleExplosivePartBroken();
+	void HandleExplosivePartBroken(ARLExplosiveBossPart* Part);
+	void UpdateDestroyedParts(const APawn* Player);
+	void SetExplosiveBossExposed(bool bExposed);
 	void ClearExplosiveBoss();
 
 	UPROPERTY(Transient) TArray<TObjectPtr<AStaticMeshActor>> EncounterPanels;
@@ -73,19 +83,31 @@ private:
 	int32 PreviewRoomIndex = INDEX_NONE;
 #endif
 	TWeakObjectPtr<USpringArmComponent> CameraBoom;
+	TWeakObjectPtr<ATriggerBox> BossRoomEntry;
 	float DefaultArmLength = 0.0f;
 	float TargetArmLength = 0.0f;
 	FVector DefaultCameraOffset = FVector::ZeroVector;
 	FBox CameraBounds = FBox(ForceInit);
 	FBox2D ProjectilePlayArea = FBox2D(ForceInit);
+	void ApplyProjectileBounds(const AActor& Bounds);
 	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr);
 	void UpdateRoomCamera(float DeltaTime);
 	void SetDoor(int32 Index, FName Tag, bool bOpen);
 	UPROPERTY(Transient) TObjectPtr<AStaticMeshActor> Cue;
 	UPROPERTY(Transient) TObjectPtr<ARLWallTurret> EncounterTurret;
-	UPROPERTY(Transient) TArray<TObjectPtr<ARLBreakableWall>> ExplosiveParts;
-	TWeakObjectPtr<ARLBreakableWall> WarningPart;
+	UPROPERTY(Transient) TArray<TObjectPtr<ARLExplosiveBossPart>> ExplosiveParts;
+	struct FDestroyedPart
+	{
+		TWeakObjectPtr<ARLExplosiveBossPart> Part;
+		float RestoreTime;
+	};
+	TArray<FDestroyedPart> DestroyedParts;
+	TWeakObjectPtr<ARLExplosiveBossPart> WarningPart;
+	float ExplosiveBossExposedUntil = 0.0f;
+	float ExplosiveBossDamageRemaining = 0.0f;
+	bool bExplosiveBossExposed = false;
 	float NextExplosiveVolley = 0;
+	float NextExplosiveBossRing = 0;
 	float NextPartVolley = 0;
 	int32 NextPartIndex = 0;
 	UPROPERTY() TSubclassOf<ARLProjectile> ProjectileClass;

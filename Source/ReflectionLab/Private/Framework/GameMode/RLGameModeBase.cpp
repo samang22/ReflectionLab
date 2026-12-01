@@ -58,6 +58,16 @@ bool ARLGameModeBase::IsLinearCampaign() const
 
 ARLEnemyCharacter* ARLGameModeBase::GetChamberBoss() const { return LinearChamber->GetBoss(); }
 
+bool ARLGameModeBase::TryStrikeChamberBoss(APawn* Player, FHitResult& OutHit)
+{
+	return RunState == ERLRunState::PlayingRound && LinearChamber->TryStrikeExplosiveBoss(Player, &OutHit);
+}
+
+bool ARLGameModeBase::IsChamberBossExposed() const
+{
+	return RunState == ERLRunState::PlayingRound && LinearChamber->IsExplosiveBossExposed();
+}
+
 FBox2D ARLGameModeBase::GetCampaignProjectilePlayArea() const
 {
 	return IsLinearCampaign() ? LinearChamber->GetProjectilePlayArea() : FBox2D(ForceInit);
@@ -65,6 +75,13 @@ FBox2D ARLGameModeBase::GetCampaignProjectilePlayArea() const
 
 bool ARLGameModeBase::TryGetExitGuideTarget(const FVector& PlayerLocation, FVector& OutTarget) const
 {
+	if (bWaitingForChamberBossEntry)
+	{
+		const AActor* Entry = LinearChamber->GetBossRoomEntry();
+		if (!Entry) { return false; }
+		OutTarget = Entry->GetActorLocation();
+		return true;
+	}
 	if (RunState != ERLRunState::AwaitingExit || !ChamberExit->IsExitOpen())
 	{
 		return false;
@@ -83,6 +100,16 @@ FText ARLGameModeBase::GetArenaExperimentStatus() const
 		switch (Round->ChamberEncounter)
 		{
 		case ERLChamberEncounter::Explosion:
+			if (Round->ChamberApproachEnemyCount > 0 && CurrentWaveIndex < 1)
+			{
+				return bWaitingForChamberBossEntry
+					? NSLOCTEXT("ReflectionLab", "ChamberBossEntryOpen", "ENTER THE BOSS ROOM")
+					: FText::GetEmpty();
+			}
+			if (LinearChamber->IsExplosiveBossExposed())
+			{
+				return NSLOCTEXT("ReflectionLab", "ExplosiveChamberExposed", "CORE EXPOSED  /  GET CLOSE AND SWING");
+			}
 			return NSLOCTEXT("ReflectionLab", "ExplosiveChamber", "EXPLOSION  /  PARRY THE BLUE-LANE BOMBS");
 		case ERLChamberEncounter::Rhythm:
 			return NSLOCTEXT("ReflectionLab", "RhythmChamber", "RHYTHM  /  PARRY BLUE LANES, ROLL THROUGH RED");
@@ -424,6 +451,7 @@ int32 ARLGameModeBase::GetCurrentPhaseCount() const
 int32 ARLGameModeBase::GetCurrentWaveCount() const
 {
 	const auto* CurrentRound = GetCurrentRoundDefinition();
+	if (IsLinearCampaign() && CurrentRound && CurrentRound->ChamberApproachEnemyCount > 0) { return 2; }
 	if (IsCurrentRoundTutorial() || (CurrentRound && CurrentRound->bSingleWave))
 	{
 		return 1;
@@ -506,9 +534,12 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex)
 
 	CacheEnemySpawners();
 	StopEnemySpawners();
+	CurrentRoundIndex = RoundIndex;
 	if (IsLinearCampaign())
 	{
-		if (!LinearChamber->PrepareRoom(RoundIndex, bEnterFromChamber))
+		const int32 ApproachEnemyCount = RunDefinition->Rounds[RoundIndex].ChamberApproachEnemyCount;
+		if (!LinearChamber->PrepareRoom(RoundIndex, bEnterFromChamber) ||
+			(ApproachEnemyCount > 0 && !LinearChamber->PrepareApproachRoom(ApproachEnemyCount)))
 		{
 			UE_LOG(LogTemp, Error, TEXT("Campaign entry could not activate round %d."), RoundIndex + 1);
 			StopRun();
@@ -518,7 +549,6 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex)
 		bEnterFromChamber = false;
 	}
 	else { ResetPlayerToArenaCenter(); }
-	CurrentRoundIndex = RoundIndex;
 	SetTutorialEnemyMovementLocked(RunDefinition->Rounds[RoundIndex].bIsTutorial);
 	CurrentPhaseIndex = INDEX_NONE;
 	CurrentPhaseName = NAME_None;
@@ -555,8 +585,10 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 		return;
 	}
 
+	const FRLRoundDefinition* Round = GetCurrentRoundDefinition();
+	const bool bUseApproach = Round && Round->ChamberApproachEnemyCount > 0;
 	FVector TargetLocation = IsLinearCampaign()
-		? LinearChamber->GetSpawnTransform(TEXT("PlayerSpawnPoint")).GetLocation()
+		? LinearChamber->GetSpawnTransform(bUseApproach ? TEXT("ApproachPlayerSpawn") : TEXT("PlayerSpawnPoint")).GetLocation()
 		: ArenaCenterLocation;
 	if (bEnterFromChamber && RunDefinition)
 	{
@@ -572,8 +604,10 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 		false);
 	if (!bMoved)
 	{
-		FVector Fallback = IsLinearCampaign() && LinearChamber->FindRoomMarker(TEXT("RoomRoot"))
-			? LinearChamber->FindRoomMarker(TEXT("RoomRoot"))->GetActorLocation() : ArenaCenterLocation;
+		const AActor* Anchor = IsLinearCampaign()
+			? LinearChamber->FindRoomMarker(bUseApproach ? TEXT("ApproachBounds") : TEXT("RoomRoot"))
+			: nullptr;
+		FVector Fallback = Anchor ? Anchor->GetActorLocation() : ArenaCenterLocation;
 		Fallback.Z = PlayerCharacter->GetActorLocation().Z;
 		PlayerCharacter->TeleportTo(Fallback, PlayerCharacter->GetActorRotation(), false, false);
 		UE_LOG(LogTemp, Warning, TEXT("Chamber entry is obstructed; attempted arena-center fallback."));
@@ -610,6 +644,7 @@ void ARLGameModeBase::StartRound(int32 RoundIndex)
 	CurrentWaveName = NAME_None;
 	TutorialEnemy.Reset();
 	bWaveTransitionPending = false;
+	bWaitingForChamberBossEntry = false;
 	NextWaveStartTimeSeconds = 0.0f;
 	RoundElapsedSeconds = 0.0f;
 	IntermissionEndTimeSeconds = 0.0f;
@@ -654,6 +689,17 @@ void ARLGameModeBase::UpdateRound()
 		return;
 	}
 
+	const bool bHasApproach = IsLinearCampaign() && RoundDefinition->ChamberApproachEnemyCount > 0;
+	if (bWaitingForChamberBossEntry)
+	{
+		if (LinearChamber->TryEnterBossRoom(UGameplayStatics::GetPlayerPawn(this, 0)))
+		{
+			bWaitingForChamberBossEntry = false;
+			BeginWave(1);
+		}
+		return;
+	}
+
 	if (bWaveTransitionPending)
 	{
 		if (GetWorld()->GetTimeSeconds() >= NextWaveStartTimeSeconds)
@@ -677,7 +723,15 @@ void ARLGameModeBase::UpdateRound()
 		return;
 	}
 
-	if (RoundDefinition->bSingleWave ||
+	if (bHasApproach && CurrentWaveIndex == 0)
+	{
+		CombatPacing->ResetPacing();
+		bWaitingForChamberBossEntry = true;
+		LinearChamber->OpenApproachRoute();
+		return;
+	}
+
+	if (bHasApproach || RoundDefinition->bSingleWave ||
 		CurrentWaveIndex + 1 >= Schedule->Waves.Num())
 	{
 		FinishRound();
@@ -693,20 +747,25 @@ void ARLGameModeBase::UpdateRound()
 void ARLGameModeBase::BeginWave(int32 WaveIndex)
 {
 	const FRLRoundDefinition* RoundDefinition = GetCurrentRoundDefinition();
+	const bool bHasApproach = IsLinearCampaign() && RoundDefinition && RoundDefinition->ChamberApproachEnemyCount > 0;
+	const bool bApproach = bHasApproach && WaveIndex == 0;
+	const int32 ScheduleWaveIndex = bHasApproach ? 0 : WaveIndex;
 	const URLDifficultyScheduleDataAsset* Schedule = RoundDefinition
 		? RoundDefinition->DifficultySchedule
 		: nullptr;
-	if (!Schedule || !Schedule->Waves.IsValidIndex(WaveIndex))
+	if (!Schedule || !Schedule->Waves.IsValidIndex(ScheduleWaveIndex))
 	{
 		FinishRound();
 		return;
 	}
 
-	URLArenaExperimentDataAsset* Experiment = GetCurrentArenaExperiment();
+	URLArenaExperimentDataAsset* Experiment = bApproach ? nullptr : GetCurrentArenaExperiment();
 	ArenaExperiment->Configure(Experiment, IsLinearCampaign() ? LinearChamber->GetActiveLevel() : nullptr);
 	if (!ArenaExperiment->HasActiveExperiment()) { Experiment = nullptr; }
-	const FRLWaveDefinition WaveDefinition = RLWaveDefinitionResolver::Resolve(
-		Schedule->Waves[WaveIndex], *RoundDefinition, GetRoundAttackFrequencyMultiplier(), Experiment);
+	FRLWaveDefinition WaveDefinition = RLWaveDefinitionResolver::Resolve(
+		Schedule->Waves[ScheduleWaveIndex], *RoundDefinition, GetRoundAttackFrequencyMultiplier(), Experiment);
+	if (bApproach) { WaveDefinition.EnemyCount = RoundDefinition->ChamberApproachEnemyCount; }
+	else if (bHasApproach) { WaveDefinition.WaveName = RoundDefinition->RoundName; }
 
 	ApplyWaveDefinition(WaveDefinition, WaveIndex);
 
@@ -716,7 +775,8 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 		if (ARLEnemySpawner* Spawner = SpawnerPtr.Get())
 		{
 			Spawner->ConfigureWave(WaveDefinition);
-			Spawner->SetRoundEnemyClass(!RoundDefinition->bIsTutorial ? RoundDefinition->EnemyClass : TSubclassOf<ARLEnemyCharacter>());
+			Spawner->SetRoundEnemyClass(!bApproach && !RoundDefinition->bIsTutorial
+				? RoundDefinition->EnemyClass : TSubclassOf<ARLEnemyCharacter>());
 			ValidSpawners.Add(Spawner);
 		}
 	}
@@ -742,9 +802,10 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 			const int32 SpawnerIndex = (EnemyIndex + Attempt) % ValidSpawners.Num();
 			if (IsLinearCampaign())
 			{
-				const bool bBoss = bTutorialRound || EnemyIndex == RequestedEnemyCount - 1;
+				const bool bBoss = !bApproach && (bTutorialRound || EnemyIndex == RequestedEnemyCount - 1);
 				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(
-					LinearChamber->GetSpawnTransform(bBoss ? TEXT("BossSpawnPoint") : TEXT("EnemySpawnPoint"),
+					LinearChamber->GetSpawnTransform(bApproach ? TEXT("ApproachEnemySpawn") :
+						(bBoss ? TEXT("BossSpawnPoint") : TEXT("EnemySpawnPoint")),
 						bBoss ? 0 : EnemyIndex));
 			}
 			else if (Experiment && (Experiment->Type == ERLArenaExperimentType::Crossfire ||
@@ -763,7 +824,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 			{
 				if (Experiment) { ArenaExperiment->RegisterEnemy(SpawnedEnemy, EnemyIndex); }
 				++SpawnedEnemyCount;
-				if (!bTutorialRound && !RoundDefinition->EnemyClass && RoundDefinition->bOverrideEnemyHealth)
+				if (!bTutorialRound && (bApproach || !RoundDefinition->EnemyClass) && RoundDefinition->bOverrideEnemyHealth)
 				{
 					SpawnedEnemy->FindComponentByClass<URLHealthComponent>()->InitializeHealth(
 						RoundDefinition->EnemyHealth.GetHealthForSpawn(EnemyIndex, RequestedEnemyCount));
@@ -774,7 +835,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 					SpawnedEnemy->SetTutorialCombatControlled(true);
 					SpawnedEnemy->SetTutorialInvulnerable(true);
 				}
-				if (bChamber && EnemyIndex == RequestedEnemyCount - 1)
+				if (bChamber && !bApproach && EnemyIndex == RequestedEnemyCount - 1)
 				{
 					if (Encounter != ERLChamberEncounter::FinalBoss)
 					{
@@ -783,7 +844,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 					}
 					LinearChamber->BeginEncounter(Encounter, SpawnedEnemy);
 				}
-				else if (bChamber && Encounter == ERLChamberEncounter::Explosion)
+				else if (bChamber && !bApproach && Encounter == ERLChamberEncounter::Explosion)
 				{
 					SpawnedEnemy->SetTutorialMovementLocked(true);
 				}
@@ -807,7 +868,8 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 			RequestedEnemyCount,
 			SpawnedEnemyCount);
 	}
-	CombatPacing->Configure(RunDefinition->CleanupPacing, !bChamber && !bTutorialRound && !RoundDefinition->EnemyClass);
+	CombatPacing->Configure(RunDefinition->CleanupPacing,
+		bApproach || (!bChamber && !bTutorialRound && !RoundDefinition->EnemyClass));
 }
 
 void ARLGameModeBase::FinishRound()
@@ -1357,6 +1419,7 @@ void ARLGameModeBase::SetRunState(ERLRunState NewState)
 	}
 
 	RunState = NewState;
+	if (RunState != ERLRunState::PlayingRound) { bWaitingForChamberBossEntry = false; }
 	if (RunState != ERLRunState::AwaitingExit) { ChamberExit->CloseExit(); }
 	if (RunState != ERLRunState::PlayingRound) { CombatPacing->ResetPacing(); }
 	if ((RunState == ERLRunState::TutorialCompleted ||

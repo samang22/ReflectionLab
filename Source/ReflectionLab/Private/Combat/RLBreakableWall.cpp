@@ -35,7 +35,13 @@ ARLBreakableWall::ARLBreakableWall()
 	DamageCracks->SetCanEverAffectNavigation(false);
 	DamageCracks->SetCastShadow(false);
 	DamageCracks->SetVisibility(false);
+}
 
+void ARLBreakableWall::BeginPlay()
+{
+	Super::BeginPlay();
+	// Child actors can be instantiated from an archetype before component instance data is initialized.
+	DamageCracks->ClearInstances();
 	const auto AddCrack = [this](const FVector& Start, const FVector& End)
 	{
 		const FVector Segment = End - Start;
@@ -67,7 +73,20 @@ void ARLBreakableWall::HitByNormalProjectile(const FVector& ImpactLocation)
 
 void ARLBreakableWall::HitByExplosion(const FVector& ExplosionLocation)
 {
-	ApplyHit(MaxHealth, ExplosionLocation);
+	ApplyHit(BlastDamage, ExplosionLocation);
+}
+
+UPrimitiveComponent* ARLBreakableWall::GetCollisionComponent() const
+{
+	return WallMesh;
+}
+
+void ARLBreakableWall::RestoreHealth()
+{
+	RemainingHealth = GetMaxHealth();
+	DamageCracks->SetVisibility(false);
+	WallMesh->SetVisibility(true);
+	GetCollisionComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 }
 
 void ARLBreakableWall::ApplyHit(int32 Damage, const FVector& HitLocation)
@@ -78,10 +97,10 @@ void ARLBreakableWall::ApplyHit(int32 Damage, const FVector& HitLocation)
 	const bool bBroken = RemainingHealth == 0;
 	const FVector DebrisLocation = bBroken
 		? WallMesh->Bounds.Origin : WallMesh->Bounds.GetBox().GetClosestPointTo(HitLocation);
-	DamageCracks->SetVisibility(!bBroken && RemainingHealth <= MaxHealth / 2);
+	DamageCracks->SetVisibility(!bBroken && RemainingHealth <= GetMaxHealth() / 2);
 	if (bBroken)
 	{
-		WallMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		GetCollisionComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		WallMesh->SetVisibility(false);
 		OnBroken.Broadcast();
 	}

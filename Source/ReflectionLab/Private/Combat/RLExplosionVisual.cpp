@@ -76,6 +76,15 @@ void ARLExplosionVisual::ConfigureProjectileDissolve()
 	ShardArcHeight = 12.0f;
 }
 
+void ARLExplosionVisual::ConfigureShieldShatter(float Radius)
+{
+	EffectDuration = 0.4f;
+	ShardRayCount = 15;
+	TrailSegmentsPerRay = 1;
+	ShardArcHeight = 18.0f;
+	ShardStartRadius = FMath::Max(0.0f, Radius);
+}
+
 bool ARLExplosionVisual::ActivatePooledProjectileEffect(UStaticMesh* Mesh, UMaterialInterface* SourceMaterial)
 {
 	if (!Mesh || !SourceMaterial) { return false; }
@@ -288,7 +297,7 @@ void ARLExplosionVisual::Tick(float DeltaTime)
 		const float SegmentAlpha = FMath::Clamp(SegmentTime / Duration, 0.0f, 1.0f);
 		const float TravelAlpha = FMath::InterpEaseOut(0.0f, 1.0f, SegmentAlpha, 2.0f);
 		const FVector Direction = ShardDirections[RayIndex];
-		const float TravelDistance = CachedBlastRadius * ShardTravelRadiusMultiplier * TravelAlpha;
+		const float TravelDistance = ShardStartRadius + CachedBlastRadius * ShardTravelRadiusMultiplier * TravelAlpha;
 		const float ArcOffset = FMath::Sin(SegmentAlpha * PI) * ShardArcHeight;
 		ShardComponent->SetRelativeLocation(
 			Direction * TravelDistance + FVector(0.0f, 0.0f, 18.0f + ArcOffset));

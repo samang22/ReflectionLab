@@ -59,9 +59,11 @@ private:
 	void SpawnAdditionalReflectedProjectiles(ARLProjectile* SourceProjectile,
 		const TArray<FVector>& SplitDirections, const FRLProjectileReflectionParams& ReflectionParams,
 		float IncomingExplosiveSpeed);
-	void EndParry(bool bSucceeded);
+	void EndParry(bool bSucceeded, bool bBossFollowUp = false);
 	void ResetParryCooldown();
 	void ResetParryChain();
+	bool CanUseBossFollowUp() const;
+	void ClearBossFollowUp();
 	UPROPERTY(Transient)
 	TObjectPtr<URLParryProgressionComponent> ProgressionComponent;
 	UPROPERTY(Transient)
@@ -75,5 +77,8 @@ private:
 	bool bParryActive = false;
 	bool bParryOnCooldown = false;
 	bool bPlayMirroredParryNext = false;
+	bool bBossFollowUpReady = false;
+	bool bBossFollowUpInProgress = false;
+	double BufferedBossSwingUntil = -1.0;
 };
 

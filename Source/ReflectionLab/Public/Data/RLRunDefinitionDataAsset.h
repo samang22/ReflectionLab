@@ -63,6 +63,9 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="1"))
 	float ChamberBossHealth = 8.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="0", ToolTip="Number of regular enemies in the first wave before the player can enter the boss room. Zero skips the approach room."))
+	int32 ChamberApproachEnemyCount = 0;
+
 	// Standalone geometry levels. The connector is local to this room's world offset.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room")
 	TSoftObjectPtr<UWorld> RoomLevel;
