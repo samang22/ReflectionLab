@@ -69,7 +69,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Enemy|Tutorial")
 	bool FireTutorialProjectile(URLProjectileDefinitionDataAsset* ProjectileDefinition);
 
-	ARLExpandingRingAttack* FireTutorialRingAttack();
+	ARLExpandingRingAttack* PrepareScriptedRingAttack();
 
 	bool TryAbsorbReflectedProjectile();
 

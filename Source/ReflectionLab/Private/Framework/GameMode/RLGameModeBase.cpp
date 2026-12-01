@@ -1161,7 +1161,7 @@ ARLExpandingRingAttack* ARLGameModeBase::RequestTutorialRingAttack()
 	if (!IsCurrentRoundTutorial() || RunState != ERLRunState::PlayingRound) { return nullptr; }
 	ARLEnemyCharacter* Enemy = GetTutorialEnemy();
 	if (Enemy) { ClearActiveProjectiles(); }
-	return Enemy ? Enemy->FireTutorialRingAttack() : nullptr;
+	return Enemy ? Enemy->PrepareScriptedRingAttack() : nullptr;
 }
 
 void ARLGameModeBase::CompleteTutorialCombatIntroduction()

@@ -561,7 +561,7 @@ bool URLEnemyAttackComponent::FireTutorialProjectile(
 		SpawnProjectile(ProjectileDefinition);
 }
 
-ARLExpandingRingAttack* URLEnemyAttackComponent::FireTutorialRingAttack()
+ARLExpandingRingAttack* URLEnemyAttackComponent::PrepareScriptedRingAttack()
 {
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy) { return nullptr; }

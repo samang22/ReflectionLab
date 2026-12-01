@@ -41,7 +41,7 @@ public:
 	void PlayLaunchSound(const URLProjectileDefinitionDataAsset* Definition, const FVector& Location) const;
 	void SetTutorialCombatControlled(bool bControlled);
 	bool FireTutorialProjectile(URLProjectileDefinitionDataAsset* ProjectileDefinition);
-	ARLExpandingRingAttack* FireTutorialRingAttack();
+	ARLExpandingRingAttack* PrepareScriptedRingAttack();
 
 	FSimpleDelegate OnFireShot;
 	FSimpleDelegate OnShotSpawned;

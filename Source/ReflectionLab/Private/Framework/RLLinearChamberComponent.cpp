@@ -475,7 +475,7 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	if (ActiveEncounter == ERLChamberEncounter::Training && Elapsed >= 12.0f)
 	{
 		Boss->SetTutorialCombatControlled(true);
-		if (auto* Ring = Boss->FireTutorialRingAttack()) { Ring->StartPracticeAttack(); }
+		if (auto* Ring = Boss->PrepareScriptedRingAttack()) { Ring->StartAttack(); }
 		Boss->SetTutorialCombatControlled(false);
 		Elapsed = 0;
 	}

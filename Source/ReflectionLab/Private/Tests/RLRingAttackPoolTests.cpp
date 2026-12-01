@@ -40,57 +40,45 @@ bool FRLRingWallPoolTest::RunTest(const FString& Parameters)
 		return Box;
 	};
 	AddBlocker(FVector(0, 0, -5), FVector(2000, 2000, 5));
-	UBoxComponent* Wall = AddBlocker(FVector(300, 0, 200), FVector(20, 500, 200));
+	AddBlocker(FVector(300, 0, 200), FVector(20, 500, 200));
 	URLRingAttackDataAsset* Data = NewObject<URLRingAttackDataAsset>();
 	Data->Settings.StartRadius = 50;
 	Data->Settings.ExpansionSpeed = 1000;
+	Data->Settings.ActiveDuration = 10.0f;
 	Data->Settings.FadeOutDuration = 0.4f;
 	URLRingAttackPoolSubsystem* Pool = World->GetSubsystem<URLRingAttackPoolSubsystem>();
 	ARLExpandingRingAttack* Ring = Pool->AcquireRing(FTransform::Identity, nullptr, nullptr, Data, false);
 	if (TestNotNull(TEXT("Ring"), Ring))
 	{
-		TestTrue(TEXT("Manual tutorial ring waits in active pool state"), Ring->IsPoolActive());
+		TestTrue(TEXT("Manual ring waits in the active pool"), Ring->IsPoolActive());
 		TestTrue(TEXT("Start ring"), Ring->StartAttack());
-		Ring->Tick(0.1f);
-		TestTrue(TEXT("Before wall remains active"), Ring->IsPoolActive());
-		Ring->Tick(0.2f);
-		TestTrue(TEXT("Wall contact keeps ring visible until fade completes"), Ring->IsPoolActive() && !Ring->IsHidden());
-		Ring->Tick(0.2f);
+		TestEqual(TEXT("The lifetime includes fade and is capped at 5 seconds"), Ring->GetLifeSpan(), 5.0f);
+		Ring->Tick(0.8f);
+
 		auto* Visual = Ring->FindComponentByClass<UInstancedStaticMeshComponent>();
+		FTransform Segment;
+		TestTrue(TEXT("The ring remains visible after reaching a wall"), Ring->IsPoolActive() && !Ring->IsHidden());
+		TestTrue(TEXT("The ring segment extends past the far edge of the wall"),
+			Visual->GetInstanceTransform(0, Segment) && Segment.GetLocation().X > 320.0);
 		auto* Material = Cast<UMaterialInstanceDynamic>(Visual->GetMaterial(0));
 		if (TestNotNull(TEXT("Fade material"), Material))
 		{
-			TestEqual(TEXT("Halfway fade opacity"), Material->K2_GetScalarParameterValue(TEXT("FadeOpacity")), 0.5f);
+			TestEqual(TEXT("Crossing a wall does not start the fade"), Material->K2_GetScalarParameterValue(TEXT("FadeOpacity")), 1.0f);
 		}
+		Ring->Tick(3.81f);
+		Ring->Tick(0.2f);
+		if (Material) { TestEqual(TEXT("Halfway fade opacity"), Material->K2_GetScalarParameterValue(TEXT("FadeOpacity")), 0.5f); }
 		Ring->Tick(0.21f);
-		TestFalse(TEXT("Wall fade completes before pool return"), Ring->IsPoolActive());
+		TestFalse(TEXT("The ring returns to the pool after the scheduled fade"), Ring->IsPoolActive());
 		TestTrue(TEXT("Returned ring hidden"), Ring->IsHidden());
 		TestFalse(TEXT("Returned ring stops ticking"), Ring->IsActorTickEnabled());
-		auto* Practice = Pool->AcquireRing(FTransform::Identity, nullptr, nullptr, Data, false);
-		if (TestNotNull(TEXT("Practice ring from the same pool"), Practice))
-		{
-			TestTrue(TEXT("Practice ring starts before a nearby wall"), Practice->StartPracticeAttack());
-			Practice->Tick(0.3f);
-			Practice->Tick(0.5f);
-			TestTrue(TEXT("Practice ring still expands beyond the wall cutoff"), Practice->IsPoolActive());
-			Practice->ReturnToPool();
-		}
-		auto* CombatRing = Pool->AcquireRing(FTransform::Identity, nullptr, nullptr, Data, true);
-		if (TestNotNull(TEXT("Combat ring after practice"), CombatRing))
-		{
-			CombatRing->Tick(0.3f);
-			CombatRing->Tick(0.5f);
-			TestFalse(TEXT("Reused combat ring still fades at the wall"), CombatRing->IsPoolActive());
-		}
-		Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 		ARLExpandingRingAttack* Reused = Pool->AcquireRing(FTransform::Identity, nullptr, nullptr, Data, true);
 		TestEqual(TEXT("Same ring reused"), Reused, Ring);
 		if (Material) { TestEqual(TEXT("Reuse restores opacity"), Material->K2_GetScalarParameterValue(TEXT("FadeOpacity")), 1.0f); }
-		Ring->Tick(1.0f);
-		TestTrue(TEXT("Ground does not count as a wall"), Ring->IsPoolActive());
 		Ring->BeginFadeOut();
 		Ring->Tick(1.0f);
-		TestFalse(TEXT("Timed fade also returns to pool"), Ring->IsPoolActive());
+		TestFalse(TEXT("Early fade also returns the ring to the pool"), Ring->IsPoolActive());
 	}
 	World->DestroyWorld(false);
 	GEngine->DestroyWorldContext(World);

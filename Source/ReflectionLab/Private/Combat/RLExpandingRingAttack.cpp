@@ -12,6 +12,13 @@
 #include "Player/RLPlayerCharacter.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+	constexpr float MaxRingLifetime = 5.0f;
+	constexpr float MinRingActiveDuration = 0.1f;
+	constexpr float MinRingFadeDuration = 0.01f;
+}
+
 ARLExpandingRingAttack::ARLExpandingRingAttack()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -59,17 +66,6 @@ bool ARLExpandingRingAttack::IsCombatActive() const
 
 bool ARLExpandingRingAttack::StartAttack()
 {
-	return StartWithWallLimit(true);
-}
-
-bool ARLExpandingRingAttack::StartPracticeAttack()
-{
-	// A nearby corridor panel must not cut the dodge lesson short.
-	return StartWithWallLimit(false);
-}
-
-bool ARLExpandingRingAttack::StartWithWallLimit(bool bStopAtWalls)
-{
 	if ((bPoolManaged && !bPoolActive) || bActive || bFadingOut || !HasActorBegunPlay() || !IsCombatActive()) { return false; }
 	ActiveSettings = AttackData ? AttackData->Settings : FRLRingAttackSettings();
 	if (!FMath::IsFinite(ActiveSettings.StartRadius) ||
@@ -86,16 +82,16 @@ bool ARLExpandingRingAttack::StartWithWallLimit(bool bStopAtWalls)
 	ActiveSettings.RingThickness = FMath::Max(1.0f, ActiveSettings.RingThickness);
 	ActiveSettings.AttackHeight = FMath::Max(1.0f, ActiveSettings.AttackHeight);
 	ActiveSettings.Damage = FMath::Max(0.0f, ActiveSettings.Damage);
-	ActiveSettings.ActiveDuration = FMath::Max(0.1f, ActiveSettings.ActiveDuration);
-	ActiveSettings.FadeOutDuration = FMath::Max(0.01f, ActiveSettings.FadeOutDuration);
+	ActiveSettings.FadeOutDuration = FMath::Clamp(ActiveSettings.FadeOutDuration,
+		MinRingFadeDuration, MaxRingLifetime - MinRingActiveDuration);
+	ActiveSettings.ActiveDuration = FMath::Clamp(ActiveSettings.ActiveDuration,
+		MinRingActiveDuration, MaxRingLifetime - ActiveSettings.FadeOutDuration);
 	ActiveElapsedTime = 0.0f;
 	FadeOutElapsedTime = 0.0f;
 	// Back up Tick-driven fading with an engine timer so the actor cannot linger
 	// indefinitely if actor ticking is disabled by an external gameplay system.
 	SetLifeSpan(ActiveSettings.ActiveDuration + ActiveSettings.FadeOutDuration);
 	CurrentRadius = ActiveSettings.StartRadius;
-	WallStopRadius = bStopAtWalls ? FindWallStopRadius() : TNumericLimits<float>::Max();
-	if (CurrentRadius >= WallStopRadius) { ReturnToPool(); return false; }
 	SetActorTickEnabled(true);
 	if (RingMaterial)
 	{
@@ -152,14 +148,6 @@ void ARLExpandingRingAttack::Tick(float DeltaSeconds)
 	}
 	const float PreviousRadius = CurrentRadius;
 	CurrentRadius += ActiveSettings.ExpansionSpeed * DeltaTime;
-	if (CurrentRadius >= WallStopRadius)
-	{
-		// Stop at the boundary, then dissolve instead of popping out of the pool.
-		CurrentRadius = WallStopRadius;
-		UpdateVisual();
-		BeginFadeOut();
-		return;
-	}
 	UpdateVisual();
 	CheckPlayerHit(PreviousRadius);
 }
@@ -167,10 +155,15 @@ void ARLExpandingRingAttack::Tick(float DeltaSeconds)
 void ARLExpandingRingAttack::BeginFadeOut()
 {
 	if ((bPoolManaged && !bPoolActive) || bFadingOut || IsActorBeingDestroyed()) { return; }
+	if (!bActive) { ReturnToPool(); return; }
 	bFadingOut = true;
 	bActive = false;
 	FadeOutElapsedTime = 0.0f;
-	SetLifeSpan(FMath::Max(0.01f, ActiveSettings.FadeOutDuration));
+	const float RemainingLifetime = GetLifeSpan();
+	if (RemainingLifetime > ActiveSettings.FadeOutDuration)
+	{
+		SetLifeSpan(ActiveSettings.FadeOutDuration);
+	}
 }
 
 void ARLExpandingRingAttack::ActivateFromPool(const FTransform& Transform, AActor* NewOwner,
@@ -223,30 +216,6 @@ void ARLExpandingRingAttack::ReturnToPool()
 void ARLExpandingRingAttack::LifeSpanExpired()
 {
 	ReturnToPool();
-}
-
-float ARLExpandingRingAttack::FindWallStopRadius() const
-{
-	// The source is stationary. Cache static boundary contacts once per attack.
-	// Sweep above the floor and select only WorldStatic, excluding pawns/hazards.
-	const float HalfWidth = ActiveSettings.RingThickness * 0.5f;
-	const float MaxRadius = ActiveSettings.StartRadius + ActiveSettings.ExpansionSpeed * ActiveSettings.ActiveDuration;
-	const FVector Origin = GetActorLocation() + FVector(0, 0, FMath::Max(ActiveSettings.AttackHeight * 0.5f, HalfWidth + 2.0f));
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(RingWallBoundary), false, this);
-	Params.AddIgnoredActor(GetOwner());
-	float StopRadius = TNumericLimits<float>::Max();
-	for (int32 Index = 0; Index < SegmentCount; ++Index)
-	{
-		const float Angle = 2.0f * PI * Index / SegmentCount;
-		const FVector End = Origin + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0) * MaxRadius;
-		FHitResult Hit;
-		if (GetWorld()->SweepSingleByObjectType(Hit, Origin, End, FQuat::Identity,
-			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(HalfWidth), Params))
-		{
-			StopRadius = FMath::Min(StopRadius, Hit.Distance);
-		}
-	}
-	return StopRadius;
 }
 
 void ARLExpandingRingAttack::UpdateVisual()

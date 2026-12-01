@@ -23,7 +23,6 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Ring Attack")
 	bool StartAttack();
-	bool StartPracticeAttack();
 	void ActivateFromPool(const FTransform& Transform, AActor* NewOwner, APawn* NewInstigator,
 		URLRingAttackDataAsset* Data, bool bStartAutomatically);
 	void DeactivateForPool();
@@ -48,14 +47,11 @@ protected:
 	TObjectPtr<UInstancedStaticMeshComponent> RingVisual;
 
 private:
-	bool StartWithWallLimit(bool bStopAtWalls);
 	static bool IntersectsSweptRing(const FVector2D& Start, const FVector2D& End,
 		float PreviousRadius, float NextRadius, float Padding);
 	bool IsCombatActive() const;
 	void UpdateVisual();
 	void CheckPlayerHit(float PreviousRadius);
-	float FindWallStopRadius() const;
-	float WallStopRadius = TNumericLimits<float>::Max();
 	bool bPoolManaged = false;
 	bool bPoolActive = false;
 	FRLRingAttackSettings ActiveSettings;

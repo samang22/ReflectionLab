@@ -20,8 +20,8 @@ struct FRLRingAttackSettings
 	float AttackHeight = 70.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ring", meta = (ClampMin = "0.0"))
 	float Damage = 1.0f;
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ring|Lifetime", meta = (ClampMin = "0.1"))
-	float ActiveDuration = 10.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ring|Lifetime", meta = (ClampMin = "0.1", ToolTip = "Damage duration. Total lifetime including fade-out is capped at five seconds."))
+	float ActiveDuration = 4.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ring|Lifetime", meta = (ClampMin = "0.01"))
 	float FadeOutDuration = 0.5f;
 };

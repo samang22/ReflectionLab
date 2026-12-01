@@ -232,9 +232,9 @@ bool ARLEnemyCharacter::FireTutorialProjectile(URLProjectileDefinitionDataAsset*
 	return AttackComponent->FireTutorialProjectile(ProjectileDefinition);
 }
 
-ARLExpandingRingAttack* ARLEnemyCharacter::FireTutorialRingAttack()
+ARLExpandingRingAttack* ARLEnemyCharacter::PrepareScriptedRingAttack()
 {
-	return AttackComponent->FireTutorialRingAttack();
+	return AttackComponent->PrepareScriptedRingAttack();
 }
 
 void ARLEnemyCharacter::SetShieldEmitter(bool bEnabled)
