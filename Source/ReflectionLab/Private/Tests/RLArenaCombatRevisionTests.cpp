@@ -368,9 +368,11 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 	const auto* Run = LoadObject<URLRunDefinitionDataAsset>(nullptr,
 		TEXT("/Game/ReflectionLab/Data/Difficulty/DA_LinearRun.DA_LinearRun"));
 	if (!TestNotNull(TEXT("Campaign definition"), Run)) { return false; }
-	if (!TestEqual(TEXT("Campaign length"), Run->Rounds.Num(), 5)) { return false; }
-	TestEqual(TEXT("Campaign starts in the explosive room"),
-		Run->Rounds[0].ChamberEncounter, ERLChamberEncounter::Explosion);
+	const ERLChamberEncounter ExpectedEncounters[] = {
+		ERLChamberEncounter::Explosion, ERLChamberEncounter::Mirror,
+		ERLChamberEncounter::OverloadRally, ERLChamberEncounter::CrossReturnTwins
+	};
+	if (!TestEqual(TEXT("Campaign length"), Run->Rounds.Num(), static_cast<int32>(UE_ARRAY_COUNT(ExpectedEncounters)))) { return false; }
 
 	auto* Owner = World->SpawnActor<AActor>();
 	auto* Campaign = NewObject<URLLinearChamberComponent>(Owner);
@@ -393,6 +395,7 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		Campaign->MarkActive();
 		TestFalse(TEXT("Cannot enter the connector before clearing the room"), Campaign->BeginConnector(Index + 1));
 		const auto Encounter = Run->Rounds[Index].ChamberEncounter;
+		TestEqual(TEXT("Encounter follows the campaign order"), Encounter, ExpectedEncounters[Index]);
 		TestFalse(TEXT("Tutorial is separate from the campaign"), Run->Rounds[Index].bIsTutorial);
 		if (Encounter == ERLChamberEncounter::Cover)
 		{
@@ -428,7 +431,8 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 				for (int32 LocalY = -750; LocalY <= 750 && !bHasReturnRoute; LocalY += 150)
 				{
 					const FVector Start = Origin + FVector(0, LocalY, 100);
-					if (!IsBlocked(Start, Target)) { continue; }
+					// The directional boss's shield, rather than static cover, protects the front.
+					if (bFinalRoom && !IsBlocked(Start, Target)) { continue; }
 					const FVector Aim = Wall->GetMirroredTarget(Target, 16);
 					const FVector Direction = (Aim - Start).GetSafeNormal2D();
 					FHitResult Hit;
