@@ -6,10 +6,12 @@
 #include "RLLinearChamberComponent.generated.h"
 
 class AStaticMeshActor;
+class ADecalActor;
 class ATriggerBox;
 class APawn;
 class ARLWallTurret;
 class ARLExplosiveBossPart;
+class ARLCrossReturnBoss;
 class ARLProjectile;
 class URLProjectileDefinitionDataAsset;
 class UMaterialInterface;
@@ -49,6 +51,11 @@ public:
 	const AActor* GetExitThreshold() const;
 	float GetGateHalfWidth(const AActor* Threshold) const;
 	void BeginEncounter(ERLChamberEncounter Encounter, ARLEnemyCharacter* Boss);
+	void BeginTwinEncounter(ARLCrossReturnBoss& Left, ARLCrossReturnBoss& Right);
+	bool IsRallyBossExposed() const;
+	FText GetRallyBossStatus() const;
+	bool TryStrikeRallyBoss(APawn* Player, FHitResult& OutHit);
+	void BeginCrossfire(const FRLCoverCrossfireSettings& Settings, bool bApproach);
 	void ClearEncounter();
 	ARLEnemyCharacter* GetBoss() const { return ActiveBoss.Get(); }
 	bool IsExplosiveBossExposed() const { return bExplosiveBossExposed; }
@@ -61,6 +68,7 @@ protected:
 
 private:
 	ULevel* GetRoomLevel(int32 Index) const;
+	AActor* FindMutableRoomMarker(FName Tag);
 	AStaticMeshActor* AddPanel(const FVector& Offset, const FVector& Size, bool bBlock,
 		UMaterialInterface* Material = nullptr);
 	void FireRhythmBeat(int32 Beat, int32 Cycle);
@@ -72,6 +80,11 @@ private:
 	void UpdateDestroyedParts(const APawn* Player);
 	void SetExplosiveBossExposed(bool bExposed);
 	void ClearExplosiveBoss();
+	void UpdateCrossfire();
+	void StopCrossfire();
+	void HideCrossfireWarnings();
+	void ShowCrossfireWarnings();
+	void FireCrossfireBurstShot();
 
 	UPROPERTY(Transient) TArray<TObjectPtr<AStaticMeshActor>> EncounterPanels;
 	UPROPERTY(Transient) TArray<TObjectPtr<ULevelStreamingDynamic>> RoomLevels;
@@ -121,4 +134,19 @@ private:
 	int32 NextBeat = 0;
 	int32 NextCue = 0;
 	bool bFinalRearPosition = false;
+	TWeakObjectPtr<ARLCrossReturnBoss> RightTwin;
+	float NextTwinShotTime = 0.0f;
+	bool bFireRightTwinNext = false;
+	struct FCrossfireState
+	{
+		FRLCoverCrossfireSettings Settings;
+		TArray<TWeakObjectPtr<ARLWallTurret>, TInlineAllocator<2>> Turrets;
+		TArray<TWeakObjectPtr<ADecalActor>, TInlineAllocator<2>> Warnings;
+		FVector Aim = FVector::ZeroVector;
+		float NextActionTime = 0.0f;
+		int32 ShotsFired = 0;
+		bool bWarning = false;
+		bool bActive = false;
+		bool bApproach = false;
+	} Crossfire;
 };

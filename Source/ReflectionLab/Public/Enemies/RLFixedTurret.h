@@ -32,6 +32,7 @@ public:
 	void SetTurretEnabled(bool bEnabled);
 	void ConfigureTelegraphedFire(float Interval, float Delay);
 	bool FireManualVolley(URLProjectileDefinitionDataAsset* Definition, float LaunchSpeed = 0);
+	bool TryGetMuzzleTransform(FTransform& OutTransform, int32 BarrelIndex = 0) const;
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;

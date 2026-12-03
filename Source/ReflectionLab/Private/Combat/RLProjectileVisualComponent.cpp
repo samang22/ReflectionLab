@@ -168,7 +168,11 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 	FLinearColor SpecialColor;
 	float SpecialEmissive;
 	float SpecialOpacity;
-	if (Projectile->GetSpecialComponent()->GetVisualStyle(SpecialColor, SpecialEmissive, SpecialOpacity))
+	if (Projectile->GetLaunchOriginTint(SpecialColor))
+	{
+		ApplySpecialColor(SpecialColor, 7.0f);
+	}
+	else if (Projectile->GetSpecialComponent()->GetVisualStyle(SpecialColor, SpecialEmissive, SpecialOpacity))
 	{
 		ApplySpecialColor(SpecialColor, SpecialEmissive, SpecialOpacity);
 	}

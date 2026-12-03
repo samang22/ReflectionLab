@@ -202,6 +202,18 @@ bool ARLFixedTurret::FireManualVolley(URLProjectileDefinitionDataAsset* Definiti
 		RunMode->GetRunState() == ERLRunState::PlayingRound && SpawnVolley(Definition, true, LaunchSpeed);
 }
 
+bool ARLFixedTurret::TryGetMuzzleTransform(FTransform& OutTransform, int32 BarrelIndex) const
+{
+	if (BarrelIndex < 0 || BarrelIndex >= GetBarrelCount()) { return false; }
+	const FVector LocalDirection = GetBarrelDirection(BarrelIndex);
+	const FVector Direction = GetActorTransform().TransformVectorNoScale(LocalDirection).GetSafeNormal2D();
+	if (Direction.IsNearlyZero()) { return false; }
+	const FVector Location = GetActorTransform().TransformPosition(
+		LocalDirection * BarrelTipDistance + FVector(0, 0, MuzzleHeight));
+	OutTransform = FTransform(Direction.Rotation(), Location);
+	return true;
+}
+
 bool ARLFixedTurret::SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior, float LaunchSpeed)
 {
 	auto* Pool = GetWorld()->GetSubsystem<URLProjectilePoolSubsystem>();
@@ -213,19 +225,13 @@ bool ARLFixedTurret::SpawnVolley(URLProjectileDefinitionDataAsset* Definition, b
 	bool bFired = false;
 	for (int32 Index = 0; Index < GetBarrelCount(); ++Index)
 	{
-		const FVector LocalDirection = GetBarrelDirection(Index);
-		const FVector Direction = GetActorTransform().TransformVectorNoScale(LocalDirection).GetSafeNormal2D();
-		const FVector SpawnLocation = GetActorTransform().TransformPosition(
-			LocalDirection * BarrelTipDistance + FVector(0, 0, MuzzleHeight));
-		if (!Direction.IsNearlyZero())
+		FTransform Muzzle;
+		if (!TryGetMuzzleTransform(Muzzle, Index)) { continue; }
+		if (ARLProjectile* Shot = Pool->AcquireProjectile(ProjectileClass, Muzzle, this, nullptr))
 		{
-			if (ARLProjectile* Shot = Pool->AcquireProjectile(
-				ProjectileClass, FTransform(Direction.Rotation(), SpawnLocation), this, nullptr))
-			{
-				Shot->InitializeFromDefinition(Definition, nullptr, bConfigureBehavior);
-				if (LaunchSpeed > 0) { Shot->SetProjectileSpeed(LaunchSpeed, Direction); }
-				bFired = true;
-			}
+			Shot->InitializeFromDefinition(Definition, nullptr, bConfigureBehavior);
+			if (LaunchSpeed > 0) { Shot->SetProjectileSpeed(LaunchSpeed, Muzzle.GetRotation().GetForwardVector()); }
+			bFired = true;
 		}
 	}
 	if (bFired && Definition->LaunchSound)

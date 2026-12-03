@@ -13,7 +13,7 @@ class URLArenaExperimentDataAsset;
 UENUM(BlueprintType)
 enum class ERLChamberEncounter : uint8
 {
-	Legacy, Training, Explosion, Cover, Mirror, Rhythm, FinalBoss
+	Legacy, Training, Explosion, Cover, Mirror, Rhythm, FinalBoss, OverloadRally, CrossReturnTwins
 };
 
 USTRUCT(BlueprintType)
@@ -44,6 +44,24 @@ struct REFLECTIONLAB_API FRLEnemyHealthMix
 };
 
 USTRUCT(BlueprintType)
+struct REFLECTIONLAB_API FRLCoverCrossfireSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Crossfire", meta=(ClampMin="0.1"))
+	float WarningSeconds = 0.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Crossfire", meta=(ClampMin="0.1"))
+	float RecoverySeconds = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Crossfire", meta=(ClampMin="0.05"))
+	float BurstShotInterval = 0.17f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Crossfire", meta=(ClampMin="1", ClampMax="8"))
+	int32 BurstShotCount = 4;
+};
+
+USTRUCT(BlueprintType)
 struct REFLECTIONLAB_API FRLRoundDefinition
 {
 	GENERATED_BODY()
@@ -65,6 +83,10 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="0", ToolTip="Number of regular enemies in the first wave before the player can enter the boss room. Zero skips the approach room."))
 	int32 ChamberApproachEnemyCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber",
+		meta=(EditCondition="ChamberEncounter == ERLChamberEncounter::Cover", EditConditionHides))
+	FRLCoverCrossfireSettings CoverCrossfire;
 
 	// Standalone geometry levels. The connector is local to this room's world offset.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room")

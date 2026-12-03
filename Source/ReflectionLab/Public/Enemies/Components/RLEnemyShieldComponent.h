@@ -17,6 +17,7 @@ public:
 	URLEnemyShieldComponent();
 	void Configure(UStaticMeshComponent* NewVisual, float NewVisualRadius, const FLinearColor& Color);
 	void SetEmitter(bool bEnabled);
+	void SetPersonalColor(FLinearColor Color) { PersonalColor = Color; UpdateVisual(); }
 	void SetFadeInSeconds(float Seconds);
 	void UpdateVisual();
 	bool IsEmitterActive() const;

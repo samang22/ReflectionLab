@@ -77,6 +77,9 @@ public:
 	static constexpr float BatStrikeRange = 240.0f;
 	bool TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const;
 	float TakeBatHit(float DamageAmount, APawn* Attacker);
+	virtual float GetFacingTurnDegreesPerSecond() const { return 0.0f; }
+	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile) { return false; }
+	virtual bool GetProjectileOriginTint(FLinearColor& OutTint) const { return false; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -94,6 +97,8 @@ protected:
 
 	virtual void Fire();
 	virtual void Die();
+	virtual bool UsesPersonalBarrier() const { return true; }
+	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const { return true; }
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Enemy|Health")
 	float CurrentHealth = 0.0f;

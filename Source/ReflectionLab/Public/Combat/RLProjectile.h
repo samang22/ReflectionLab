@@ -143,6 +143,14 @@ public:
 	}
 	void SetProjectileOwnerAndIgnore(AActor* NewOwner);
 	void SetProjectileSpeed(float NewSpeed, const FVector& Direction);
+	void CopyLaunchOrigin(const ARLProjectile& Source);
+	bool WasLaunchedBy(const AActor* Shooter) const;
+	bool GetLaunchOriginTint(FLinearColor& OutTint) const;
+	uint64 GetLaunchSerial() const { return LaunchSerial; }
+	bool IsBossRallyShot() const { return bBossRallyShot; }
+	void MarkBossRallyShot() { bBossRallyShot = true; }
+	void HoldForBossReturn();
+	bool ReturnFromBossRally(APawn& Boss, const FVector& Direction, float Speed);
 	void PauseMotion();
 	void RestartLifetime(float Duration);
 	void NotifyExplosion(const FVector& Location, float Radius);
@@ -220,6 +228,11 @@ protected:
 	void OnExploded(const FVector& ExplosionLocation, float BlastRadius);
 
 private:
+	TWeakObjectPtr<AActor> LaunchOrigin;
+	uint64 LaunchOriginSerial = 0;
+	uint64 LaunchSerial = 0;
+	bool bBossRallyShot = false;
+	FGuid LastPlayerParryAttempt;
 	UPROPERTY(VisibleAnywhere, Category="Projectile|Components")
 	TObjectPtr<URLProjectileFieldResponseComponent> FieldResponse;
 

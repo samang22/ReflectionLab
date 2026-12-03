@@ -1,4 +1,5 @@
 #include "Combat/RLProjectile.h"
+#include "Enemies/RLEnemyCharacter.h"
 #include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Combat/RLAccelerationBarrier.h"
@@ -168,6 +169,12 @@ void ARLProjectile::ActivateProjectile(
 	AActor* NewOwner,
 	APawn* NewInstigator)
 {
+	++LaunchSerial;
+	LaunchOrigin = NewOwner;
+	const auto* EnemyOrigin = Cast<ARLEnemyCharacter>(NewOwner);
+	LaunchOriginSerial = EnemyOrigin ? EnemyOrigin->GetPoolActivationSerial() : 0;
+	bBossRallyShot = false;
+	LastPlayerParryAttempt.Invalidate();
 	LifeSeconds = GlobalProjectileLifeSeconds;
 	const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
 	CampaignPlayArea = Mode ? Mode->GetCampaignProjectilePlayArea() : FBox2D(ForceInit);
@@ -342,9 +349,11 @@ bool ARLProjectile::Reflect(
 	}
 
 	const FVector ReflectedDirection = NewDirection.GetSafeNormal();
+	const float IncomingSpeed = GetTravelSpeed();
 	FieldResponse->ResetForActivation(GetActorLocation());
-	const float ReflectedSpeed = SpecialComponent->CalculateReturnSpeed(
+	const float ReflectedSpeed = bBossRallyShot ? IncomingSpeed : SpecialComponent->CalculateReturnSpeed(
 		ReflectionParams.SpeedMultiplier, ReflectedSpeedMultiplier) * FieldResponse->GetSpeedMultiplier();
+	LastPlayerParryAttempt = ReflectionParams.ParryAttemptId;
 	SetActorRotation(ReflectedDirection.Rotation());
 	ProjectileMovement->StopMovementImmediately();
 	ProjectileMovement->InitialSpeed = ReflectedSpeed;
@@ -459,6 +468,10 @@ void ARLProjectile::DeactivateForPool()
 	const bool bWasActive = bIsActive;
 	bIsActive = false;
 	if (bWasActive) { FeedbackComponent->PlayPoolReturnEffect(ProjectileMesh); }
+	LaunchOrigin.Reset();
+	LaunchOriginSerial = 0;
+	bBossRallyShot = false;
+	LastPlayerParryAttempt.Invalidate();
 	bIsFadingOut = false;
 	bIsReflected = false;
 	bCanBeReflected = true;
@@ -519,6 +532,52 @@ void ARLProjectile::SetProjectileOwnerAndIgnore(AActor* NewOwner)
 	}
 }
 
+void ARLProjectile::CopyLaunchOrigin(const ARLProjectile& Source)
+{
+	LaunchOrigin = Source.LaunchOrigin;
+	LaunchOriginSerial = Source.LaunchOriginSerial;
+}
+
+bool ARLProjectile::WasLaunchedBy(const AActor* Shooter) const
+{
+	if (!Shooter || LaunchOrigin.Get() != Shooter) { return false; }
+	const auto* Enemy = Cast<ARLEnemyCharacter>(Shooter);
+	return !Enemy || (Enemy->IsPoolActive() && Enemy->GetPoolActivationSerial() == LaunchOriginSerial);
+}
+
+bool ARLProjectile::GetLaunchOriginTint(FLinearColor& OutTint) const
+{
+	const auto* Enemy = Cast<ARLEnemyCharacter>(LaunchOrigin.Get());
+	return WasLaunchedBy(Enemy) && Enemy->GetProjectileOriginTint(OutTint);
+}
+
+void ARLProjectile::HoldForBossReturn()
+{
+	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	PauseMotion();
+}
+
+bool ARLProjectile::ReturnFromBossRally(APawn& Boss, const FVector& Direction, float Speed)
+{
+	if (!bIsActive || bIsFadingOut || !bIsReflected || !bBossRallyShot || Direction.IsNearlyZero()) { return false; }
+	SetProjectileOwnerAndIgnore(&Boss);
+	SetInstigator(&Boss);
+	bIsReflected = false;
+	bCanBeReflected = true;
+	ReflectionState = FRLProjectileReflectionState();
+	ExcludeParryAttempt(LastPlayerParryAttempt);
+	FieldResponse->ResetForActivation(GetActorLocation());
+	VisualComponent->ResetRuntimeState();
+	ProjectileMesh->SetRelativeScale3D(DefaultProjectileMeshScale);
+	CollisionComponent->SetSphereRadius(DefaultCollisionRadius, false);
+	VisualComponent->UpdateProjectileMaterial();
+	ProjectileMovement->SetUpdatedComponent(CollisionComponent);
+	RestartLifetime(LifeSeconds);
+	SetProjectileSpeed(Speed, Direction);
+	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	return true;
+}
+
 float ARLProjectile::GetTravelSpeed() const
 {
 	const float CurrentSpeed = ProjectileMovement->Velocity.Size();
@@ -565,7 +624,7 @@ void ARLProjectile::HandleProjectileHit(
 {
 	if (const auto* Mirror = Cast<ARLProjectileMirrorWall>(OtherActor))
 	{
-		if (!FieldResponse->TryConsumeMirrorBounce(Mirror->GetBounceLimit()))
+		if (!Mirror->AllowsBounce(IsReflected()) || !FieldResponse->TryConsumeMirrorBounce(Mirror->GetBounceLimit()))
 		{
 			ProjectileMovement->bShouldBounce = false;
 			ReturnToPool();

@@ -41,7 +41,7 @@ void URLEnemyMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	const ARLEnemyCharacter* SpawningEnemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (SpawningEnemy && SpawningEnemy->IsSpawning()) { return; }
-	UpdateFacingPlayer();
+	UpdateFacingPlayer(DeltaTime);
 	if (!IsRepositioning()) { return; }
 	RepositionTimeRemaining -= DeltaTime;
 	if (bWaitingToMove && RepositionTimeRemaining <= 0.0f)
@@ -60,7 +60,7 @@ void URLEnemyMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 }
 
-void URLEnemyMovementComponent::UpdateFacingPlayer()
+void URLEnemyMovementComponent::UpdateFacingPlayer(float DeltaSeconds)
 {
 	if (bFacingLocked) { return; }
 	const ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
@@ -70,7 +70,12 @@ void URLEnemyMovementComponent::UpdateFacingPlayer()
 	const FVector ToPlayer = (PlayerPawn->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D();
 	if (!ToPlayer.IsNearlyZero())
 	{
-		GetOwner()->SetActorRotation(FRotator(0.0f, ToPlayer.Rotation().Yaw, 0.0f));
+		const float TargetYaw = ToPlayer.Rotation().Yaw;
+		const float Speed = Enemy->GetFacingTurnDegreesPerSecond();
+		const float Yaw = DeltaSeconds > 0.0f && Speed > 0.0f
+			? FMath::FixedTurn(Enemy->GetActorRotation().Yaw, TargetYaw, Speed * DeltaSeconds)
+			: TargetYaw;
+		GetOwner()->SetActorRotation(FRotator(0.0f, Yaw, 0.0f));
 	}
 }
 

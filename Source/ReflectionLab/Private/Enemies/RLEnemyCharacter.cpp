@@ -97,7 +97,7 @@ void ARLEnemyCharacter::BeginPlay()
 	SpawnVisualComponent->OnSpawnFinished.AddUObject(this, &ThisClass::HandleSpawnFinished);
 	if (bIsPoolActive)
 	{
-		ShieldComponent->SetEmitter(true);
+		ShieldComponent->SetEmitter(UsesPersonalBarrier());
 		BeginSpawnPresentation();
 	}
 }
@@ -164,6 +164,7 @@ bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) 
 {
 	if (!IsPoolActive() || IsSpawning() || bTutorialInvulnerable ||
 		ShieldComponent->IsEmitterActive() || ShieldComponent->IsSupportProtected()) { return false; }
+	if (!CanReceiveCombatHit(nullptr, &Attacker)) { return false; }
 
 	const FVector Start = Attacker.GetActorLocation();
 	const FVector End = GetActorLocation();
@@ -208,6 +209,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (HealthComponent->IsDead()) { return RejectDamage(TEXT("DeadEnemy")); }
 	if (ShieldComponent->IsSupportProtected()) { return RejectDamage(TEXT("SupportProtection")); }
 	if (!FMath::IsFinite(DamageAmount) || DamageAmount <= 0.0f) { return RejectDamage(TEXT("InvalidDamage")); }
+	if (!CanReceiveCombatHit(Projectile, bBatHit ? Cast<APawn>(DamageCauser) : nullptr)) { return 0.0f; }
 	if (ShieldComponent->IsEmitterActive())
 	{
 		if (Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(); }
@@ -344,7 +346,7 @@ void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
 	bRequiresBatHit = false;
 	HealthComponent->InitializeHealth(HealthComponent->GetMaxHealth());
 	ShieldComponent->SetSupportSource(nullptr);
-	ShieldComponent->SetEmitter(true);
+	ShieldComponent->SetEmitter(UsesPersonalBarrier());
 	SetActorHiddenInGame(false);
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 	{

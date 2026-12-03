@@ -464,7 +464,9 @@ bool URLParryComponent::TryParryProjectile(
 	ReflectionParams.bCloseRangeParry = bCloseRangeParry;
 	ReflectionParams.bOverdrive = bOverdrive;
 
-	const int32 SplitCount = Stats.GetReflectedProjectileCount(bPerfectParry, RewardLevel, bOverdrive);
+	const int32 SplitCount = Projectile->IsBossRallyShot() ? 1 :
+		Stats.GetReflectedProjectileCount(bPerfectParry, RewardLevel, bOverdrive);
+	if (Projectile->IsBossRallyShot()) { ReflectionParams.PierceCount = 0; }
 	float SplitSpreadAngle = bPerfectParry ? Stats.PerfectSplitAngleDegrees : 0.0f;
 	const bool bGuardProjectile = Projectile->IsGuardProjectile();
 	if (RewardLevel >= 3)
@@ -545,6 +547,7 @@ void URLParryComponent::SpawnAdditionalReflectedProjectiles(
 			CastChecked<ACharacter>(GetOwner()));
 		if (SplitProjectile)
 		{
+			SplitProjectile->CopyLaunchOrigin(*SourceProjectile);
 			SplitProjectile->InitializeFromDefinition(
 				SourceProjectile->GetProjectileDefinition(),
 				GetOwner(),

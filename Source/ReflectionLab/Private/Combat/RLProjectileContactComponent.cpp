@@ -47,6 +47,12 @@ void URLProjectileContactComponent::ResolveProjectileContact(AActor* OtherActor)
 		return;
 	}
 
+	if (Projectile->IsReflected())
+	{
+		auto* Enemy = Cast<ARLEnemyCharacter>(OtherActor);
+		if (Enemy && Enemy->TryHandleReflectedProjectile(*Projectile)) { return; }
+	}
+
 	if (TryExplodeOnTargetContact(OtherActor))
 	{
 		return;

@@ -249,6 +249,7 @@ void URLProjectileSpecialComponent::SpawnParrySplitFragments(
 			OriginalOwner,
 			OriginalInstigator))
 		{
+			Fragment->CopyLaunchOrigin(*Projectile);
 			Fragment->InitializeFromDefinition(Projectile->GetProjectileDefinition(), nullptr, false);
 			Fragment->ExcludeParryAttempt(ParryAttemptId);
 			Fragment->GetSpecialComponent()->ConfigureAsSplitFragment(

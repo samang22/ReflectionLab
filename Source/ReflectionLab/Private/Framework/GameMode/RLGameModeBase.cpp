@@ -1,4 +1,5 @@
 #include "Framework/GameMode/RLGameModeBase.h"
+#include "Enemies/RLCrossReturnBoss.h"
 #include "Framework/RLArenaExperimentComponent.h"
 #include "Framework/RLWaveDefinitionResolver.h"
 #include "Framework/RLCombatPacingComponent.h"
@@ -60,12 +61,14 @@ ARLEnemyCharacter* ARLGameModeBase::GetChamberBoss() const { return LinearChambe
 
 bool ARLGameModeBase::TryStrikeChamberBoss(APawn* Player, FHitResult& OutHit)
 {
-	return RunState == ERLRunState::PlayingRound && LinearChamber->TryStrikeExplosiveBoss(Player, &OutHit);
+	return RunState == ERLRunState::PlayingRound &&
+		(LinearChamber->TryStrikeExplosiveBoss(Player, &OutHit) || LinearChamber->TryStrikeRallyBoss(Player, OutHit));
 }
 
 bool ARLGameModeBase::IsChamberBossExposed() const
 {
-	return RunState == ERLRunState::PlayingRound && LinearChamber->IsExplosiveBossExposed();
+	return RunState == ERLRunState::PlayingRound &&
+		(LinearChamber->IsExplosiveBossExposed() || LinearChamber->IsRallyBossExposed());
 }
 
 FBox2D ARLGameModeBase::GetCampaignProjectilePlayArea() const
@@ -113,8 +116,18 @@ FText ARLGameModeBase::GetArenaExperimentStatus() const
 			return NSLOCTEXT("ReflectionLab", "ExplosiveChamber", "EXPLOSION  /  PARRY THE BLUE-LANE BOMBS");
 		case ERLChamberEncounter::Rhythm:
 			return NSLOCTEXT("ReflectionLab", "RhythmChamber", "RHYTHM  /  PARRY BLUE LANES, ROLL THROUGH RED");
+		case ERLChamberEncounter::Cover:
+			if (bWaitingForChamberBossEntry)
+			{
+				return NSLOCTEXT("ReflectionLab", "CrossfireBossEntryOpen", "ENTER THE BOSS ROOM");
+			}
+			return NSLOCTEXT("ReflectionLab", "CrossfireChamber", "CROSSFIRE  /  USE COVER, RETURN FIRE");
 		case ERLChamberEncounter::FinalBoss:
 			return NSLOCTEXT("ReflectionLab", "FinalChamber", "FINAL TEST  /  DODGE THE BEAM AND RETURN TURRET FIRE");
+		case ERLChamberEncounter::OverloadRally:
+			return LinearChamber->GetRallyBossStatus();
+		case ERLChamberEncounter::CrossReturnTwins:
+			return NSLOCTEXT("ReflectionLab", "TwinCrossReturn", "TWIN CORES  /  RETURN EACH SHOT TO THE OTHER CORE");
 		default:
 			break;
 		}
@@ -726,6 +739,7 @@ void ARLGameModeBase::UpdateRound()
 	if (bHasApproach && CurrentWaveIndex == 0)
 	{
 		CombatPacing->ResetPacing();
+		if (RoundDefinition->ChamberEncounter == ERLChamberEncounter::Cover) { ClearActiveProjectiles(); }
 		bWaitingForChamberBossEntry = true;
 		LinearChamber->OpenApproachRoute();
 		return;
@@ -767,6 +781,11 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	if (bApproach) { WaveDefinition.EnemyCount = RoundDefinition->ChamberApproachEnemyCount; }
 	else if (bHasApproach) { WaveDefinition.WaveName = RoundDefinition->RoundName; }
 
+	const auto Encounter = RoundDefinition->ChamberEncounter;
+	const bool bTwins = !bHasApproach && IsLinearCampaign() && Encounter == ERLChamberEncounter::CrossReturnTwins;
+	const bool bCoverCrossfire = bHasApproach && Encounter == ERLChamberEncounter::Cover;
+	if (bCoverCrossfire && !bApproach) { WaveDefinition.EnemyCount = 1; }
+	if (bTwins) { WaveDefinition.EnemyCount = 2; }
 	ApplyWaveDefinition(WaveDefinition, WaveIndex);
 
 	TArray<ARLEnemySpawner*> ValidSpawners;
@@ -789,11 +808,12 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 
 	const bool bTutorialRound = RoundDefinition->bIsTutorial;
 	const bool bChamber = IsLinearCampaign() && !bTutorialRound;
-	const auto Encounter = RoundDefinition->ChamberEncounter;
 	const int32 RequestedEnemyCount = bTutorialRound
 		? 1
 		: FMath::Max(1, WaveDefinition.EnemyCount);
 	int32 SpawnedEnemyCount = 0;
+	ARLCrossReturnBoss* LeftTwin = nullptr;
+	ARLCrossReturnBoss* RightTwinBoss = nullptr;
 	for (int32 EnemyIndex = 0; EnemyIndex < RequestedEnemyCount; ++EnemyIndex)
 	{
 		bool bSpawned = false;
@@ -803,10 +823,10 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 			if (IsLinearCampaign())
 			{
 				const bool bBoss = !bApproach && (bTutorialRound || EnemyIndex == RequestedEnemyCount - 1);
+				const FName SpawnTag = bTwins ? (EnemyIndex == 0 ? TEXT("BossSpawnPoint") : TEXT("TwinRightSpawn"))
+					: bApproach ? TEXT("ApproachEnemySpawn") : bBoss ? TEXT("BossSpawnPoint") : TEXT("EnemySpawnPoint");
 				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(
-					LinearChamber->GetSpawnTransform(bApproach ? TEXT("ApproachEnemySpawn") :
-						(bBoss ? TEXT("BossSpawnPoint") : TEXT("EnemySpawnPoint")),
-						bBoss ? 0 : EnemyIndex));
+					LinearChamber->GetSpawnTransform(SpawnTag, bBoss || bTwins ? 0 : EnemyIndex));
 			}
 			else if (Experiment && (Experiment->Type == ERLArenaExperimentType::Crossfire ||
 				Experiment->Type == ERLArenaExperimentType::MirrorArena ||
@@ -835,7 +855,11 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 					SpawnedEnemy->SetTutorialCombatControlled(true);
 					SpawnedEnemy->SetTutorialInvulnerable(true);
 				}
-				if (bChamber && !bApproach && EnemyIndex == RequestedEnemyCount - 1)
+				if (bTwins)
+				{
+					(EnemyIndex == 0 ? LeftTwin : RightTwinBoss) = Cast<ARLCrossReturnBoss>(SpawnedEnemy);
+				}
+				else if (bChamber && !bApproach && EnemyIndex == RequestedEnemyCount - 1)
 				{
 					if (Encounter != ERLChamberEncounter::FinalBoss)
 					{
@@ -843,6 +867,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 							FMath::Max(1.0f, RoundDefinition->ChamberBossHealth));
 					}
 					LinearChamber->BeginEncounter(Encounter, SpawnedEnemy);
+					if (bCoverCrossfire) { LinearChamber->BeginCrossfire(RoundDefinition->CoverCrossfire, false); }
 				}
 				else if (bChamber && !bApproach && Encounter == ERLChamberEncounter::Explosion)
 				{
@@ -858,6 +883,22 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 		}
 	}
 
+	if (bTwins)
+	{
+		if (LeftTwin && RightTwinBoss)
+		{
+			LeftTwin->FindComponentByClass<URLHealthComponent>()->InitializeHealth(
+				FMath::Max(1.0f, RoundDefinition->ChamberBossHealth));
+			LinearChamber->BeginTwinEncounter(*LeftTwin, *RightTwinBoss);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Twin encounter requires two valid cross-return bosses."));
+			StopRun();
+			return;
+		}
+	}
+
 	if (SpawnedEnemyCount != RequestedEnemyCount)
 	{
 		UE_LOG(
@@ -870,6 +911,10 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	}
 	CombatPacing->Configure(RunDefinition->CleanupPacing,
 		bApproach || (!bChamber && !bTutorialRound && !RoundDefinition->EnemyClass));
+	if (bCoverCrossfire && bApproach && SpawnedEnemyCount > 0)
+	{
+		LinearChamber->BeginCrossfire(RoundDefinition->CoverCrossfire, true);
+	}
 }
 
 void ARLGameModeBase::FinishRound()

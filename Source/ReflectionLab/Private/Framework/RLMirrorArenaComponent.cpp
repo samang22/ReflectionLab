@@ -176,7 +176,7 @@ void URLMirrorArenaComponent::RegisterEnemy(ARLEnemyCharacter* Enemy)
 			float DistanceSquared = TNumericLimits<float>::Max();
 			for (ARLProjectileMirrorWall* Wall : ExtraMirrors)
 			{
-				if (!IsValid(Wall)) { continue; }
+				if (!IsValid(Wall) || !Wall->AllowsBounce(false)) { continue; }
 				const float Distance = FVector::DistSquared2D(Location, Wall->GetActorLocation());
 				if (Distance < DistanceSquared) { DistanceSquared = Distance; Nearest = Wall; }
 			}

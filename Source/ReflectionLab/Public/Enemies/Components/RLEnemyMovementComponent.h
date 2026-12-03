@@ -18,7 +18,7 @@ public:
 	void ActivateForPool();
 	void DeactivateForPool();
 	void SetTutorialMovementLocked(bool bLocked);
-	void UpdateFacingPlayer();
+	void UpdateFacingPlayer(float DeltaSeconds = 0.0f);
 	void SetFacingLocked(bool bLocked) { bFacingLocked = bLocked; }
 	void BeginReposition();
 	void CancelReposition();

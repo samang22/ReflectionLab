@@ -9,6 +9,9 @@
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Data/RLBossLaserDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLDirectionalShieldBoss.h"
+#include "Enemies/RLOverloadRallyBoss.h"
+#include "Enemies/RLCrossReturnBoss.h"
 #include "Enemies/Components/RLBossLaserComponent.h"
 #include "Enemies/RLFixedTurret.h"
 #include "Engine/StaticMesh.h"
@@ -181,6 +184,11 @@ const AActor* URLLinearChamberComponent::FindRoomMarker(FName Tag) const
 	return FindTaggedActor(GetActiveLevel(), Tag);
 }
 
+AActor* URLLinearChamberComponent::FindMutableRoomMarker(FName Tag)
+{
+	return FindTaggedActor(GetActiveLevel(), Tag);
+}
+
 bool URLLinearChamberComponent::PrepareRoom(int32 Index, bool bArrivedOnFoot)
 {
 	if (!RoomStates.IsValidIndex(Index) || (bArrivedOnFoot && RoomStates[Index] != ERLCampaignRoomState::Ready))
@@ -230,6 +238,7 @@ bool URLLinearChamberComponent::PrepareApproachRoom(int32 EnemyCount)
 	}
 	BossRoomEntry = Entry;
 	SetDoor(ActiveRoomIndex, TEXT("ApproachExitDoor"), false);
+	SetDoor(ActiveRoomIndex, TEXT("BossRoomDoor"), false);
 	ApplyProjectileBounds(*Bounds);
 	ApplyRoomCamera(0.0f, FindRoomMarker(TEXT("ApproachCameraBounds")));
 	return true;
@@ -237,8 +246,10 @@ bool URLLinearChamberComponent::PrepareApproachRoom(int32 EnemyCount)
 
 void URLLinearChamberComponent::OpenApproachRoute()
 {
+	StopCrossfire();
 	SetDoor(ActiveRoomIndex, TEXT("ApproachExitDoor"), true);
-	SetDoor(ActiveRoomIndex, TEXT("EntranceDoor"), true);
+	const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
+	SetDoor(ActiveRoomIndex, Door, true);
 	ApplyRoomCamera(0.0f);
 }
 
@@ -254,7 +265,8 @@ bool URLLinearChamberComponent::TryEnterBossRoom(const APawn* Player)
 
 	const AActor* Bounds = FindRoomMarker(TEXT("RoomBounds"));
 	if (!Bounds) { return false; }
-	SetDoor(ActiveRoomIndex, TEXT("EntranceDoor"), false);
+	const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
+	SetDoor(ActiveRoomIndex, Door, false);
 	ApplyProjectileBounds(*Bounds);
 	ApplyRoomCamera(RoomCameraLengths[ActiveRoomIndex], FindRoomMarker(TEXT("CameraBounds")));
 	return true;
@@ -420,6 +432,14 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 	ActiveEncounter = Encounter;
 	ActiveBoss = Boss;
 	if (!Boss) { return; }
+	if (Encounter == ERLChamberEncounter::OverloadRally)
+	{
+		if (auto* RallyBoss = Cast<ARLOverloadRallyBoss>(Boss)) { RallyBoss->StartRallyEncounter(NormalShot); }
+	}
+	if (Encounter == ERLChamberEncounter::Mirror && Boss->IsA<ARLDirectionalShieldBoss>())
+	{
+		Boss->SetTutorialMovementLocked(true);
+	}
 	if (Encounter == ERLChamberEncounter::Explosion || Encounter == ERLChamberEncounter::Rhythm)
 	{
 		Boss->SetTutorialCombatControlled(true);
@@ -442,9 +462,12 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 void URLLinearChamberComponent::ClearEncounter()
 {
 	SetComponentTickEnabled(CameraBoom.IsValid());
+	StopCrossfire();
 	ClearExplosiveBoss();
+	RightTwin.Reset();
 	if (auto* Boss = ActiveBoss.Get())
 	{
+		if (auto* RallyBoss = Cast<ARLOverloadRallyBoss>(Boss)) { RallyBoss->StopRallyEncounter(); }
 		if (auto* Laser = Boss->FindComponentByClass<URLBossLaserComponent>()) { Laser->SetBeatControlled(false); }
 	}
 	for (AStaticMeshActor* Panel : EncounterPanels) { if (IsValid(Panel)) { Panel->Destroy(); } }
@@ -522,6 +545,7 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 {
 	Super::TickComponent(DeltaTime, TickType, Function);
 	UpdateRoomCamera(DeltaTime);
+	UpdateCrossfire();
 	auto* Boss = ActiveBoss.Get();
 	if (!Boss || !Boss->IsPoolActive())
 	{
@@ -532,6 +556,20 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	const auto* Health = Boss->FindComponentByClass<URLHealthComponent>();
 	if (Health && Health->IsDead()) { return; }
 	Elapsed += DeltaTime;
+	if (ActiveEncounter == ERLChamberEncounter::CrossReturnTwins)
+	{
+		auto* Other = RightTwin.Get();
+		if (Other && Other->IsPoolActive() && !Other->IsSpawning() && Elapsed >= NextTwinShotTime)
+		{
+			auto* Shooter = bFireRightTwinNext ? static_cast<ARLEnemyCharacter*>(Other) : Boss;
+			if (Shooter->FireTutorialProjectile(NormalShot))
+			{
+				bFireRightTwinNext = !bFireRightTwinNext;
+				NextTwinShotTime = Elapsed + 1.6f;
+			}
+		}
+		return;
+	}
 	if (ActiveEncounter == ERLChamberEncounter::Training && Elapsed >= 12.0f)
 	{
 		Boss->SetTutorialCombatControlled(true);
@@ -543,7 +581,7 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		UpdateExplosiveBoss();
 	}
-	else if (ActiveEncounter == ERLChamberEncounter::Mirror)
+	else if (ActiveEncounter == ERLChamberEncounter::Mirror && !Boss->IsA<ARLDirectionalShieldBoss>())
 	{
 		const bool bAlternate = FMath::Fmod(Elapsed, 10.0f) >= 5.0f;
 		FVector Target = GetSpawnTransform(bAlternate ? TEXT("BossAlternatePoint") : TEXT("BossSpawnPoint")).GetLocation();
@@ -608,4 +646,37 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			++NextBeat;
 		}
 	}
+}
+
+void URLLinearChamberComponent::BeginTwinEncounter(ARLCrossReturnBoss& Left, ARLCrossReturnBoss& Right)
+{
+	BeginEncounter(ERLChamberEncounter::CrossReturnTwins, &Left);
+	RightTwin = &Right;
+	Left.LinkTwin(Right, true);
+	Right.LinkTwin(Left, false);
+	NextTwinShotTime = 0.65f;
+	bFireRightTwinNext = false;
+}
+
+bool URLLinearChamberComponent::IsRallyBossExposed() const
+{
+	const auto* Boss = Cast<ARLOverloadRallyBoss>(ActiveBoss.Get());
+	return Boss && Boss->IsExposed();
+}
+
+FText URLLinearChamberComponent::GetRallyBossStatus() const
+{
+	const auto* Boss = Cast<ARLOverloadRallyBoss>(ActiveBoss.Get());
+	if (Boss && Boss->IsExposed())
+	{
+		return NSLOCTEXT("ReflectionLab", "RallyCoreExposed", "CORE EXPOSED  /  GET CLOSE AND SWING");
+	}
+	return FText::Format(NSLOCTEXT("ReflectionLab", "RallyOverloadProgress", "OVERLOAD {0}/{1}  /  RETURN THE SAME SHOT"),
+		Boss ? Boss->GetOverloadCount() : 0, Boss ? Boss->GetRequiredReturns() : 3);
+}
+
+bool URLLinearChamberComponent::TryStrikeRallyBoss(APawn* Player, FHitResult& OutHit)
+{
+	auto* Boss = Cast<ARLOverloadRallyBoss>(ActiveBoss.Get());
+	return Boss && Player && Boss->IsExposed() && Boss->TryGetBatHit(*Player, OutHit) && Boss->TakeBatHit(4.0f, Player) > 0.0f;
 }
