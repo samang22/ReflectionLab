@@ -20,9 +20,11 @@ public:
 	void SetTutorialMovementLocked(bool bLocked);
 	void UpdateFacingPlayer(float DeltaSeconds = 0.0f);
 	void SetFacingLocked(bool bLocked) { bFacingLocked = bLocked; }
-	void BeginReposition();
+	void BeginReposition(float RecoverySeconds = 0.0f);
 	void CancelReposition();
-	bool IsRepositioning() const { return bWaitingToMove || bMoving; }
+	void EnableStrafeBetweenBursts() { bStrafeBetweenBursts = true; }
+	void StopAttackStrafe();
+	bool IsRepositioning() const { return bWaitingToMove || bMoving || StrafeDirection != 0; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Movement")
 	TObjectPtr<URLEnemyMovementDataAsset> MovementSettings;
@@ -39,5 +41,8 @@ private:
 	float RepositionTimeRemaining = 0.0f;
 	bool bTutorialMovementLocked = false;
 	bool bFacingLocked = false;
+	bool bStrafeBetweenBursts = false;
+	int32 StrafeDirection = 0;
+	int32 NextStrafeDirection = 1;
 };
 

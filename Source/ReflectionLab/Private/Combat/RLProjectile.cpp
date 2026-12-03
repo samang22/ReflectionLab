@@ -301,7 +301,7 @@ void ARLProjectile::ApplyDefinitionStats(
 	SpecialComponent->ApplyDefinitionSettings(Definition);
 	RallyComponent->ApplyDefinitionSettings(Definition);
 
-	const float VisualScale = FMath::Max(0.1f, Definition.VisualScale);
+	const float VisualScale = GetDefinitionScale();
 	ProjectileMesh->SetRelativeScale3D(DefaultProjectileMeshScale * VisualScale);
 	CollisionComponent->SetSphereRadius(DefaultCollisionRadius * VisualScale, false);
 	VisualComponent->UpdateProjectileMaterial();
@@ -380,6 +380,11 @@ bool ARLProjectile::Reflect(
 	float ReflectedScale;
 	float CollisionScale;
 	SpecialComponent->CalculateReturnScales(RequestedVisualScale, ReflectedScale, CollisionScale);
+	if (bBossRallyShot)
+	{
+		CollisionScale = GetDefinitionScale();
+		ReflectedScale = CollisionScale * BossRallyMeshMultiplier;
+	}
 	ProjectileMesh->SetRelativeScale3D(
 		DefaultProjectileMeshScale * ReflectedScale);
 	CollisionComponent->SetSphereRadius(
@@ -398,7 +403,7 @@ bool ARLProjectile::Reflect(
 		LifetimeTimerHandle,
 		this,
 		&ThisClass::ReturnToPool,
-		FMath::Max(0.1f, LifeSeconds),
+		bBossRallyShot ? 5.0f : FMath::Max(0.1f, LifeSeconds),
 		false);
 	if (bShouldSpawnParryFragments)
 	{
@@ -557,25 +562,47 @@ void ARLProjectile::HoldForBossReturn()
 	PauseMotion();
 }
 
+float ARLProjectile::GetDefinitionScale() const
+{
+	return ActiveDefinition ? FMath::Max(0.1f, ActiveDefinition->VisualScale) : 1.0f;
+}
+
+void ARLProjectile::MarkBossRallyShot()
+{
+	bBossRallyShot = true;
+	ProjectileMesh->SetRelativeScale3D(DefaultProjectileMeshScale * (GetDefinitionScale() * BossRallyMeshMultiplier));
+	VisualComponent->UpdateProjectileMaterial();
+}
+
+void ARLProjectile::ReleaseBossRallyShot(const FVector& Direction, float Speed)
+{
+	bCanBeReflected = true;
+	ProjectileMovement->SetUpdatedComponent(CollisionComponent);
+	RestartLifetime(5.0f);
+	SetProjectileSpeed(Speed, Direction);
+	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+}
+
 bool ARLProjectile::ReturnFromBossRally(APawn& Boss, const FVector& Direction, float Speed)
 {
 	if (!bIsActive || bIsFadingOut || !bIsReflected || !bBossRallyShot || Direction.IsNearlyZero()) { return false; }
-	SetProjectileOwnerAndIgnore(&Boss);
-	SetInstigator(&Boss);
+	RestoreHostileOwnership(Boss);
+	FieldResponse->ResetForActivation(GetActorLocation());
+	VisualComponent->ResetRuntimeState();
+	MarkBossRallyShot();
+	CollisionComponent->SetSphereRadius(DefaultCollisionRadius * GetDefinitionScale(), false);
+	ReleaseBossRallyShot(Direction, Speed);
+	return true;
+}
+
+void ARLProjectile::RestoreHostileOwnership(APawn& NewOwner)
+{
+	SetProjectileOwnerAndIgnore(&NewOwner);
+	SetInstigator(&NewOwner);
 	bIsReflected = false;
 	bCanBeReflected = true;
 	ReflectionState = FRLProjectileReflectionState();
 	ExcludeParryAttempt(LastPlayerParryAttempt);
-	FieldResponse->ResetForActivation(GetActorLocation());
-	VisualComponent->ResetRuntimeState();
-	ProjectileMesh->SetRelativeScale3D(DefaultProjectileMeshScale);
-	CollisionComponent->SetSphereRadius(DefaultCollisionRadius, false);
-	VisualComponent->UpdateProjectileMaterial();
-	ProjectileMovement->SetUpdatedComponent(CollisionComponent);
-	RestartLifetime(LifeSeconds);
-	SetProjectileSpeed(Speed, Direction);
-	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	return true;
 }
 
 float ARLProjectile::GetTravelSpeed() const
@@ -603,6 +630,32 @@ void ARLProjectile::SetProjectileSpeed(float NewSpeed, const FVector& Direction)
 		ProjectileMovement->Activate(true);
 	}
 	ProjectileMovement->UpdateComponentVelocity();
+}
+
+void ARLProjectile::BounceOffShield(APawn& ShieldOwner, const FVector& SurfaceCenter, const FVector& SurfaceNormal)
+{
+	constexpr int32 ShieldBounceLimit = 4;
+	if (!FieldResponse->TryConsumeMirrorBounce(ShieldBounceLimit))
+	{
+		ReturnToPool();
+		return;
+	}
+
+	const FVector Velocity = ProjectileMovement->Velocity.MirrorByVector(SurfaceNormal);
+	RestoreHostileOwnership(ShieldOwner);
+	VisualComponent->ResetRuntimeState();
+	VisualComponent->UpdateProjectileMaterial();
+	ProjectileMovement->Velocity = Velocity;
+	ProjectileMovement->UpdateComponentVelocity();
+	if (IsRallyProjectile()) { RallyComponent->SuspendTrackingAfterBounce(); }
+
+	// The directional hit can be reported by the pawn capsule, inside the visible
+	// shield plane. Move the sphere just clear of the shield before continuing.
+	const FVector Location = GetActorLocation();
+	const double Distance = FVector::DotProduct(Location - SurfaceCenter, SurfaceNormal);
+	const double Clearance = CollisionComponent->GetScaledSphereRadius() + 2.0;
+	SetActorLocationAndRotation(Location + SurfaceNormal * FMath::Max(0.0, Clearance - Distance),
+		Velocity.Rotation(), false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 bool ARLProjectile::IsOutsidePlayArea() const

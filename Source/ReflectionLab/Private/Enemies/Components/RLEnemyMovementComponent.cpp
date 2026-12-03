@@ -44,6 +44,15 @@ void URLEnemyMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	UpdateFacingPlayer(DeltaTime);
 	if (!IsRepositioning()) { return; }
 	RepositionTimeRemaining -= DeltaTime;
+	if (StrafeDirection != 0)
+	{
+		if (RepositionTimeRemaining <= 0.0f) { StopAttackStrafe(); }
+		else if (auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner()))
+		{
+			Enemy->AddMovementInput(Enemy->GetActorRightVector(), 0.65f * StrafeDirection);
+		}
+		return;
+	}
 	if (bWaitingToMove && RepositionTimeRemaining <= 0.0f)
 	{
 		bWaitingToMove = false;
@@ -99,6 +108,7 @@ void URLEnemyMovementComponent::SetTutorialMovementLocked(bool bLocked)
 void URLEnemyMovementComponent::ActivateForPool()
 {
 	bFacingLocked = false;
+	NextStrafeDirection = 1;
 	bTutorialMovementLocked = false;
 	InitializeMovement();
 	SetTutorialMovementLocked(false);
@@ -132,12 +142,20 @@ void URLEnemyMovementComponent::SelectMovingEnemy()
 	bSelectedToMove = FMath::FRand() < FMath::Clamp(Settings->MovingEnemyRatio, 0.0f, 1.0f);
 }
 
-void URLEnemyMovementComponent::BeginReposition()
+void URLEnemyMovementComponent::BeginReposition(float RecoverySeconds)
 {
 	const ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	const ARLGameModeBase* Mode = Cast<ARLGameModeBase>(UGameplayStatics::GetGameMode(this));
-	if (!Enemy || !Enemy->IsPoolActive() || !bSelectedToMove || bTutorialMovementLocked ||
+	if (!Enemy || !Enemy->IsPoolActive() || bTutorialMovementLocked ||
 		(Mode && Mode->IsCurrentRoundTutorial())) { return; }
+	if (bStrafeBetweenBursts)
+	{
+		StrafeDirection = NextStrafeDirection;
+		NextStrafeDirection = -NextStrafeDirection;
+		RepositionTimeRemaining = RecoverySeconds;
+		return;
+	}
+	if (!bSelectedToMove) { return; }
 	const URLEnemyMovementDataAsset* Settings = MovementSettings
 		? MovementSettings.Get() : GetDefault<URLEnemyMovementDataAsset>();
 	bWaitingToMove = true;
@@ -146,11 +164,24 @@ void URLEnemyMovementComponent::BeginReposition()
 
 void URLEnemyMovementComponent::CancelReposition()
 {
+	StopAttackStrafe();
 	bWaitingToMove = false;
 	bMoving = false;
 	RepositionTimeRemaining = 0.0f;
 	APawn* EnemyPawn = Cast<APawn>(GetOwner());
 	if (EnemyPawn && EnemyPawn->GetController()) { EnemyPawn->GetController()->StopMovement(); }
+}
+
+void URLEnemyMovementComponent::StopAttackStrafe()
+{
+	if (StrafeDirection == 0) { return; }
+	StrafeDirection = 0;
+	RepositionTimeRemaining = 0.0f;
+	if (auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner()))
+	{
+		Enemy->ConsumeMovementInputVector();
+		Enemy->GetCharacterMovement()->StopMovementImmediately();
+	}
 }
 
 void URLEnemyMovementComponent::RequestReposition()

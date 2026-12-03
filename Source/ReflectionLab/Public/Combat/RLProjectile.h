@@ -143,13 +143,15 @@ public:
 	}
 	void SetProjectileOwnerAndIgnore(AActor* NewOwner);
 	void SetProjectileSpeed(float NewSpeed, const FVector& Direction);
+	void BounceOffShield(APawn& ShieldOwner, const FVector& SurfaceCenter, const FVector& SurfaceNormal);
 	void CopyLaunchOrigin(const ARLProjectile& Source);
 	bool WasLaunchedBy(const AActor* Shooter) const;
 	bool GetLaunchOriginTint(FLinearColor& OutTint) const;
 	uint64 GetLaunchSerial() const { return LaunchSerial; }
 	bool IsBossRallyShot() const { return bBossRallyShot; }
-	void MarkBossRallyShot() { bBossRallyShot = true; }
+	void MarkBossRallyShot();
 	void HoldForBossReturn();
+	void ReleaseBossRallyShot(const FVector& Direction, float Speed);
 	bool ReturnFromBossRally(APawn& Boss, const FVector& Direction, float Speed);
 	void PauseMotion();
 	void RestartLifetime(float Duration);
@@ -228,6 +230,9 @@ protected:
 	void OnExploded(const FVector& ExplosionLocation, float BlastRadius);
 
 private:
+	float GetDefinitionScale() const;
+	static constexpr float BossRallyMeshMultiplier = 1.4f;
+	void RestoreHostileOwnership(APawn& NewOwner);
 	TWeakObjectPtr<AActor> LaunchOrigin;
 	uint64 LaunchOriginSerial = 0;
 	uint64 LaunchSerial = 0;

@@ -26,6 +26,7 @@ void URLProjectileRallyComponent::ResetRuntimeState(float InitialSpeed)
 {
 	bIsRallyProjectile = false;
 	bRallyFinalShot = false;
+	bTrackingSuspended = false;
 	RallyCurrentSpeed = InitialSpeed;
 	RallySpeedMultiplierPerRally = 1.15f;
 	RallyCount = 0;
@@ -67,6 +68,7 @@ void URLProjectileRallyComponent::ConfigureAsRally(
 
 void URLProjectileRallyComponent::UpdateRally(float DeltaTime)
 {
+	if (bTrackingSuspended) { return; }
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	(void)DeltaTime;
 
@@ -226,6 +228,7 @@ void URLProjectileRallyComponent::DisableRally(bool bClearTargets)
 
 void URLProjectileRallyComponent::ResetTargetsForReflection()
 {
+	bTrackingSuspended = false;
 	bRallyFinalShot = false;
 	RallyTarget.Reset();
 	RallyDamagedEnemies.Reset();
@@ -243,5 +246,6 @@ void URLProjectileRallyComponent::BeginReflectedReturn(float Speed)
 
 void URLProjectileRallyComponent::AdvanceAfterEnemyHit()
 {
+	bTrackingSuspended = false;
 	SetRallyTarget(FindNextRallyTarget(nullptr));
 }

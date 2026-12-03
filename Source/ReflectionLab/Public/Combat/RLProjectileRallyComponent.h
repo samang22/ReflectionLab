@@ -26,6 +26,7 @@ public:
 	void DisableRally(bool bClearTargets = false);
 	void ResetTargetsForReflection();
 	void BeginReflectedReturn(float Speed);
+	void SuspendTrackingAfterBounce() { RallyTarget.Reset(); bTrackingSuspended = true; }
 	void AdvanceAfterEnemyHit();
 	void ConfigureAsRally(
 		AActor* FinalTarget,
@@ -49,4 +50,5 @@ private:
 	TWeakObjectPtr<AActor> RallyFinalTarget;
 	bool bIsRallyProjectile = false;
 	bool bRallyFinalShot = false;
+	bool bTrackingSuspended = false;
 };

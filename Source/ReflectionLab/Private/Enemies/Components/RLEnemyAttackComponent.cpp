@@ -234,6 +234,7 @@ void URLEnemyAttackComponent::BeginBurst()
 	BurstStartTime = GetWorld()->GetTimeSeconds();
 	if (URLEnemyMovementComponent* Movement = Enemy->FindComponentByClass<URLEnemyMovementComponent>())
 	{
+		Movement->StopAttackStrafe();
 		if (Movement->IsRepositioning())
 		{
 			GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, 0.1f, false);
@@ -277,7 +278,7 @@ void URLEnemyAttackComponent::FireNextShot()
 		const float Delay = FMath::Max(0.1f, CurrentBurstInterval - Elapsed);
 		if (URLEnemyMovementComponent* Movement = Enemy->FindComponentByClass<URLEnemyMovementComponent>())
 		{
-			Movement->BeginReposition();
+			Movement->BeginReposition(Delay);
 		}
 		GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, Delay, false);
 	}

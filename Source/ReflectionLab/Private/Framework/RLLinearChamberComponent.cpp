@@ -438,7 +438,8 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 	}
 	if (Encounter == ERLChamberEncounter::Mirror && Boss->IsA<ARLDirectionalShieldBoss>())
 	{
-		Boss->SetTutorialMovementLocked(true);
+		// Mirror arena registration locks its standard enemies in place.
+		Boss->SetTutorialMovementLocked(false);
 	}
 	if (Encounter == ERLChamberEncounter::Explosion || Encounter == ERLChamberEncounter::Rhythm)
 	{
@@ -670,6 +671,14 @@ FText URLLinearChamberComponent::GetRallyBossStatus() const
 	if (Boss && Boss->IsExposed())
 	{
 		return NSLOCTEXT("ReflectionLab", "RallyCoreExposed", "CORE EXPOSED  /  GET CLOSE AND SWING");
+	}
+	if (Boss && Boss->IsRallyOpportunity())
+	{
+		return NSLOCTEXT("ReflectionLab", "RallyOpeningCue", "PARRY THE PURPLE SHOT");
+	}
+	if (!Boss || !Boss->IsRallyInProgress())
+	{
+		return NSLOCTEXT("ReflectionLab", "RallyOrdinaryCombat", "PARRY THE SHOTS  /  ROLL THROUGH THE RING");
 	}
 	return FText::Format(NSLOCTEXT("ReflectionLab", "RallyOverloadProgress", "OVERLOAD {0}/{1}  /  RETURN THE SAME SHOT"),
 		Boss ? Boss->GetOverloadCount() : 0, Boss ? Boss->GetRequiredReturns() : 3);

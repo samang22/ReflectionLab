@@ -168,7 +168,11 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 	FLinearColor SpecialColor;
 	float SpecialEmissive;
 	float SpecialOpacity;
-	if (Projectile->GetLaunchOriginTint(SpecialColor))
+	if (Projectile->IsBossRallyShot())
+	{
+		ApplySpecialColor(FLinearColor(0.62f, 0.07f, 1.0f), 6.0f);
+	}
+	else if (Projectile->GetLaunchOriginTint(SpecialColor))
 	{
 		ApplySpecialColor(SpecialColor, 7.0f);
 	}
