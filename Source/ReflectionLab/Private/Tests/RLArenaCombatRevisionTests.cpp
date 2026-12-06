@@ -370,7 +370,8 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Campaign definition"), Run)) { return false; }
 	const ERLChamberEncounter ExpectedEncounters[] = {
 		ERLChamberEncounter::Explosion, ERLChamberEncounter::Mirror,
-		ERLChamberEncounter::OverloadRally, ERLChamberEncounter::CrossReturnTwins
+		ERLChamberEncounter::OverloadRally, ERLChamberEncounter::CrossReturnTwins,
+		ERLChamberEncounter::FinalBoss
 	};
 	if (!TestEqual(TEXT("Campaign length"), Run->Rounds.Num(), static_cast<int32>(UE_ARRAY_COUNT(ExpectedEncounters)))) { return false; }
 
