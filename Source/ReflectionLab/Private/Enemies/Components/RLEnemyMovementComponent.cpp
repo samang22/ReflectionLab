@@ -3,6 +3,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLEnemyAIController.h"
 #include "Data/RLEnemyMovementDataAsset.h"
+#include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "NavigationSystem.h"
@@ -46,11 +47,7 @@ void URLEnemyMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	RepositionTimeRemaining -= DeltaTime;
 	if (StrafeDirection != 0)
 	{
-		if (RepositionTimeRemaining <= 0.0f) { StopAttackStrafe(); }
-		else if (auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner()))
-		{
-			Enemy->AddMovementInput(Enemy->GetActorRightVector(), 0.65f * StrafeDirection);
-		}
+		UpdateAttackStrafe(DeltaTime);
 		return;
 	}
 	if (bWaitingToMove && RepositionTimeRemaining <= 0.0f)
@@ -109,6 +106,9 @@ void URLEnemyMovementComponent::ActivateForPool()
 {
 	bFacingLocked = false;
 	NextStrafeDirection = 1;
+	StrafePreview.Reset();
+	BurstsUntilSweep = 3;
+	NextSweepSide = -1;
 	bTutorialMovementLocked = false;
 	InitializeMovement();
 	SetTutorialMovementLocked(false);
@@ -153,6 +153,26 @@ void URLEnemyMovementComponent::BeginReposition(float RecoverySeconds)
 		StrafeDirection = NextStrafeDirection;
 		NextStrafeDirection = -NextStrafeDirection;
 		RepositionTimeRemaining = RecoverySeconds;
+		if (auto* Preview = StrafePreview.Get(); Preview && RecoverySeconds >= 1.7f && --BurstsUntilSweep <= 0)
+		{
+			BurstsUntilSweep = 3;
+			const FVector Start = Enemy->GetActorLocation();
+			SweepTarget = FVector(Start.X, StrafeRoomCenter.Y + 550.0f * NextSweepSide, Start.Z);
+			if (FVector::DistSquared2D(Start, SweepTarget) < FMath::Square(240.0f))
+			{
+				NextSweepSide = -NextSweepSide;
+				SweepTarget.Y = StrafeRoomCenter.Y + 550.0f * NextSweepSide;
+			}
+			NextSweepSide = -NextSweepSide;
+			const FVector Path = SweepTarget - Start;
+			FVector Center = Start + Path * 0.5f;
+			Center.Z = StrafeRoomCenter.Z + 3.0f;
+			Preview->SetWorldLocationAndRotation(Center, Path.Rotation());
+			Preview->SetWorldScale3D(FVector(Path.Size2D() / 100.0f, 0.42f, 0.035f));
+			Preview->SetVisibility(true);
+			bSweeping = true;
+			SweepWarningRemaining = 0.36f;
+		}
 		return;
 	}
 	if (!bSelectedToMove) { return; }
@@ -177,11 +197,73 @@ void URLEnemyMovementComponent::StopAttackStrafe()
 	if (StrafeDirection == 0) { return; }
 	StrafeDirection = 0;
 	RepositionTimeRemaining = 0.0f;
+	bSweeping = false;
+	if (auto* Preview = StrafePreview.Get()) { Preview->SetVisibility(false); }
+	StopStrafeMotion();
+}
+
+void URLEnemyMovementComponent::ConfigureSweepingStrafe(const FVector& RoomCenter, UStaticMeshComponent* Preview)
+{
+	StrafeRoomCenter = RoomCenter;
+	StrafePreview = Preview;
+}
+
+void URLEnemyMovementComponent::UpdateAttackStrafe(float DeltaTime)
+{
+	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	if (!Enemy || RepositionTimeRemaining <= 0.0f)
+	{
+		StopAttackStrafe();
+		return;
+	}
+	if (!bSweeping)
+	{
+		const FVector Input = Enemy->GetActorRightVector() * StrafeDirection;
+		if (StrafePreview.IsValid())
+		{
+			const FVector Local = Enemy->GetActorLocation() - StrafeRoomCenter;
+			if ((FMath::Abs(Local.Y) >= 755.0f && Local.Y * Input.Y > 0.0f) ||
+				(FMath::Abs(Local.X) >= 1240.0f && Local.X * Input.X > 0.0f))
+			{
+				StopAttackStrafe();
+				return;
+			}
+		}
+		Enemy->AddMovementInput(Input, 0.65f);
+		return;
+	}
+	if (SweepWarningRemaining > 0.0f)
+	{
+		SweepWarningRemaining -= DeltaTime;
+		return;
+	}
+
+	const FVector ToTarget = SweepTarget - Enemy->GetActorLocation();
+	if (ToTarget.SizeSquared2D() <= FMath::Square(55.0f) || RepositionTimeRemaining <= 0.40f)
+	{
+		StopAttackStrafe();
+		return;
+	}
+	if (WalkSpeedBeforeSweep <= 0.0f)
+	{
+		if (auto* Preview = StrafePreview.Get()) { Preview->SetVisibility(false); }
+		auto* Movement = Enemy->GetCharacterMovement();
+		WalkSpeedBeforeSweep = Movement->MaxWalkSpeed;
+		Movement->MaxWalkSpeed = 780.0f;
+	}
+	Enemy->AddMovementInput(ToTarget.GetSafeNormal2D());
+}
+
+void URLEnemyMovementComponent::StopStrafeMotion()
+{
 	if (auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner()))
 	{
 		Enemy->ConsumeMovementInputVector();
-		Enemy->GetCharacterMovement()->StopMovementImmediately();
+		auto* Movement = Enemy->GetCharacterMovement();
+		if (WalkSpeedBeforeSweep > 0.0f) { Movement->MaxWalkSpeed = WalkSpeedBeforeSweep; }
+		Movement->StopMovementImmediately();
 	}
+	WalkSpeedBeforeSweep = 0.0f;
 }
 
 void URLEnemyMovementComponent::RequestReposition()

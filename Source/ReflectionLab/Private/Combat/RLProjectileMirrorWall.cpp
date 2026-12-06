@@ -1,8 +1,11 @@
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 ARLProjectileMirrorWall::ARLProjectileMirrorWall()
@@ -41,4 +44,58 @@ void ARLProjectileMirrorWall::ConfigureBounce(UProjectileMovementComponent* Move
 	Movement->Bounciness = 1;
 	Movement->Friction = 0;
 	Movement->BounceVelocityStopSimulatingThreshold = 0;
+}
+
+void ARLProjectileMirrorWall::PlayDeploymentSound(bool bLocking) const
+{
+	if (!DeploymentSound) { return; }
+	UGameplayStatics::PlaySoundAtLocation(this, DeploymentSound, GetActorLocation(),
+		bLocking ? 0.8f : 0.36f, bLocking ? 0.78f : 0.94f);
+}
+
+void ARLProjectileMirrorWall::PlayRicochetFeedback(const FHitResult& Hit, const FVector& IncomingVelocity)
+{
+	if (!RicochetMaterial && !RicochetSound) { return; }
+	if (RicochetSound && !GetWorldTimerManager().IsTimerActive(RicochetTimer))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, RicochetSound, Hit.ImpactPoint, 0.58f, 1.22f);
+	}
+	if (RicochetMaterial && !ImpactFlash)
+	{
+		const auto AddVisual = [this]()
+		{
+			auto* Mesh = NewObject<UStaticMeshComponent>(this);
+			Mesh->SetupAttachment(Visual);
+			Mesh->SetAbsolute(true, true, true);
+			Mesh->SetStaticMesh(Visual->GetStaticMesh());
+			Mesh->SetMaterial(0, RicochetMaterial);
+			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Mesh->SetCanEverAffectNavigation(false);
+			Mesh->SetCastShadow(false);
+			Mesh->bDisallowNanite = true;
+			Mesh->RegisterComponent();
+			return Mesh;
+		};
+		ImpactFlash = AddVisual();
+		OutgoingStreak = AddVisual();
+	}
+	if (ImpactFlash && OutgoingStreak)
+	{
+		const FVector Direction = IncomingVelocity.GetSafeNormal2D();
+		const FVector Normal = Hit.ImpactNormal.GetSafeNormal2D();
+		const FVector Outgoing = Direction - 2.0 * FVector::DotProduct(Direction, Normal) * Normal;
+		const FVector Contact = Hit.ImpactPoint + Normal * 9.0;
+		ImpactFlash->SetWorldTransform(FTransform(GetActorRotation(), Contact, FVector(0.72, 0.12, 0.52)));
+		OutgoingStreak->SetWorldTransform(FTransform(Outgoing.Rotation(), Contact + Outgoing * 94.0 + FVector(0, 0, 10),
+			FVector(1.6, 0.11, 0.11)));
+		ImpactFlash->SetVisibility(true);
+		OutgoingStreak->SetVisibility(true);
+	}
+	GetWorldTimerManager().SetTimer(RicochetTimer, this, &ThisClass::HideRicochetFeedback, 0.16f, false);
+}
+
+void ARLProjectileMirrorWall::HideRicochetFeedback()
+{
+	if (ImpactFlash) { ImpactFlash->SetVisibility(false); }
+	if (OutgoingStreak) { OutgoingStreak->SetVisibility(false); }
 }

@@ -143,7 +143,6 @@ public:
 	}
 	void SetProjectileOwnerAndIgnore(AActor* NewOwner);
 	void SetProjectileSpeed(float NewSpeed, const FVector& Direction);
-	void BounceOffShield(APawn& ShieldOwner, const FVector& SurfaceCenter, const FVector& SurfaceNormal);
 	void CopyLaunchOrigin(const ARLProjectile& Source);
 	bool WasLaunchedBy(const AActor* Shooter) const;
 	bool GetLaunchOriginTint(FLinearColor& OutTint) const;
@@ -171,6 +170,9 @@ protected:
 		UPrimitiveComponent* OtherComponent,
 		FVector NormalImpulse,
 		const FHitResult& Hit);
+
+	UFUNCTION()
+	void HandleProjectileBounce(const FHitResult& Hit, const FVector& ImpactVelocity);
 
 	UFUNCTION()
 	void HandleProjectileOverlap(

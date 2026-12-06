@@ -68,15 +68,38 @@ void URLBossChargeComponent::BeginPreparation()
 	if (!UpdatePreview()) { Cancel(true); }
 }
 
+void URLBossChargeComponent::InitializeShieldCharge(UDecalComponent* InDecal)
+{
+	bShieldCharge = true;
+	Decal = InDecal;
+	if (Decal && Settings && Settings->DecalMaterial)
+	{
+		Decal->SetDecalMaterial(Settings->DecalMaterial);
+		Decal->FadeScreenSize = 0.0f;
+		Decal->SetSortOrder(17);
+	}
+	Cancel();
+}
+
+bool URLBossChargeComponent::StartShieldCharge()
+{
+	if (!bShieldCharge || !Settings || !Decal || !Settings->DecalMaterial || IsActive() ||
+		!UGameplayStatics::GetPlayerPawn(this, 0)) { return false; }
+	BeginPreparation();
+	SetComponentTickEnabled(IsActive());
+	return IsActive();
+}
+
 bool URLBossChargeComponent::UpdatePreview()
 {
-	const auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!Enemy || !PlayerPawn) { return false; }
 	if (auto* Aim = GetOwner()->FindComponentByClass<URLBossAimComponent>()) { Aim->AimAtPlayer(TEXT("muzzle")); }
 	const FVector Origin = Enemy->GetActorLocation();
 	ChargeDirection = (PlayerPawn->GetActorLocation() - Origin).GetSafeNormal2D();
 	if (ChargeDirection.IsNearlyZero()) { ChargeDirection = Enemy->GetActorForwardVector().GetSafeNormal2D(); }
+	if (bShieldCharge) { Enemy->SetActorRotation(ChargeDirection.Rotation()); }
 	const FVector DesiredEnd = Origin + ChargeDirection * FMath::Max(1.0f, Settings->Distance);
 	// Match the warning to the same swept capsule used by the actual charge.
 	FHitResult Obstacle;
@@ -120,14 +143,16 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 		{
 			const float Radius = Enemy->GetCapsuleComponent()->GetScaledCapsuleRadius() +
 				PlayerCharacter->GetCapsuleComponent()->GetScaledCapsuleRadius();
+			const FVector ContactEnd = bShieldCharge && !Hit.bBlockingHit ? End + ChargeDirection * 28.0f : End;
 			// A blocking sweep can stop just short of geometric overlap due to
 			// collision pullback. Its actual hit actor is authoritative for contact.
 			if (Hit.GetActor() == PlayerCharacter ||
-				RLBossCharge::IsWithinSweptContact(Start, End, PlayerCharacter->GetActorLocation(), Radius + 1.0f))
+				RLBossCharge::IsWithinSweptContact(Start, ContactEnd, PlayerCharacter->GetActorLocation(), Radius + 1.0f))
 			{
 				bContactAttempted = true;
 				UGameplayStatics::ApplyDamage(PlayerCharacter, FMath::Max(0.0f, Settings->ContactDamage),
 					Enemy->GetController(), Enemy, nullptr);
+				if (!Enemy->IsPoolActive() || Phase != EPhase::Charging) { return; }
 			}
 		}
 	}
@@ -182,7 +207,7 @@ void URLBossChargeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	Remaining -= StepTime;
 	if (Phase == EPhase::Waiting)
 	{
-		if (Remaining <= 0.0f) { BeginPreparation(); }
+		if (!bShieldCharge && Remaining <= 0.0f) { BeginPreparation(); }
 	}
 	else if (Phase == EPhase::Preparing)
 	{
@@ -201,7 +226,7 @@ void URLBossChargeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		if (auto* Aim = GetOwner()->FindComponentByClass<URLBossAimComponent>()) { Aim->AimAtPlayer(TEXT("muzzle")); }
 		if (Remaining <= 0.0f)
 		{
-			FireCounterShots();
+			if (!bShieldCharge) { FireCounterShots(); }
 			Phase = EPhase::Recovering;
 			Remaining = FMath::Max(0.1f, Settings->RecoveryDuration);
 		}
@@ -216,6 +241,7 @@ void URLBossChargeComponent::Cancel(bool bResumeCombat)
 	Remaining = Settings ? FMath::Max(0.1f, Settings->Cooldown) : 8.0f;
 	TravelRemaining = 0.0f;
 	bContactAttempted = false;
+	if (bShieldCharge) { SetComponentTickEnabled(false); }
 	if (Decal) { Decal->SetVisibility(false); }
 	if (!bWasActive) { return; }
 	if (auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner())) { Enemy->GetCharacterMovement()->StopMovementImmediately(); }
@@ -226,7 +252,11 @@ void URLBossChargeComponent::Cancel(bool bResumeCombat)
 	}
 	if (bResumeCombat)
 	{
-		if (auto* Attack = GetOwner()->FindComponentByClass<URLEnemyAttackComponent>()) { Attack->StartFiring(); }
+		if (auto* Attack = GetOwner()->FindComponentByClass<URLEnemyAttackComponent>())
+		{
+			if (bShieldCharge) { Attack->SetOpeningShotDelay(0.25f); }
+			Attack->StartFiring();
+		}
 	}
 }
 

@@ -3,6 +3,7 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
+#include "Combat/RLProjectileMirrorWall.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -34,6 +35,17 @@ namespace
 	constexpr float RhythmSpeed = 1500.0f;
 	constexpr float NormalSourceX = 850.0f;
 	constexpr float DangerSourceY = -640.0f;
+	const FName DeployableMirrorTag(TEXT("DeployableMirror"));
+	const FName EarlyMirrorTag(TEXT("DeployableMirrorEarly"));
+	const FName ExitMirrorTag(TEXT("DeployableMirrorExit"));
+	const FName MirrorGuideTag(TEXT("DeployableMirrorGuide"));
+	constexpr float MirrorLift = 200.0f;
+	constexpr float MirrorGuideLead = 1.1f;
+	constexpr float EarlyMirrorStart = 0.85f;
+	constexpr float LateMirrorStart = 0.65f;
+	constexpr float MirrorTravel = 0.6f;
+	constexpr float ExitMirrorLowerDuration = 0.45f;
+	constexpr float MirrorCameraKickSeconds = 0.22f;
 }
 
 URLLinearChamberComponent::URLLinearChamberComponent()
@@ -149,6 +161,14 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 		}
 		SetDoor(Index, TEXT("EntranceDoor"), false);
 		SetDoor(Index, TEXT("ExitDoor"), false);
+		for (AActor* Actor : Room->Actors)
+		{
+			if (IsValid(Actor) && (Actor->ActorHasTag(DeployableMirrorTag) || Actor->ActorHasTag(MirrorGuideTag)))
+			{
+				Actor->SetActorEnableCollision(false);
+				Actor->SetActorHiddenInGame(true);
+			}
+		}
 		RoomStates[Index] = ERLCampaignRoomState::Inactive;
 	}
 	ActiveRoomIndex = INDEX_NONE;
@@ -200,6 +220,7 @@ bool URLLinearChamberComponent::PrepareRoom(int32 Index, bool bArrivedOnFoot)
 		RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Completed;
 	}
 
+	ResetMirrorDeployment();
 	ActiveRoomIndex = Index;
 	BossRoomEntry.Reset();
 	const AActor* Root = FindRoomMarker(TEXT("RoomRoot"));
@@ -211,6 +232,21 @@ bool URLLinearChamberComponent::PrepareRoom(int32 Index, bool bArrivedOnFoot)
 	SetDoor(Index, TEXT("ExitDoor"), false);
 	RoomStates[Index] = ERLCampaignRoomState::Ready;
 	ApplyRoomCamera(RoomCameraLengths[Index], FindRoomMarker(TEXT("CameraBounds")));
+	for (AActor* Actor : GetActiveLevel()->Actors)
+	{
+		if (!IsValid(Actor)) { continue; }
+		if (auto* Wall = Cast<ARLProjectileMirrorWall>(Actor); Wall && Wall->ActorHasTag(DeployableMirrorTag))
+		{
+			ChamberMirrors.Add({Wall, Wall->GetActorLocation()});
+			Wall->SetActorEnableCollision(false);
+			Wall->SetActorHiddenInGame(true);
+		}
+		if (Actor->ActorHasTag(MirrorGuideTag))
+		{
+			ChamberMirrorGuides.Add(Actor);
+			Actor->SetActorHiddenInGame(true);
+		}
+	}
 	UE_LOG(LogTemp, Display, TEXT("Campaign room ready: round %d at %s."), Index + 1, *Origin.ToCompactString());
 	return true;
 }
@@ -279,6 +315,7 @@ const AActor* URLLinearChamberComponent::GetBossRoomEntry() const
 
 void URLLinearChamberComponent::MarkActive()
 {
+	SetMirrorsDeployed();
 	if (RoomStates.IsValidIndex(ActiveRoomIndex)) { RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Active; }
 }
 
@@ -297,7 +334,131 @@ void URLLinearChamberComponent::OpenRoomExit()
 	if (RoomStates.IsValidIndex(ActiveRoomIndex) && RoomStates[ActiveRoomIndex] == ERLCampaignRoomState::Cleared)
 	{
 		SetDoor(ActiveRoomIndex, TEXT("ExitDoor"), true);
+		for (const FChamberMirror& Mirror : ChamberMirrors)
+		{
+			if (auto* Wall = Mirror.Wall.Get(); Wall && Wall->ActorHasTag(ExitMirrorTag))
+			{
+				Wall->SetActorEnableCollision(false);
+				ExitMirrorLowerEndTime = GetWorld()->GetTimeSeconds() + ExitMirrorLowerDuration;
+				SetComponentTickEnabled(true);
+			}
+		}
 	}
+}
+
+void URLLinearChamberComponent::BeginMirrorDeployment(float CountdownSeconds)
+{
+	if (ChamberMirrors.IsEmpty() || CountdownSeconds <= KINDA_SMALL_NUMBER) { return; }
+	MirrorDeployEndTime = GetWorld()->GetTimeSeconds() + CountdownSeconds;
+	SetComponentTickEnabled(true);
+	UpdateMirrorDeployment();
+}
+
+void URLLinearChamberComponent::UpdateMirrorDeployment()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (MirrorDeployEndTime > 0)
+	{
+		const float Remaining = static_cast<float>(MirrorDeployEndTime - Now);
+		SetMirrorGuidesVisible(Remaining <= MirrorGuideLead);
+		for (const FChamberMirror& Mirror : ChamberMirrors)
+		{
+			if (auto* Wall = Mirror.Wall.Get())
+			{
+				const float Start = Wall->ActorHasTag(EarlyMirrorTag) ? EarlyMirrorStart : LateMirrorStart;
+				const float Progress = FMath::Clamp((Start - Remaining) / MirrorTravel, 0.0f, 1.0f);
+				const float Lift = FMath::SmoothStep(0.0f, 1.0f, Progress);
+				if (Progress > 0.0f && Wall->IsHidden()) { Wall->PlayDeploymentSound(false); }
+				Wall->SetActorLocation(Mirror.RaisedLocation - FVector::UpVector * MirrorLift * (1.0f - Lift));
+				Wall->SetActorHiddenInGame(Progress <= 0.0f);
+			}
+		}
+	}
+	if (ExitMirrorLowerEndTime > 0)
+	{
+		const float Remaining = static_cast<float>(ExitMirrorLowerEndTime - Now);
+		const float Lift = FMath::SmoothStep(0.0f, 1.0f, FMath::Clamp(Remaining / ExitMirrorLowerDuration, 0.0f, 1.0f));
+		for (const FChamberMirror& Mirror : ChamberMirrors)
+		{
+			if (auto* Wall = Mirror.Wall.Get(); Wall && Wall->ActorHasTag(ExitMirrorTag))
+			{
+				Wall->SetActorLocation(Mirror.RaisedLocation - FVector::UpVector * MirrorLift * (1.0f - Lift));
+				Wall->SetActorHiddenInGame(Remaining <= 0);
+			}
+		}
+		if (Remaining <= 0) { ExitMirrorLowerEndTime = 0; }
+	}
+}
+
+void URLLinearChamberComponent::SetMirrorGuidesVisible(bool bVisible)
+{
+	for (const auto& Guide : ChamberMirrorGuides)
+	{
+		if (auto* Actor = Guide.Get()) { Actor->SetActorHiddenInGame(!bVisible); }
+	}
+}
+
+void URLLinearChamberComponent::SetMirrorsDeployed()
+{
+	const bool bPlayLockFeedback = MirrorDeployEndTime > 0 && !ChamberMirrors.IsEmpty();
+	MirrorDeployEndTime = 0;
+	if (bPlayLockFeedback) { MirrorLockTime = GetWorld()->GetTimeSeconds(); }
+	SetMirrorGuidesVisible(false);
+	// The panels are non-colliding during the countdown. Make room for the
+	// player's capsule before enabling collision if they ran across a panel line.
+	if (!ChamberMirrors.IsEmpty())
+	{
+		if (auto* Player = Cast<ACharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+		{
+			const FVector CurrentLocation = Player->GetActorLocation();
+			FVector InsideLocation = CurrentLocation;
+			for (const FChamberMirror& Mirror : ChamberMirrors)
+			{
+				const auto* Wall = Mirror.Wall.Get();
+				if (!Wall) { continue; }
+				FVector Inward = Wall->GetActorRightVector().GetSafeNormal2D();
+				if (FVector::DotProduct(Origin - Mirror.RaisedLocation, Inward) < 0) { Inward *= -1; }
+				const double Clearance = Player->GetCapsuleComponent()->GetScaledCapsuleRadius() +
+					FMath::Abs(Wall->GetActorScale3D().Y) * 50.0 + 6.0;
+				const double DistanceInside = FVector::DotProduct(InsideLocation - Mirror.RaisedLocation, Inward);
+				if (DistanceInside < Clearance) { InsideLocation += Inward * (Clearance - DistanceInside); }
+			}
+			if (!InsideLocation.Equals(CurrentLocation))
+			{
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetActorLocation(InsideLocation, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+		}
+	}
+	for (const FChamberMirror& Mirror : ChamberMirrors)
+	{
+		if (auto* Wall = Mirror.Wall.Get())
+		{
+			Wall->SetActorLocation(Mirror.RaisedLocation);
+			Wall->SetActorHiddenInGame(false);
+			Wall->SetActorEnableCollision(true);
+			if (bPlayLockFeedback && Wall->ActorHasTag(ExitMirrorTag)) { Wall->PlayDeploymentSound(true); }
+		}
+	}
+}
+
+void URLLinearChamberComponent::ResetMirrorDeployment()
+{
+	MirrorDeployEndTime = 0;
+	ExitMirrorLowerEndTime = 0;
+	MirrorLockTime = -1;
+	SetMirrorGuidesVisible(false);
+	for (const FChamberMirror& Mirror : ChamberMirrors)
+	{
+		if (auto* Wall = Mirror.Wall.Get())
+		{
+			Wall->SetActorEnableCollision(false);
+			Wall->SetActorHiddenInGame(true);
+			Wall->SetActorLocation(Mirror.RaisedLocation);
+		}
+	}
+	ChamberMirrors.Reset();
+	ChamberMirrorGuides.Reset();
 }
 
 bool URLLinearChamberComponent::BeginConnector(int32 NextIndex)
@@ -355,7 +516,20 @@ void URLLinearChamberComponent::UpdateRoomCamera(float DeltaTime)
 		Offset += FVector(Clamped.X - Position.X, Clamped.Y - Position.Y, 0.0);
 	}
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, TargetArmLength, DeltaTime, 4.0f);
-	Boom->TargetOffset = FMath::VInterpTo(Boom->TargetOffset, Offset, DeltaTime, 6.0f);
+	const FVector Smoothed = FMath::VInterpTo(Boom->TargetOffset - MirrorCameraKick, Offset, DeltaTime, 6.0f);
+	MirrorCameraKick = FVector::ZeroVector;
+	if (MirrorLockTime >= 0)
+	{
+		const float Age = static_cast<float>(GetWorld()->GetTimeSeconds() - MirrorLockTime);
+		const float Progress = FMath::Clamp(Age / MirrorCameraKickSeconds, 0.0f, 1.0f);
+		if (Progress >= 1.0f) { MirrorLockTime = -1; }
+		else
+		{
+			const float Pulse = FMath::Sin(Progress * 4.0f * PI) * FMath::Square(1.0f - Progress);
+			MirrorCameraKick = FVector(0.0f, 12.0f, 24.0f) * Pulse;
+		}
+	}
+	Boom->TargetOffset = Smoothed + MirrorCameraKick;
 }
 
 void URLLinearChamberComponent::ResetRoomCamera()
@@ -366,6 +540,7 @@ void URLLinearChamberComponent::ResetRoomCamera()
 		Boom->TargetOffset = DefaultCameraOffset;
 	}
 	CameraBounds = FBox(ForceInit);
+	MirrorCameraKick = FVector::ZeroVector;
 	CameraBoom.Reset();
 	SetComponentTickEnabled(ActiveBoss.IsValid());
 }
@@ -436,10 +611,14 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 	{
 		if (auto* RallyBoss = Cast<ARLOverloadRallyBoss>(Boss)) { RallyBoss->StartRallyEncounter(NormalShot); }
 	}
-	if (Encounter == ERLChamberEncounter::Mirror && Boss->IsA<ARLDirectionalShieldBoss>())
+	if (Encounter == ERLChamberEncounter::Mirror)
 	{
-		// Mirror arena registration locks its standard enemies in place.
-		Boss->SetTutorialMovementLocked(false);
+		if (auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Boss))
+		{
+			ShieldBoss->ConfigureChamberStrafe(Origin);
+			// Mirror arena registration locks its standard enemies in place.
+			ShieldBoss->SetTutorialMovementLocked(false);
+		}
 	}
 	if (Encounter == ERLChamberEncounter::Explosion || Encounter == ERLChamberEncounter::Rhythm)
 	{
@@ -486,6 +665,7 @@ void URLLinearChamberComponent::ClearEncounter()
 
 void URLLinearChamberComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+	ResetMirrorDeployment();
 	ClearEncounter();
 	ResetRoomCamera();
 	Super::EndPlay(Reason);
@@ -545,6 +725,7 @@ void URLLinearChamberComponent::FireRhythmBeat(int32 Beat, int32 Cycle)
 void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Function)
 {
 	Super::TickComponent(DeltaTime, TickType, Function);
+	UpdateMirrorDeployment();
 	UpdateRoomCamera(DeltaTime);
 	UpdateCrossfire();
 	auto* Boss = ActiveBoss.Get();

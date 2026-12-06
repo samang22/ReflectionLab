@@ -54,6 +54,8 @@ void URLEnemyAttackComponent::ActivateForPool()
 	bExperimentAttackAllowed = true;
 	bTutorialCombatControlled = false;
 	ShotsFiredSinceActivation = 0;
+	OpeningShotDelay = -1.0f;
+	ChamberBurstShotCount = 0;
 	RandomizePatternStart();
 	NextRingAttackTime = 0.0;
 	if (bAutoStartFiring) { StartFiring(); }
@@ -68,6 +70,8 @@ void URLEnemyAttackComponent::DeactivateForPool()
 	bExperimentAttackAllowed = true;
 	bTutorialCombatControlled = false;
 	ShotsFiredSinceActivation = 0;
+	OpeningShotDelay = -1.0f;
+	ChamberBurstShotCount = 0;
 	PatternShotOffset = 0;
 	RingAttackRule = FRLRingAttackSpawnRule();
 	NextRingAttackTime = 0.0;
@@ -78,6 +82,7 @@ void URLEnemyAttackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	StopFiring();
 	OnFireShot.Unbind();
 	OnShotSpawned.Unbind();
+	OnAlternateAttack.Unbind();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -160,13 +165,31 @@ void URLEnemyAttackComponent::StartFiring()
 	bFiring = true;
 	const float Jitter = UsesAttackVariation() && FMath::IsFinite(AttackVariation.InitialDelayJitterSeconds)
 		? FMath::FRandRange(0.0f, FMath::Max(0.0f, AttackVariation.InitialDelayJitterSeconds)) : 0.0f;
-	const float Delay = FMath::Max(0.01f, InitialFireDelay + Jitter);
+	const float Delay = OpeningShotDelay >= 0.0f
+		? FMath::Max(0.01f, OpeningShotDelay) : FMath::Max(0.01f, InitialFireDelay + Jitter);
+	OpeningShotDelay = -1.0f;
 	GetWorld()->GetTimerManager().SetTimer(
 		AttackTimerHandle,
 		this,
 		&ThisClass::BeginBurst,
 		Delay,
 		false);
+}
+
+void URLEnemyAttackComponent::SetOpeningShotDelay(float DelaySeconds)
+{
+	OpeningShotDelay = DelaySeconds;
+	if (bFiring && ShotsFiredSinceActivation == 0)
+	{
+		StopFiring();
+		StartFiring();
+	}
+}
+
+void URLEnemyAttackComponent::SetChamberBurst(int32 ShotCount, float ShotGap)
+{
+	ChamberBurstShotCount = FMath::Max(1, ShotCount);
+	ChamberBurstShotGap = FMath::Max(0.01f, ShotGap);
 }
 
 void URLEnemyAttackComponent::StopFiring()
@@ -243,7 +266,12 @@ void URLEnemyAttackComponent::BeginBurst()
 	}
 	CurrentBurstInterval = FRLEnemyAttackVariation::SampleInterval(AttackInterval / (SupportAttackRate * CleanupAttackRate),
 		UsesAttackVariation() ? AttackVariation.AttackIntervalJitterRatio : 0.0f, 0.1f);
-	RemainingShotsInBurst = FMath::Max(1, ShotsPerBurst);
+	if (ChamberBurstShotCount > 0 && OnAlternateAttack.IsBound() && OnAlternateAttack.Execute())
+	{
+		if (bFiring && Enemy->IsPoolActive()) { ScheduleNextBurst(false); }
+		return;
+	}
+	RemainingShotsInBurst = ChamberBurstShotCount > 0 ? ChamberBurstShotCount : FMath::Max(1, ShotsPerBurst);
 	FireNextShot();
 }
 
@@ -266,22 +294,26 @@ void URLEnemyAttackComponent::FireNextShot()
 
 	if (RemainingShotsInBurst > 0)
 	{
-		const float Delay = FRLEnemyAttackVariation::SampleInterval(TimeBetweenShots,
+		const float Delay = ChamberBurstShotCount > 0 ? ChamberBurstShotGap : FRLEnemyAttackVariation::SampleInterval(TimeBetweenShots,
 			UsesAttackVariation() ? AttackVariation.BurstIntervalJitterRatio : 0.0f, 0.01f);
 		GetWorld()->GetTimerManager().SetTimer(BurstTimerHandle, this, &ThisClass::FireNextShot, Delay, false);
 	}
 	else
 	{
-		// Account for actual randomized shot gaps so jitter applies to the whole
-		// start-to-start interval, not just the pause. Long bursts never overlap.
-		const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - BurstStartTime);
-		const float Delay = FMath::Max(0.1f, CurrentBurstInterval - Elapsed);
-		if (URLEnemyMovementComponent* Movement = Enemy->FindComponentByClass<URLEnemyMovementComponent>())
-		{
-			Movement->BeginReposition(Delay);
-		}
-		GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, Delay, false);
+		ScheduleNextBurst(true);
 	}
+}
+
+void URLEnemyAttackComponent::ScheduleNextBurst(bool bReposition)
+{
+	// Count time spent attacking toward the start-to-start interval.
+	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - BurstStartTime);
+	const float Delay = FMath::Max(0.1f, CurrentBurstInterval - Elapsed);
+	if (bReposition)
+	{
+		if (auto* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>()) { Movement->BeginReposition(Delay); }
+	}
+	GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, Delay, false);
 }
 
 bool URLEnemyAttackComponent::UsesAttackVariation() const
@@ -316,6 +348,11 @@ void URLEnemyAttackComponent::Fire()
 
 	const ARLGameModeBase* GameMode = Cast<ARLGameModeBase>(UGameplayStatics::GetGameMode(this));
 	if (GameMode && GameMode->GetRunState() != ERLRunState::PlayingRound) { return; }
+	if (ChamberBurstShotCount > 0)
+	{
+		SpawnProjectile(DefaultProjectileDefinition.Get());
+		return;
+	}
 	if (bUseWeightedPatterns && (!GameMode || !GameMode->IsCurrentRoundTutorial()))
 	{
 		FireWeightedPattern();

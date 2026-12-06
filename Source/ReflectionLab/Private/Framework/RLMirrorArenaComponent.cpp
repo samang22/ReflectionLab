@@ -87,7 +87,9 @@ bool URLMirrorArenaComponent::Configure(URLArenaExperimentDataAsset* Data, const
 		{
 			auto* Wall = Cast<ARLProjectileMirrorWall>(Actor);
 			if (!IsValid(Wall)) { continue; }
-			Wall->Configure(Wall->GetActorScale3D().X * 50.0f, Data->SurfaceMaterial, Data->Mirror.MaxMirrorBounces);
+			const FVector AuthoredScale = Wall->GetActorScale3D();
+			Wall->Configure(AuthoredScale.X * 50.0f, Data->SurfaceMaterial, Data->Mirror.MaxMirrorBounces);
+			if (Wall->ActorHasTag(TEXT("DeployableMirror"))) { Wall->SetActorScale3D(AuthoredScale); }
 			ExtraMirrors.Add(Wall);
 		}
 		if (ExtraMirrors.IsEmpty()) { ResetArena(); return false; }
@@ -176,7 +178,8 @@ void URLMirrorArenaComponent::RegisterEnemy(ARLEnemyCharacter* Enemy)
 			float DistanceSquared = TNumericLimits<float>::Max();
 			for (ARLProjectileMirrorWall* Wall : ExtraMirrors)
 			{
-				if (!IsValid(Wall) || !Wall->AllowsBounce(false)) { continue; }
+				// The enclosing panels support ricochets without changing the boss's aim.
+				if (!IsValid(Wall) || Wall->ActorHasTag(TEXT("DeployableMirror")) || !Wall->AllowsBounce(false)) { continue; }
 				const float Distance = FVector::DistSquared2D(Location, Wall->GetActorLocation());
 				if (Distance < DistanceSquared) { DistanceSquared = Distance; Nearest = Wall; }
 			}

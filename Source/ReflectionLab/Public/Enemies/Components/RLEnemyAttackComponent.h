@@ -28,6 +28,9 @@ public:
 	void ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyPhase);
 	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition);
 	void StartFiring();
+	void SetOpeningShotDelay(float DelaySeconds);
+	void SetChamberBurst(int32 ShotCount, float ShotGap);
+	bool FireStandaloneRing() { return SpawnRingAttack() != nullptr; }
 	void SetSupportAttackRate(float Rate) { SupportAttackRate = FMath::IsFinite(Rate) ? FMath::Clamp(Rate, 1.0f, 3.0f) : 1.0f; }
 	float GetSupportAttackRate() const { return SupportAttackRate; }
 	void StopFiring();
@@ -45,6 +48,7 @@ public:
 
 	FSimpleDelegate OnFireShot;
 	FSimpleDelegate OnShotSpawned;
+	TDelegate<bool()> OnAlternateAttack;
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -54,6 +58,7 @@ private:
 	void CacheBaseCombatValues();
 	void BeginBurst();
 	void FireNextShot();
+	void ScheduleNextBurst(bool bReposition);
 	void RandomizePatternStart();
 	bool UsesAttackVariation() const;
 	void FireWeightedPattern();
@@ -82,8 +87,11 @@ private:
 	float CleanupRetryDelay = 0.15f;
 	bool bCleanupIncomingShot = false;
 	int32 ShotsPerBurst = 1;
+	int32 ChamberBurstShotCount = 0;
+	float ChamberBurstShotGap = 0.18f;
 	float TimeBetweenShots = 0.5f;
 	float InitialFireDelay = 1.0f;
+	float OpeningShotDelay = -1.0f;
 	float BaseAttackInterval = 3.0f;
 	int32 BaseShotsPerBurst = 1;
 	float BaseTimeBetweenShots = 0.5f;

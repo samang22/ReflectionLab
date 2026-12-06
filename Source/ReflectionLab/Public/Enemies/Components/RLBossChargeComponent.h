@@ -16,6 +16,8 @@ class REFLECTIONLAB_API URLBossChargeComponent : public UActorComponent
 public:
 	URLBossChargeComponent();
 	void Initialize(USkeletalMeshComponent* InMesh, UDecalComponent* InDecal, TSubclassOf<ARLProjectile> InProjectileClass);
+	void InitializeShieldCharge(UDecalComponent* InDecal);
+	bool StartShieldCharge();
 	void Cancel(bool bResumeCombat = false);
 	bool IsActive() const { return Phase != EPhase::Waiting; }
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Boss|Charge") TObjectPtr<URLBossChargeDataAsset> Settings;
@@ -36,4 +38,5 @@ private:
 	float Remaining = 0.0f;
 	float TravelRemaining = 0.0f;
 	bool bContactAttempted = false;
+	bool bShieldCharge = false;
 };

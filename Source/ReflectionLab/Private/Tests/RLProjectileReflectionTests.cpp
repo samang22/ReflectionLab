@@ -274,8 +274,13 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 					Protector->SetShieldEmitter(true);
 					const float ProtectedHealth = HitHealth->GetCurrentHealth();
 					SweepReturnIntoEnemy();
-					TestEqual(TEXT("A nearby shield does not protect an unshielded enemy"), HitHealth->GetCurrentHealth(), ProtectedHealth - 1.0f);
-					TestTrue(TEXT("Hitting a neighbor does not break another enemy's personal shield"), Protector->IsShieldEmitterActive());
+					TestEqual(TEXT("An intersecting barrier intercepts the shot before the unshielded neighbor"), HitHealth->GetCurrentHealth(), ProtectedHealth);
+					TestFalse(TEXT("The intercepted shot breaks the barrier it touched"), Protector->IsShieldEmitterActive());
+					Protector->SetActorLocation(FVector(600.0f, 140.0f, 100.0f));
+					Protector->SetShieldEmitter(true);
+					SweepReturnIntoEnemy();
+					TestEqual(TEXT("A nearby barrier outside the projectile path offers no protection"), HitHealth->GetCurrentHealth(), ProtectedHealth - 1.0f);
+					TestTrue(TEXT("A projectile outside the barrier leaves it intact"), Protector->IsShieldEmitterActive());
 					Protector->SetShieldEmitter(false);
 					SweepReturnIntoEnemy();
 					TestEqual(TEXT("An unshielded enemy takes damage regardless of nearby shield state"), HitHealth->GetCurrentHealth(), ProtectedHealth - 2.0f);

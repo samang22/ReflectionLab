@@ -20,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SphereComponent.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLMirrorAndSupportTest,"ReflectionLab.Experiments.MirrorAndSupportShields",
 	EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -37,9 +38,16 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 	auto* Source=Pool->AcquireEnemy(ARLEnemyCharacter::StaticClass(),FTransform(FVector(1500,600,96)));
 	auto* Recipient=Pool->AcquireEnemy(ARLEnemyCharacter::StaticClass(),FTransform(FVector(1500,900,96)));
 	auto* Shield=Recipient->FindComponentByClass<URLEnemyShieldComponent>();
+	auto* ShieldCollider = FindObjectFast<USphereComponent>(Recipient, TEXT("ShieldCollision"));
+	if (!TestNotNull(TEXT("Recipient has a shield collider"), ShieldCollider)) { return false; }
 	Recipient->FindComponentByClass<URLHealthComponent>()->InitializeHealth(5);
 	Shield->SetSupportSource(Source);
 	TestTrue(TEXT("Source-bound protection enabled"),Shield->IsSupportProtected());
+	const FVector Center = ShieldCollider->GetComponentLocation();
+	FHitResult ShieldHit;
+	World->SweepSingleByChannel(ShieldHit, Center - FVector(300, 0, 0), Center,
+		FQuat::Identity, ECC_WorldDynamic, FCollisionShape::MakeSphere(16));
+	TestTrue(TEXT("A projectile sweep hits the shield surface"), ShieldHit.GetComponent() == ShieldCollider);
 	TestEqual(TEXT("All damage blocked while source lives"),UGameplayStatics::ApplyDamage(Recipient,1,nullptr,Owner,nullptr),0.0f);
 	TestTrue(TEXT("First guard hit cannot break support protection"),Shield->TryAbsorbReflectedProjectile());
 	TestTrue(TEXT("Second guard hit still cannot break protection"),Shield->TryAbsorbReflectedProjectile());
@@ -48,6 +56,7 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Support protection leaves the personal barrier intact"), Recipient->IsShieldEmitterActive());
 	TestEqual(TEXT("Personal barrier still blocks damage"), UGameplayStatics::ApplyDamage(Recipient,1,nullptr,Owner,nullptr), 0.0f);
 	TestTrue(TEXT("A reflected hit can now break the personal barrier"), Shield->TryAbsorbReflectedProjectile());
+	TestFalse(TEXT("Broken barrier no longer collides"), ShieldCollider->IsCollisionEnabled());
 	TestEqual(TEXT("Health damage resumes"),UGameplayStatics::ApplyDamage(Recipient,1,nullptr,Owner,nullptr),1.0f);
 	auto* ReusedSource=Pool->AcquireEnemy(ARLEnemyCharacter::StaticClass(),FTransform(FVector(1500,600,96)));
 	TestEqual(TEXT("Source actor recycled"),ReusedSource,Source);

@@ -1,6 +1,7 @@
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Components/SphereComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/Components/RLHealthComponent.h"
@@ -18,9 +19,10 @@ URLEnemyShieldComponent::URLEnemyShieldComponent()
 }
 
 void URLEnemyShieldComponent::Configure(UStaticMeshComponent* NewVisual,
-	float NewVisualRadius, const FLinearColor& Color)
+	USphereComponent* NewCollider, float NewVisualRadius, const FLinearColor& Color)
 {
 	Visual = NewVisual;
+	Collider = NewCollider;
 	PersonalColor = Color;
 	VisualRadius = FMath::IsFinite(NewVisualRadius) ? FMath::Max(1.0f, NewVisualRadius) : 99.0f;
 	MaterialInstance = Visual ? Visual->CreateDynamicMaterialInstance(0) : nullptr;
@@ -72,6 +74,10 @@ void URLEnemyShieldComponent::UpdateVisual()
 	const bool bBecomingVisible = bVisible && !Visual->IsVisible();
 	const float SphereMeshRadius = 50.0f;
 	Visual->SetRelativeScale3D(FVector(VisualRadius / SphereMeshRadius));
+	if (Collider)
+	{
+		Collider->SetCollisionEnabled(bVisible ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	}
 	if (!bVisible)
 	{
 		SetComponentTickEnabled(false);
@@ -108,16 +114,35 @@ bool URLEnemyShieldComponent::IsSupportProtected() const
 {
 	const auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	const auto* Source = SupportSource.Get();
-	const auto* Health = Source ? Source->FindComponentByClass<URLHealthComponent>() : nullptr;
+	const auto* Health = SupportHealth.Get();
 	return Enemy && Enemy->IsPoolActive() && Source && Source != Enemy && Source->IsPoolActive() &&
 		Source->GetPoolActivationSerial() == SupportSourceSerial && Health && !Health->IsDead();
 }
 
 void URLEnemyShieldComponent::SetSupportSource(ARLEnemyCharacter* Source, const FLinearColor& Color)
 {
-	SupportSource = Source == GetOwner() ? nullptr : Source;
-	SupportSourceSerial = SupportSource.IsValid() ? SupportSource->GetPoolActivationSerial() : 0;
+	if (Source == GetOwner() || !IsValid(Source)) { Source = nullptr; }
+	const uint64 Serial = Source ? Source->GetPoolActivationSerial() : 0;
+	if (SupportSource.Get() != Source || SupportSourceSerial != Serial)
+	{
+		if (auto* Health = SupportHealth.Get()) { Health->OnHealthChanged.RemoveDynamic(this, &ThisClass::HandleSupportHealthChanged); }
+		SupportSource = Source;
+		SupportSourceSerial = Serial;
+		SupportHealth = Source ? Source->FindComponentByClass<URLHealthComponent>() : nullptr;
+		if (auto* Health = SupportHealth.Get()) { Health->OnHealthChanged.AddUniqueDynamic(this, &ThisClass::HandleSupportHealthChanged); }
+	}
 	SupportColor = Color;
 	UpdateVisual();
+}
+
+void URLEnemyShieldComponent::HandleSupportHealthChanged(float CurrentHealth, float MaxHealth)
+{
+	if (CurrentHealth <= 0.0f) { SetSupportSource(nullptr, SupportColor); }
+}
+
+void URLEnemyShieldComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (auto* Health = SupportHealth.Get()) { Health->OnHealthChanged.RemoveDynamic(this, &ThisClass::HandleSupportHealthChanged); }
+	Super::EndPlay(Reason);
 }
 

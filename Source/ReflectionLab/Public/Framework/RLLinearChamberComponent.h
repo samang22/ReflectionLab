@@ -13,6 +13,7 @@ class ARLWallTurret;
 class ARLExplosiveBossPart;
 class ARLCrossReturnBoss;
 class ARLProjectile;
+class ARLProjectileMirrorWall;
 class URLProjectileDefinitionDataAsset;
 class UMaterialInterface;
 class ULevel;
@@ -33,6 +34,8 @@ public:
 	void UsePreviewRoom(const TArray<FRLRoundDefinition>& Rounds, int32 Index);
 #endif
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
+	void BeginMirrorDeployment(float CountdownSeconds);
+	void ResetMirrorDeployment();
 	bool PrepareApproachRoom(int32 EnemyCount);
 	void OpenApproachRoute();
 	bool TryEnterBossRoom(const APawn* Player);
@@ -106,6 +109,20 @@ private:
 	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr);
 	void UpdateRoomCamera(float DeltaTime);
 	void SetDoor(int32 Index, FName Tag, bool bOpen);
+	void UpdateMirrorDeployment();
+	void SetMirrorGuidesVisible(bool bVisible);
+	void SetMirrorsDeployed();
+	struct FChamberMirror
+	{
+		TWeakObjectPtr<ARLProjectileMirrorWall> Wall;
+		FVector RaisedLocation;
+	};
+	TArray<FChamberMirror, TInlineAllocator<4>> ChamberMirrors;
+	TArray<TWeakObjectPtr<AActor>, TInlineAllocator<4>> ChamberMirrorGuides;
+	double MirrorDeployEndTime = 0;
+	double ExitMirrorLowerEndTime = 0;
+	double MirrorLockTime = -1;
+	FVector MirrorCameraKick = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<AStaticMeshActor> Cue;
 	UPROPERTY(Transient) TObjectPtr<ARLWallTurret> EncounterTurret;
 	UPROPERTY(Transient) TArray<TObjectPtr<ARLExplosiveBossPart>> ExplosiveParts;

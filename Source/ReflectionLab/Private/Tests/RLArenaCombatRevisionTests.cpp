@@ -392,7 +392,32 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		if (!TestTrue(TEXT("Room becomes ready"), Campaign->PrepareRoom(Index, Index > 0))) { return false; }
 		const FVector Origin = Campaign->FindRoomMarker(TEXT("RoomRoot"))->GetActorLocation();
 		TestEqual(TEXT("Room placed at the configured world offset"), Origin, Run->Rounds[Index].RoomWorldOffset);
+		TArray<ARLProjectileMirrorWall*> DeployingMirrors;
+		if (ExpectedEncounters[Index] == ERLChamberEncounter::Mirror)
+		{
+			for (AActor* Actor : Campaign->GetActiveLevel()->Actors)
+			{
+				if (auto* Wall = Cast<ARLProjectileMirrorWall>(Actor); Wall && Wall->ActorHasTag(TEXT("DeployableMirror")))
+				{
+					DeployingMirrors.Add(Wall);
+					TestTrue(TEXT("An undeployed mirror is hidden and non-colliding"), Wall->IsHidden() && !Wall->GetActorEnableCollision());
+					TestTrue(TEXT("The mirror reflects hostile and returned projectiles"), Wall->AllowsBounce(true) && Wall->AllowsBounce(false));
+				}
+			}
+			TestEqual(TEXT("Four authored mirrors enclose the room"), DeployingMirrors.Num(), 4);
+		}
 		Campaign->MarkActive();
+		for (const auto* Wall : DeployingMirrors)
+		{
+			TestTrue(TEXT("The mirrors deploy by the start of combat"), !Wall->IsHidden() && Wall->GetActorEnableCollision());
+			FVector Inward = Wall->GetActorRightVector().GetSafeNormal2D();
+			if (FVector::DotProduct(Origin - Wall->GetActorLocation(), Inward) < 0) { Inward *= -1; }
+			const FVector Center(Wall->GetActorLocation().X, Wall->GetActorLocation().Y, Origin.Z + 100);
+			FHitResult PawnHit;
+			World->SweepSingleByChannel(PawnHit, Center + Inward * 250, Center - Inward * 110,
+				FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(42, 90));
+			TestTrue(TEXT("Deployed panel blocks a swept pawn capsule"), PawnHit.GetActor() == Wall);
+		}
 		TestFalse(TEXT("Cannot enter the connector before clearing the room"), Campaign->BeginConnector(Index + 1));
 		const auto Encounter = Run->Rounds[Index].ChamberEncounter;
 		TestEqual(TEXT("Encounter follows the campaign order"), Encounter, ExpectedEncounters[Index]);
@@ -464,6 +489,11 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		if (Index + 1 < Run->Rounds.Num())
 		{
 			Campaign->OpenRoomExit();
+			for (const auto* Wall : DeployingMirrors)
+			{
+				TestEqual(TEXT("Only the exit mirror turns off when the exit opens"),
+					Wall->GetActorEnableCollision(), !Wall->ActorHasTag(TEXT("DeployableMirrorExit")));
+			}
 			TestTrue(TEXT("Clear unlocks the next connector"), Campaign->BeginConnector(Index + 1));
 			TestFalse(TEXT("Connector cannot be entered twice"), Campaign->BeginConnector(Index + 1));
 		}

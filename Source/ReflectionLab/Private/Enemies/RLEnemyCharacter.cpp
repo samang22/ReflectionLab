@@ -7,6 +7,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SphereComponent.h"
 #include "Data/RLEnemyCombatRow.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Enemies/Components/RLBossOverloadComponent.h"
@@ -76,6 +77,15 @@ ARLEnemyCharacter::ARLEnemyCharacter()
 	ShieldVisual->SetCastShadow(false);
 	ShieldVisual->SetReceivesDecals(false);
 	ShieldVisual->SetVisibility(false, true);
+	ShieldCollision = CreateDefaultSubobject<USphereComponent>(TEXT("ShieldCollision"));
+	ShieldCollision->SetupAttachment(ShieldVisual);
+	ShieldCollision->InitSphereRadius(50.0f);
+	ShieldCollision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ShieldCollision->SetCollisionObjectType(URLEnemyShieldComponent::CollisionChannel);
+	ShieldCollision->SetCollisionResponseToAllChannels(ECR_Ignore);
+	ShieldCollision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+	ShieldCollision->SetGenerateOverlapEvents(false);
+	ShieldCollision->SetCanEverAffectNavigation(false);
 	if (ShieldMeshFinder.Succeeded())
 	{
 		ShieldVisual->SetStaticMesh(ShieldMeshFinder.Object);
@@ -122,7 +132,7 @@ void ARLEnemyCharacter::ConfigureEnemyComponents()
 	AttackComponent->Configure(Config, ProjectileClass, MuzzlePoint, bAutoStartFiring);
 	EnemyMovementComponent->InitializeMovement();
 	// Personal shields absorb one hit; their visual radius has no area-protection effect.
-	ShieldComponent->Configure(ShieldVisual, ShieldVisualRadius, ShieldColor);
+	ShieldComponent->Configure(ShieldVisual, ShieldCollision, ShieldVisualRadius, ShieldColor);
 
 	FRLEnemyFeedbackSettings Feedback;
 	Feedback.HitSound = HitSound;

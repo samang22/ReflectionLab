@@ -1,5 +1,6 @@
 #include "Combat/RLProjectile.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLDirectionalShieldBoss.h"
 #include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Combat/RLAccelerationBarrier.h"
@@ -12,6 +13,7 @@
 #include "Combat/RLProjectileRallyComponent.h"
 #include "Combat/RLProjectileContactComponent.h"
 #include "Enemies/Components/RLBossOverloadComponent.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -68,6 +70,7 @@ ARLProjectile::ARLProjectile()
 	ProjectileMovement->bShouldBounce = false;
 	ProjectileMovement->ProjectileGravityScale = 0.0f;
 	ProjectileMovement->bAutoActivate = false;
+	ProjectileMovement->OnProjectileBounce.AddDynamic(this, &ThisClass::HandleProjectileBounce);
 
 	ReflectedTrailComponent = CreateDefaultSubobject<UNiagaraComponent>(TEXT("ReflectedTrailComponent"));
 	ReflectedTrailComponent->SetupAttachment(CollisionComponent);
@@ -217,6 +220,7 @@ void ARLProjectile::ActivateProjectile(
 	SetActorHiddenInGame(false);
 	CollisionComponent->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
 	CollisionComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	CollisionComponent->SetCollisionResponseToChannel(URLEnemyShieldComponent::CollisionChannel, ECR_Ignore);
 	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 
 	ProjectileMovement->StopMovementImmediately();
@@ -362,6 +366,7 @@ bool ARLProjectile::Reflect(
 	ProjectileMovement->Activate(true);
 	ProjectileMovement->UpdateComponentVelocity();
 	bIsReflected = true;
+	CollisionComponent->SetCollisionResponseToChannel(URLEnemyShieldComponent::CollisionChannel, ECR_Block);
 	SpecialComponent->PrepareForReflection();
 	RallyComponent->ResetTargetsForReflection();
 	// Rally returns may hit one additional enemy, but cannot form a long relay chain.
@@ -600,6 +605,7 @@ void ARLProjectile::RestoreHostileOwnership(APawn& NewOwner)
 	SetProjectileOwnerAndIgnore(&NewOwner);
 	SetInstigator(&NewOwner);
 	bIsReflected = false;
+	CollisionComponent->SetCollisionResponseToChannel(URLEnemyShieldComponent::CollisionChannel, ECR_Ignore);
 	bCanBeReflected = true;
 	ReflectionState = FRLProjectileReflectionState();
 	ExcludeParryAttempt(LastPlayerParryAttempt);
@@ -632,30 +638,14 @@ void ARLProjectile::SetProjectileSpeed(float NewSpeed, const FVector& Direction)
 	ProjectileMovement->UpdateComponentVelocity();
 }
 
-void ARLProjectile::BounceOffShield(APawn& ShieldOwner, const FVector& SurfaceCenter, const FVector& SurfaceNormal)
+void ARLProjectile::HandleProjectileBounce(const FHitResult& Hit, const FVector& ImpactVelocity)
 {
-	constexpr int32 ShieldBounceLimit = 4;
-	if (!FieldResponse->TryConsumeMirrorBounce(ShieldBounceLimit))
-	{
-		ReturnToPool();
-		return;
-	}
-
-	const FVector Velocity = ProjectileMovement->Velocity.MirrorByVector(SurfaceNormal);
-	RestoreHostileOwnership(ShieldOwner);
+	auto* Boss = Cast<ARLDirectionalShieldBoss>(Hit.GetActor());
+	if (!bIsActive || bIsFadingOut || !IsReflected() || !Boss || !Boss->IsFrontalShield(Hit.GetComponent())) { return; }
+	RestoreHostileOwnership(*Boss);
 	VisualComponent->ResetRuntimeState();
 	VisualComponent->UpdateProjectileMaterial();
-	ProjectileMovement->Velocity = Velocity;
-	ProjectileMovement->UpdateComponentVelocity();
 	if (IsRallyProjectile()) { RallyComponent->SuspendTrackingAfterBounce(); }
-
-	// The directional hit can be reported by the pawn capsule, inside the visible
-	// shield plane. Move the sphere just clear of the shield before continuing.
-	const FVector Location = GetActorLocation();
-	const double Distance = FVector::DotProduct(Location - SurfaceCenter, SurfaceNormal);
-	const double Clearance = CollisionComponent->GetScaledSphereRadius() + 2.0;
-	SetActorLocationAndRotation(Location + SurfaceNormal * FMath::Max(0.0, Clearance - Distance),
-		Velocity.Rotation(), false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 bool ARLProjectile::IsOutsidePlayArea() const
@@ -675,7 +665,7 @@ void ARLProjectile::HandleProjectileHit(
 	FVector NormalImpulse,
 	const FHitResult& Hit)
 {
-	if (const auto* Mirror = Cast<ARLProjectileMirrorWall>(OtherActor))
+	if (auto* Mirror = Cast<ARLProjectileMirrorWall>(OtherActor))
 	{
 		if (!Mirror->AllowsBounce(IsReflected()) || !FieldResponse->TryConsumeMirrorBounce(Mirror->GetBounceLimit()))
 		{
@@ -686,6 +676,21 @@ void ARLProjectile::HandleProjectileHit(
 		// SafeMove emits this hit before ProjectileMovement handles its remaining
 		// substep. Let the engine reflect and sweep the rest, preserving ownership.
 		Mirror->ConfigureBounce(ProjectileMovement);
+		if (IsReflected() && Hit.bBlockingHit) { Mirror->PlayRicochetFeedback(Hit, ProjectileMovement->Velocity); }
+		return;
+	}
+	if (const auto* Boss = Cast<ARLDirectionalShieldBoss>(OtherActor); Boss && Boss->IsFrontalShield(OtherComponent))
+	{
+		constexpr int32 ShieldBounceLimit = 4;
+		if (!bIsActive || bIsFadingOut || !IsReflected() || !FieldResponse->TryConsumeMirrorBounce(ShieldBounceLimit))
+		{
+			ReturnToPool();
+			return;
+		}
+		ProjectileMovement->bShouldBounce = true;
+		ProjectileMovement->Bounciness = 1.0f;
+		ProjectileMovement->Friction = 0.0f;
+		ProjectileMovement->BounceVelocityStopSimulatingThreshold = 0.0f;
 		return;
 	}
 	ProjectileMovement->bShouldBounce = false;

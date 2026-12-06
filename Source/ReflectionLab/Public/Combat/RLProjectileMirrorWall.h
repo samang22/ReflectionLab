@@ -1,10 +1,12 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/TimerHandle.h"
 #include "RLProjectileMirrorWall.generated.h"
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UProjectileMovementComponent;
+class USoundBase;
 
 UCLASS()
 class REFLECTIONLAB_API ARLProjectileMirrorWall : public AActor
@@ -17,10 +19,19 @@ public:
 	bool AllowsBounce(bool bReflected) const { return !bReflectedOnly || bReflected; }
 	FVector GetMirroredTarget(const FVector& Target, float ProjectileRadius) const;
 	void ConfigureBounce(UProjectileMovementComponent* Movement) const;
+	void PlayRicochetFeedback(const FHitResult& Hit, const FVector& IncomingVelocity);
+	void PlayDeploymentSound(bool bLocking) const;
 private:
+	void HideRicochetFeedback();
 	UPROPERTY(EditAnywhere, Category="Mirror")
 	bool bReflectedOnly = false;
 	int32 MaxBounces = 4;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Visual;
+	UPROPERTY(EditAnywhere, Category="Mirror|Feedback") TObjectPtr<USoundBase> DeploymentSound;
+	UPROPERTY(EditAnywhere, Category="Mirror|Feedback") TObjectPtr<USoundBase> RicochetSound;
+	UPROPERTY(EditAnywhere, Category="Mirror|Feedback") TObjectPtr<UMaterialInterface> RicochetMaterial;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ImpactFlash;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> OutgoingStreak;
+	FTimerHandle RicochetTimer;
 	static constexpr float HalfThickness = 20;
 };

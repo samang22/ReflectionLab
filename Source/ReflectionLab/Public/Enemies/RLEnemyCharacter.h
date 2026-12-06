@@ -13,6 +13,7 @@ class USoundBase;
 class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
+class USphereComponent;
 class ARLProjectile;
 class ARLExpandingRingAttack;
 class URLEnemyPoolSubsystem;
@@ -114,6 +115,8 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Shield")
 	TObjectPtr<UStaticMeshComponent> ShieldVisual;
+	UPROPERTY(VisibleAnywhere, Category = "Enemy|Shield")
+	TObjectPtr<USphereComponent> ShieldCollision;
 
 	// Retained for asset compatibility; personal shields do not protect nearby enemies.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Deprecated", meta = (DeprecatedProperty, DeprecationMessage = "Shields now protect only their owner; this radius is unused."))

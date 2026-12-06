@@ -5,8 +5,10 @@
 #include "RLEnemyShieldComponent.generated.h"
 
 class UStaticMeshComponent;
+class USphereComponent;
 class UMaterialInstanceDynamic;
 class ARLEnemyCharacter;
+class URLHealthComponent;
 
 UCLASS(ClassGroup = (ReflectionLab), meta = (BlueprintSpawnableComponent))
 class REFLECTIONLAB_API URLEnemyShieldComponent : public UActorComponent
@@ -15,7 +17,8 @@ class REFLECTIONLAB_API URLEnemyShieldComponent : public UActorComponent
 
 public:
 	URLEnemyShieldComponent();
-	void Configure(UStaticMeshComponent* NewVisual, float NewVisualRadius, const FLinearColor& Color);
+	static constexpr ECollisionChannel CollisionChannel = ECC_GameTraceChannel1;
+	void Configure(UStaticMeshComponent* NewVisual, USphereComponent* NewCollider, float NewVisualRadius, const FLinearColor& Color);
 	void SetEmitter(bool bEnabled);
 	void SetPersonalColor(FLinearColor Color) { PersonalColor = Color; UpdateVisual(); }
 	void SetFadeInSeconds(float Seconds);
@@ -26,16 +29,23 @@ public:
 	bool IsSupportProtected() const;
 
 protected:
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
+	UFUNCTION()
+	void HandleSupportHealthChanged(float CurrentHealth, float MaxHealth);
+
 	TWeakObjectPtr<ARLEnemyCharacter> SupportSource;
+	TWeakObjectPtr<URLHealthComponent> SupportHealth;
 	uint64 SupportSourceSerial = 0;
 	FLinearColor PersonalColor = FLinearColor::White;
 	FLinearColor SupportColor = FLinearColor(0.65f,0.15f,1);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Visual;
+	UPROPERTY(Transient)
+	TObjectPtr<USphereComponent> Collider;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> MaterialInstance;
 	float VisualRadius = 99.0f;

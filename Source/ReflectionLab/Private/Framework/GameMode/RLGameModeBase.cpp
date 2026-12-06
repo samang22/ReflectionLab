@@ -245,6 +245,7 @@ void ARLGameModeBase::PrepareShortRounds()
 void ARLGameModeBase::StopRun()
 {
 	bAwaitingChamberEntry = false;
+	LinearChamber->ResetMirrorDeployment();
 	LinearChamber->ClearEncounter();
 	LinearChamber->ResetRoomCamera();
 	bEnterFromChamber = false;
@@ -573,6 +574,7 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex)
 	IntermissionEndTimeSeconds = 0.0f;
 	const float CountdownDuration = FMath::Max(0.0f, RoundCountdownDuration);
 	CountdownEndTimeSeconds = GetWorld()->GetTimeSeconds() + CountdownDuration;
+	if (IsLinearCampaign()) { LinearChamber->BeginMirrorDeployment(CountdownDuration); }
 	SetRunState(ERLRunState::Countdown);
 
 	if (CountdownDuration <= KINDA_SMALL_NUMBER)
