@@ -1,0 +1,97 @@
+Key,SourceString
+Briefing.EXPLOSION,PARRY A BLUE-LANE BOMB TO BREAK COVER
+Briefing.FINAL TEST,DODGE THE BEAM AND PARRY THE NEXT SHOT
+Briefing.REFLECTION,TRY BANKING A SHOT OFF A BLUE WALL
+Briefing.TWIN CORES,PARRY THE + SHOT INTO THE X TARGET
+DA_AccelerationField.display_name,BALLISTIC ACCELERATION
+DA_AlternatingZones.display_name,ALTERNATING SECTORS
+DA_CrossfireExperiment.display_name,CROSSFIRE / ALTERNATING SHUTTERS
+DA_LinearMirrorArena.display_name,MIRROR BALLISTICS
+DA_MirrorArena.display_name,MIRROR BALLISTICS
+DA_RefractionGate.display_name,BALLISTIC REFRACTION
+DA_Reward_CloseCall.description,Close-range parry zone +12 cm
+DA_Reward_CloseCall.title,CLOSE CALL
+DA_Reward_LongReach.description,Parry range +18%
+DA_Reward_LongReach.title,LONG REACH
+DA_Reward_PerfectRecovery.description,Perfect parry healing +1 HP (stacks)
+DA_Reward_PerfectRecovery.title,PERFECT RECOVERY
+DA_Reward_PerfectVolley.description,Perfect parry split projectile +1
+DA_Reward_PerfectVolley.title,PERFECT VOLLEY
+DA_Reward_PiercingReturn.description,Reflected projectile pierce +1
+DA_Reward_PiercingReturn.title,PIERCING RETURN
+DA_Reward_VelocityDrive.description,Maximum reflected speed +0.2x
+DA_Reward_VelocityDrive.title,VELOCITY DRIVE
+DA_Reward_Vitality.description,Max HP +2 and restore 2 HP
+DA_Reward_Vitality.title,VITALITY
+DA_Reward_WideSwing.description,Parry angle +12 degrees
+DA_Reward_WideSwing.title,WIDE SWING
+DA_SupportNetwork.display_name,SUPPORT NETWORK
+Round.Crossfire 1,Crossfire 1
+Round.Crossfire 2,Crossfire 2
+Round.EXPLOSION,EXPLOSION
+Round.FINAL TEST,FINAL TEST
+Round.LAST REFLECTION 1,LAST REFLECTION 1
+Round.LAST REFLECTION 2,LAST REFLECTION 2
+Round.OVERLOAD RALLY,OVERLOAD RALLY
+Round.RALLY GAUNTLET 1,RALLY GAUNTLET 1
+Round.RALLY GAUNTLET 2,RALLY GAUNTLET 2
+Round.REFLECTION,REFLECTION
+Round.RedZone 1,RedZone 1
+Round.RedZone 2,RedZone 2
+Round.Round01 1,Round01 1
+Round.Round01 2,Round01 2
+Round.TWIN CORES,TWIN CORES
+Round.TestRound01 1,TestRound01 1
+Round.TestRound01 2,TestRound01 2
+Round.TestRound02 1,TestRound02 1
+Round.TestRound02 2,TestRound02 2
+Round.Tutorial,Tutorial
+Sign.Lab_BoundaryFloor,AUTHORIZED TEST AREA
+Sign.Lab_ExperimentFloor,RL / 01\nREFLECTION VALIDATION
+Sign.Lab_ObservationLabel,OBSERVATION / 01
+Wave.ANGLE TEST,ANGLE TEST
+Wave.BankShot,BankShot
+Wave.BasicParry,BasicParry
+Wave.BlastCover,BlastCover
+Wave.Breather,Breather
+Wave.BurstLine,BurstLine
+Wave.ComboTrial,ComboTrial
+Wave.DANGER CLOSE,DANGER CLOSE
+Wave.FALSE SIGNAL,FALSE SIGNAL
+Wave.FinalSurge,FinalSurge
+Wave.HotEntry,HotEntry
+Wave.LAST REFLECTION,LAST REFLECTION
+Wave.LaserDrill,LaserDrill
+Wave.MixedPressure,MixedPressure
+Wave.OVERLOAD RALLY,OVERLOAD RALLY
+Wave.Overdrive,Overdrive
+Wave.PracticeCrossReturn,PracticeCrossReturn
+Wave.PracticeRally,PracticeRally
+Wave.R2_BombEscort,R2_BombEscort
+Wave.R2_Breather,R2_Breather
+Wave.R2_Crossfire,R2_Crossfire
+Wave.R2_Deception,R2_Deception
+Wave.R2_Explosive,R2_Explosive
+Wave.R2_Finale,R2_Finale
+Wave.R2_Opening,R2_Opening
+Wave.R2_Pressure,R2_Pressure
+Wave.R2_RelayLine,R2_RelayLine
+Wave.R2_RelayStorm,R2_RelayStorm
+Wave.R2_Warmup,R2_Warmup
+Wave.R3_Breather,R3_Breather
+Wave.R3_FinalOverload,R3_FinalOverload
+Wave.R3_FractureCrossfire,R3_FractureCrossfire
+Wave.R3_FuseField,R3_FuseField
+Wave.R3_HotStart,R3_HotStart
+Wave.R3_RallyBombs,R3_RallyBombs
+Wave.R3_RedZone,R3_RedZone
+Wave.RALLY BREAK,RALLY BREAK
+Wave.RALLY LINE,RALLY LINE
+Wave.RallyPressure,RallyPressure
+Wave.ReadTheShot,ReadTheShot
+Wave.SPLIT PRESSURE,SPLIT PRESSURE
+Wave.TWIN CORES,TWIN CORES
+Wave.Test_Explosive,Test_Explosive
+Wave.Test_Mixed,Test_Mixed
+Wave.Test_Normal,Test_Normal
+Wave.Test_Rally,Test_Rally

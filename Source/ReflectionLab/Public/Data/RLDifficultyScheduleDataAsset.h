@@ -105,6 +105,8 @@ struct REFLECTIONLAB_API FRLWaveDefinition
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wave")
 	FName WaveName = NAME_None;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wave")
+	FText DisplayName;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wave|Spawning", meta = (ClampMin = "1"))
 	int32 EnemyCount = 3;

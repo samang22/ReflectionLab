@@ -4,7 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "RLMainMenuWidget.generated.h"
 
-class UTextBlock;
+class UVerticalBox;
+class URLLanguageSettingsWidget;
 
 UCLASS()
 class REFLECTIONLAB_API URLMainMenuWidget : public UUserWidget
@@ -23,6 +24,8 @@ private:
 
 	UFUNCTION()
 	void HandleOptionsClicked();
+	UFUNCTION()
+	void HandleOptionsBackClicked();
 
 	UFUNCTION()
 	void HandleExitGameClicked();
@@ -34,5 +37,9 @@ private:
 	FName GameplayLevelName = TEXT("/Game/ReflectionLab/Maps/Main");
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> StatusText;
+	TObjectPtr<UVerticalBox> MenuContainer;
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> OptionsContainer;
+	UPROPERTY(Transient)
+	TObjectPtr<URLLanguageSettingsWidget> LanguageSettings;
 };

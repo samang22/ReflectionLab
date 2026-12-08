@@ -188,11 +188,21 @@ void URLArenaVariationComponent::ResetVariation()
 FText URLArenaVariationComponent::GetStatusText() const
 {
 	if (!Settings) { return FText::GetEmpty(); }
-	const TCHAR* Hint = TEXT("SUPPORT OFFLINE");
+	FText Hint = NSLOCTEXT("ReflectionLabExperiments", "SupportOffline", "SUPPORT OFFLINE");
 	if (Settings->Type == ERLArenaExperimentType::SupportNetwork)
 	{
-		if (Support.IsValid() && Support->IsPoolActive()) { Hint = Settings->Support.bSupportGrantsInvulnerability ? TEXT("DESTROY CYAN SUPPORT TO REMOVE PURPLE SHIELDS") : TEXT("CYAN MARKER: SUPPORT LINK ACTIVE"); }
+		if (Support.IsValid() && Support->IsPoolActive())
+		{
+			Hint = Settings->Support.bSupportGrantsInvulnerability
+				? NSLOCTEXT("ReflectionLabExperiments", "DestroySupport", "DESTROY CYAN SUPPORT TO REMOVE PURPLE SHIELDS")
+				: NSLOCTEXT("ReflectionLabExperiments", "SupportActive", "CYAN MARKER: SUPPORT LINK ACTIVE");
+		}
 	}
-	else { Hint = FMath::Fmod(Elapsed, Settings->Zones.PhaseDuration) < Settings->Zones.WarningDuration ? TEXT("AMBER ZONE: RELOCATE BEFORE ACTIVATION") : TEXT("RED ZONE ACTIVE - CENTER LANE SAFE"); }
-	return FText::FromString(Settings->DisplayName.ToString() + TEXT("\n") + Hint);
+	else
+	{
+		Hint = FMath::Fmod(Elapsed, Settings->Zones.PhaseDuration) < Settings->Zones.WarningDuration
+			? NSLOCTEXT("ReflectionLabExperiments", "AmberZone", "AMBER ZONE: RELOCATE BEFORE ACTIVATION")
+			: NSLOCTEXT("ReflectionLabExperiments", "RedZone", "RED ZONE ACTIVE - CENTER LANE SAFE");
+	}
+	return FText::Format(NSLOCTEXT("ReflectionLabExperiments", "TitleAndHint", "{0}\n{1}"), Settings->DisplayName, Hint);
 }

@@ -813,7 +813,11 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	FRLWaveDefinition WaveDefinition = bAuthoredApproach ? Approach.Wave : RLWaveDefinitionResolver::Resolve(
 		Schedule->Waves[ScheduleWaveIndex], *RoundDefinition, GetRoundAttackFrequencyMultiplier(), Experiment);
 	if (bApproach) { WaveDefinition.EnemyCount = RoundDefinition->GetChamberApproachEnemyCount(); }
-	else if (bHasApproach) { WaveDefinition.WaveName = RoundDefinition->RoundName; }
+	else if (bHasApproach)
+	{
+		WaveDefinition.WaveName = RoundDefinition->RoundName;
+		WaveDefinition.DisplayName = RoundDefinition->DisplayName;
+	}
 
 	const auto Encounter = RoundDefinition->ChamberEncounter;
 	const bool bTwins = !bApproach && IsLinearCampaign() && Encounter == ERLChamberEncounter::CrossReturnTwins;
@@ -1295,6 +1299,8 @@ void ARLGameModeBase::ApplyWaveDefinition(
 {
 	CurrentWaveIndex = WaveIndex;
 	CurrentWaveName = WaveDefinition.WaveName;
+	CurrentWaveDisplayName = WaveDefinition.DisplayName.IsEmpty()
+		? FText::FromName(CurrentWaveName) : WaveDefinition.DisplayName;
 	OnWaveChanged.Broadcast(CurrentRoundIndex, CurrentWaveIndex, CurrentWaveName);
 	UE_LOG(
 		LogTemp,

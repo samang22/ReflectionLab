@@ -306,17 +306,23 @@ FText URLCrossfireExperimentComponent::GetStatusText() const
 		const int32 Mask = OccupiedTeamMask();
 		const bool bLastBank = Settings->Crossfire.bKeepLastOccupiedLaneOpen && (Mask == 1 || Mask == 2);
 		const bool bUpper = bLastBank ? Mask == 2 : static_cast<int32>(Elapsed / Settings->Crossfire.PhaseDuration) % 2 == 0;
-		return FText::FromString(Settings->DisplayName.ToString() + TEXT("\n") +
-			(bUpper ? TEXT("UPPER LANE OPEN") : TEXT("LOWER LANE OPEN")) +
-			(bLastBank ? TEXT(" - LAST ENEMY LANE HELD OPEN") :
-				(PhaseTime() >= Settings->Crossfire.PhaseDuration - Settings->Crossfire.WarningDuration ? TEXT(" - LANES SWITCHING SOON") : TEXT(" - MOVE TO RETURN FIRE"))));
+		const FText Lane = bUpper ? NSLOCTEXT("ReflectionLabExperiments", "UpperLane", "UPPER LANE OPEN")
+			: NSLOCTEXT("ReflectionLabExperiments", "LowerLane", "LOWER LANE OPEN");
+		const FText Hint = bLastBank ? NSLOCTEXT("ReflectionLabExperiments", "LastLane", "LAST ENEMY LANE HELD OPEN")
+			: PhaseTime() >= Settings->Crossfire.PhaseDuration - Settings->Crossfire.WarningDuration
+			? NSLOCTEXT("ReflectionLabExperiments", "ChangingLanes", "LANES SWITCHING SOON")
+			: NSLOCTEXT("ReflectionLabExperiments", "MoveToReturn", "MOVE TO RETURN FIRE");
+		return FText::Format(NSLOCTEXT("ReflectionLabExperiments", "LaneStatus", "{0}\n{1} - {2}"), Settings->DisplayName, Lane, Hint);
 	}
 	if (!Settings->Crossfire.MazeWalls.IsEmpty())
 	{
-		return FText::FromString(Settings->DisplayName.ToString() + TEXT("\nSHIFTING WALLS - FIND AN OPEN FIRING LANE"));
+		return FText::Format(NSLOCTEXT("ReflectionLabExperiments", "ShiftingWalls", "{0}\nSHIFTING WALLS - FIND AN OPEN FIRING LANE"),
+			Settings->DisplayName);
 	}
-	const TCHAR* Cover = Settings->IsLeftPhase(Elapsed) ? TEXT("RIGHT COVER - LEFT LANE EXPOSED") : TEXT("LEFT COVER - RIGHT LANE EXPOSED");
-	return FText::FromString(FString::Printf(TEXT("%s\n%s"), *Settings->DisplayName.ToString(),
-		PhaseTime() < Settings->Crossfire.WarningDuration + Settings->Crossfire.ShutterMoveDuration ? TEXT("SHUTTERS CHANGING - KEEP CLEAR") :
-		Cover));
+	const FText Cover = Settings->IsLeftPhase(Elapsed)
+		? NSLOCTEXT("ReflectionLabExperiments", "RightCover", "RIGHT COVER - LEFT LANE EXPOSED")
+		: NSLOCTEXT("ReflectionLabExperiments", "LeftCover", "LEFT COVER - RIGHT LANE EXPOSED");
+	const FText Hint = PhaseTime() < Settings->Crossfire.WarningDuration + Settings->Crossfire.ShutterMoveDuration
+		? NSLOCTEXT("ReflectionLabExperiments", "ChangingShutters", "SHUTTERS CHANGING - KEEP CLEAR") : Cover;
+	return FText::Format(NSLOCTEXT("ReflectionLabExperiments", "TitleAndHint", "{0}\n{1}"), Settings->DisplayName, Hint);
 }

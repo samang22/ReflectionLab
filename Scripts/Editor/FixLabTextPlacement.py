@@ -8,15 +8,13 @@ for path in ['/Game/ReflectionLab/Maps/Main', '/Game/ReflectionLab/Maps/MainMenu
     indexed = {actor.get_actor_label(): actor for actor in actors.get_all_level_actors()}
     for label in ['Lab_ExperimentFloor', 'Lab_BoundaryFloor', 'Lab_ObservationLabel']:
         actor = indexed.get(label)
-        if not isinstance(actor, unreal.TextRenderActor):
+        if not isinstance(actor, unreal.RLLocalizedSign):
             raise RuntimeError('Missing text actor ' + label)
         actor.modify()
-        component = actor.get_component_by_class(unreal.TextRenderComponent)
-        component.modify()
         if label == 'Lab_ObservationLabel':
             actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=-90, roll=0), False)
             actor.set_actor_location(unreal.Vector(x=0, y=1923, z=470), False, False)
-            component.set_world_size(32)
+            actor.set_editor_property('world_size', 32)
         else:
             actor.set_actor_rotation(unreal.Rotator(pitch=90, yaw=-135, roll=0), False)
         forward = actor.get_actor_forward_vector()

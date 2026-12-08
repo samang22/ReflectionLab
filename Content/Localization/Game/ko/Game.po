@@ -1,0 +1,1701 @@
+﻿# Game Korean translation.
+# Fill out your copyright notice in the Description page of Project Settings.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Game\n"
+"POT-Creation-Date: 2026-12-08 12:36\n"
+"PO-Revision-Date: 2026-12-08 12:36\n"
+"Language-Team: \n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. Key:	Briefing.EXPLOSION
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.EXPLOSION"
+msgid "PARRY A BLUE-LANE BOMB TO BREAK COVER"
+msgstr "파란 통로의 폭발탄을 패리해 엄폐물을 부수세요"
+
+#. Key:	Briefing.FINAL TEST
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.FINAL TEST"
+msgid "DODGE THE BEAM AND PARRY THE NEXT SHOT"
+msgstr "레이저를 피하고 다음 탄환을 패리하세요"
+
+#. Key:	Briefing.REFLECTION
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.REFLECTION"
+msgid "TRY BANKING A SHOT OFF A BLUE WALL"
+msgstr "파란 벽을 이용해 패리한 탄환을 튕겨 보세요"
+
+#. Key:	Briefing.TWIN CORES
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.TWIN CORES"
+msgid "PARRY THE + SHOT INTO THE X TARGET"
+msgstr "+ 표식의 탄환을 패리해 X 표식의 적에게 맞히세요"
+
+#. Key:	DA_AccelerationField.display_name
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_AccelerationField.display_name"
+msgid "BALLISTIC ACCELERATION"
+msgstr "탄환 가속"
+
+#. Key:	DA_AlternatingZones.display_name
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_AlternatingZones.display_name"
+msgid "ALTERNATING SECTORS"
+msgstr "교대 위험 구역"
+
+#. Key:	DA_CrossfireExperiment.display_name
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_CrossfireExperiment.display_name"
+msgid "CROSSFIRE / ALTERNATING SHUTTERS"
+msgstr "교차 사격 / 교대 차단벽"
+
+#. Key:	DA_LinearMirrorArena.display_name
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_LinearMirrorArena.display_name"
+msgid "MIRROR BALLISTICS"
+msgstr "탄환 반사"
+
+#. Key:	DA_MirrorArena.display_name
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_MirrorArena.display_name"
+msgid "MIRROR BALLISTICS"
+msgstr "탄환 반사"
+
+#. Key:	DA_RefractionGate.display_name
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_RefractionGate.display_name"
+msgid "BALLISTIC REFRACTION"
+msgstr "탄환 굴절"
+
+#. Key:	DA_Reward_CloseCall.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_CloseCall.description"
+msgid "Close-range parry zone +12 cm"
+msgstr "근접 패리 범위 +12 cm"
+
+#. Key:	DA_Reward_CloseCall.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_CloseCall.title"
+msgid "CLOSE CALL"
+msgstr "아슬아슬한 패리"
+
+#. Key:	DA_Reward_LongReach.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_LongReach.description"
+msgid "Parry range +18%"
+msgstr "패리 사거리 +18%"
+
+#. Key:	DA_Reward_LongReach.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_LongReach.title"
+msgid "LONG REACH"
+msgstr "긴 사거리"
+
+#. Key:	DA_Reward_PerfectRecovery.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_PerfectRecovery.description"
+msgid "Perfect parry healing +1 HP (stacks)"
+msgstr "퍼펙트 패리 시 체력 회복량 +1 (중첩 가능)"
+
+#. Key:	DA_Reward_PerfectRecovery.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_PerfectRecovery.title"
+msgid "PERFECT RECOVERY"
+msgstr "퍼펙트 회복"
+
+#. Key:	DA_Reward_PerfectVolley.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_PerfectVolley.description"
+msgid "Perfect parry split projectile +1"
+msgstr "퍼펙트 패리의 분열탄 +1발"
+
+#. Key:	DA_Reward_PerfectVolley.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_PerfectVolley.title"
+msgid "PERFECT VOLLEY"
+msgstr "퍼펙트 연사"
+
+#. Key:	DA_Reward_PiercingReturn.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_PiercingReturn.description"
+msgid "Reflected projectile pierce +1"
+msgstr "반사탄 관통 횟수 +1"
+
+#. Key:	DA_Reward_PiercingReturn.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_PiercingReturn.title"
+msgid "PIERCING RETURN"
+msgstr "관통 반사"
+
+#. Key:	DA_Reward_VelocityDrive.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_VelocityDrive.description"
+msgid "Maximum reflected speed +0.2x"
+msgstr "최대 반사 속도 배율 +0.2"
+
+#. Key:	DA_Reward_VelocityDrive.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_VelocityDrive.title"
+msgid "VELOCITY DRIVE"
+msgstr "반사 가속"
+
+#. Key:	DA_Reward_Vitality.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_Vitality.description"
+msgid "Max HP +2 and restore 2 HP"
+msgstr "최대 체력 +2, 체력 2 회복"
+
+#. Key:	DA_Reward_Vitality.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_Vitality.title"
+msgid "VITALITY"
+msgstr "활력"
+
+#. Key:	DA_Reward_WideSwing.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_WideSwing.description"
+msgid "Parry angle +12 degrees"
+msgstr "패리 각도 +12도"
+
+#. Key:	DA_Reward_WideSwing.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_WideSwing.title"
+msgid "WIDE SWING"
+msgstr "넓은 스윙"
+
+#. Key:	DA_SupportNetwork.display_name
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_SupportNetwork.display_name"
+msgid "SUPPORT NETWORK"
+msgstr "지원 네트워크"
+
+#. Key:	Round.Crossfire 1
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.Crossfire 1"
+msgid "Crossfire 1"
+msgstr "교차 사격 1"
+
+#. Key:	Round.Crossfire 2
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.Crossfire 2"
+msgid "Crossfire 2"
+msgstr "교차 사격 2"
+
+#. Key:	Round.EXPLOSION
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.EXPLOSION"
+msgid "EXPLOSION"
+msgstr "폭발"
+
+#. Key:	Round.FINAL TEST
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.FINAL TEST"
+msgid "FINAL TEST"
+msgstr "최종 실험"
+
+#. Key:	Round.LAST REFLECTION 1
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.LAST REFLECTION 1"
+msgid "LAST REFLECTION 1"
+msgstr "최후의 반사 1"
+
+#. Key:	Round.LAST REFLECTION 2
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.LAST REFLECTION 2"
+msgid "LAST REFLECTION 2"
+msgstr "최후의 반사 2"
+
+#. Key:	Round.OVERLOAD RALLY
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.OVERLOAD RALLY"
+msgid "OVERLOAD RALLY"
+msgstr "과부하 랠리"
+
+#. Key:	Round.RALLY GAUNTLET 1
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.RALLY GAUNTLET 1"
+msgid "RALLY GAUNTLET 1"
+msgstr "랠리 시험 1"
+
+#. Key:	Round.RALLY GAUNTLET 2
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.RALLY GAUNTLET 2"
+msgid "RALLY GAUNTLET 2"
+msgstr "랠리 시험 2"
+
+#. Key:	Round.RedZone 1
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.RedZone 1"
+msgid "RedZone 1"
+msgstr "위험 구역 1"
+
+#. Key:	Round.RedZone 2
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.RedZone 2"
+msgid "RedZone 2"
+msgstr "위험 구역 2"
+
+#. Key:	Round.REFLECTION
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.REFLECTION"
+msgid "REFLECTION"
+msgstr "반사"
+
+#. Key:	Round.Round01 1
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.Round01 1"
+msgid "Round01 1"
+msgstr "라운드 01 · 1"
+
+#. Key:	Round.Round01 2
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.Round01 2"
+msgid "Round01 2"
+msgstr "라운드 01 · 2"
+
+#. Key:	Round.TestRound01 1
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.TestRound01 1"
+msgid "TestRound01 1"
+msgstr "테스트 라운드 01 · 1"
+
+#. Key:	Round.TestRound01 2
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.TestRound01 2"
+msgid "TestRound01 2"
+msgstr "테스트 라운드 01 · 2"
+
+#. Key:	Round.TestRound02 1
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.TestRound02 1"
+msgid "TestRound02 1"
+msgstr "테스트 라운드 02 · 1"
+
+#. Key:	Round.TestRound02 2
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.TestRound02 2"
+msgid "TestRound02 2"
+msgstr "테스트 라운드 02 · 2"
+
+#. Key:	Round.Tutorial
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.Tutorial"
+msgid "Tutorial"
+msgstr "튜토리얼"
+
+#. Key:	Round.TWIN CORES
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Round.TWIN CORES"
+msgid "TWIN CORES"
+msgstr "쌍둥이 코어"
+
+#. Key:	Sign.Lab_BoundaryFloor
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Sign.Lab_BoundaryFloor"
+msgid "AUTHORIZED TEST AREA"
+msgstr "허가된 실험 구역"
+
+#. Key:	Sign.Lab_ExperimentFloor
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Sign.Lab_ExperimentFloor"
+msgid "RL / 01\nREFLECTION VALIDATION"
+msgstr "RL / 01\n반사 검증"
+
+#. Key:	Sign.Lab_ObservationLabel
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Sign.Lab_ObservationLabel"
+msgid "OBSERVATION / 01"
+msgstr "관찰실 / 01"
+
+#. Key:	Wave.ANGLE TEST
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.ANGLE TEST"
+msgid "ANGLE TEST"
+msgstr "반사각 실험"
+
+#. Key:	Wave.BankShot
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BankShot"
+msgid "BankShot"
+msgstr "도탄 시험"
+
+#. Key:	Wave.BasicParry
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BasicParry"
+msgid "BasicParry"
+msgstr "기본 패리"
+
+#. Key:	Wave.BlastCover
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BlastCover"
+msgid "BlastCover"
+msgstr "폭발 엄폐물"
+
+#. Key:	Wave.Breather
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.Breather"
+msgid "Breather"
+msgstr "숨 고르기"
+
+#. Key:	Wave.BurstLine
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BurstLine"
+msgid "BurstLine"
+msgstr "연사 전선"
+
+#. Key:	Wave.ComboTrial
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.ComboTrial"
+msgid "ComboTrial"
+msgstr "콤보 연습"
+
+#. Key:	Wave.DANGER CLOSE
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.DANGER CLOSE"
+msgid "DANGER CLOSE"
+msgstr "근접 위험"
+
+#. Key:	Wave.FALSE SIGNAL
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.FALSE SIGNAL"
+msgid "FALSE SIGNAL"
+msgstr "거짓 신호"
+
+#. Key:	Wave.FinalSurge
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.FinalSurge"
+msgid "FinalSurge"
+msgstr "마지막 공세"
+
+#. Key:	Wave.HotEntry
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.HotEntry"
+msgid "HotEntry"
+msgstr "격전 돌입"
+
+#. Key:	Wave.LaserDrill
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.LaserDrill"
+msgid "LaserDrill"
+msgstr "레이저 회피 연습"
+
+#. Key:	Wave.LAST REFLECTION
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.LAST REFLECTION"
+msgid "LAST REFLECTION"
+msgstr "최후의 반사"
+
+#. Key:	Wave.MixedPressure
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.MixedPressure"
+msgid "MixedPressure"
+msgstr "복합 공세"
+
+#. Key:	Wave.Overdrive
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.Overdrive"
+msgid "Overdrive"
+msgstr "오버드라이브"
+
+#. Key:	Wave.OVERLOAD RALLY
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.OVERLOAD RALLY"
+msgid "OVERLOAD RALLY"
+msgstr "과부하 랠리"
+
+#. Key:	Wave.PracticeCrossReturn
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.PracticeCrossReturn"
+msgid "PracticeCrossReturn"
+msgstr "교차 반사 연습"
+
+#. Key:	Wave.PracticeRally
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.PracticeRally"
+msgid "PracticeRally"
+msgstr "랠리 연습"
+
+#. Key:	Wave.R2_BombEscort
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_BombEscort"
+msgid "R2_BombEscort"
+msgstr "폭발탄 호위"
+
+#. Key:	Wave.R2_Breather
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Breather"
+msgid "R2_Breather"
+msgstr "숨 고르기"
+
+#. Key:	Wave.R2_Crossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Crossfire"
+msgid "R2_Crossfire"
+msgstr "교차 사격"
+
+#. Key:	Wave.R2_Deception
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Deception"
+msgid "R2_Deception"
+msgstr "교란"
+
+#. Key:	Wave.R2_Explosive
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Explosive"
+msgid "R2_Explosive"
+msgstr "폭발탄 공세"
+
+#. Key:	Wave.R2_Finale
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Finale"
+msgid "R2_Finale"
+msgstr "최종 공세"
+
+#. Key:	Wave.R2_Opening
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Opening"
+msgid "R2_Opening"
+msgstr "전투 개시"
+
+#. Key:	Wave.R2_Pressure
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Pressure"
+msgid "R2_Pressure"
+msgstr "집중 공세"
+
+#. Key:	Wave.R2_RelayLine
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_RelayLine"
+msgid "R2_RelayLine"
+msgstr "랠리 전선"
+
+#. Key:	Wave.R2_RelayStorm
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_RelayStorm"
+msgid "R2_RelayStorm"
+msgstr "랠리 폭풍"
+
+#. Key:	Wave.R2_Warmup
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R2_Warmup"
+msgid "R2_Warmup"
+msgstr "준비 운동"
+
+#. Key:	Wave.R3_Breather
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R3_Breather"
+msgid "R3_Breather"
+msgstr "숨 고르기"
+
+#. Key:	Wave.R3_FinalOverload
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R3_FinalOverload"
+msgid "R3_FinalOverload"
+msgstr "최후의 과부하"
+
+#. Key:	Wave.R3_FractureCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R3_FractureCrossfire"
+msgid "R3_FractureCrossfire"
+msgstr "분열 교차 사격"
+
+#. Key:	Wave.R3_FuseField
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R3_FuseField"
+msgid "R3_FuseField"
+msgstr "폭발 구역"
+
+#. Key:	Wave.R3_HotStart
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R3_HotStart"
+msgid "R3_HotStart"
+msgstr "격전 개시"
+
+#. Key:	Wave.R3_RallyBombs
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R3_RallyBombs"
+msgid "R3_RallyBombs"
+msgstr "랠리와 폭발탄"
+
+#. Key:	Wave.R3_RedZone
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.R3_RedZone"
+msgid "R3_RedZone"
+msgstr "위험 구역"
+
+#. Key:	Wave.RALLY BREAK
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.RALLY BREAK"
+msgid "RALLY BREAK"
+msgstr "랠리 돌파"
+
+#. Key:	Wave.RALLY LINE
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.RALLY LINE"
+msgid "RALLY LINE"
+msgstr "랠리 전선"
+
+#. Key:	Wave.RallyPressure
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.RallyPressure"
+msgid "RallyPressure"
+msgstr "랠리 압박"
+
+#. Key:	Wave.ReadTheShot
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.ReadTheShot"
+msgid "ReadTheShot"
+msgstr "탄도 읽기"
+
+#. Key:	Wave.SPLIT PRESSURE
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.SPLIT PRESSURE"
+msgid "SPLIT PRESSURE"
+msgstr "분열탄 공세"
+
+#. Key:	Wave.Test_Explosive
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.Test_Explosive"
+msgid "Test_Explosive"
+msgstr "폭발탄 시험"
+
+#. Key:	Wave.Test_Mixed
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.Test_Mixed"
+msgid "Test_Mixed"
+msgstr "혼합 탄환 시험"
+
+#. Key:	Wave.Test_Normal
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.Test_Normal"
+msgid "Test_Normal"
+msgstr "일반탄 시험"
+
+#. Key:	Wave.Test_Rally
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.Test_Rally"
+msgid "Test_Rally"
+msgstr "랠리탄 시험"
+
+#. Key:	Wave.TWIN CORES
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.TWIN CORES"
+msgid "TWIN CORES"
+msgstr "쌍둥이 코어"
+
+#. Key:	TutorialBatAttackObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(108)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(108)
+msgctxt "ReflectionLabTutorial,TutorialBatAttackObjective"
+msgid "GET CLOSE AND LEFT-CLICK TO HIT WITH YOUR BAT"
+msgstr "적에게 다가가 마우스 왼쪽 버튼으로 방망이를 휘두르세요"
+
+#. Key:	ChamberBossEntryOpen
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(117)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(117)
+msgctxt "ReflectionLab,ChamberBossEntryOpen"
+msgid "ENTER THE BOSS ROOM"
+msgstr "보스 방으로 들어가세요"
+
+#. Key:	ChamberMirrorDeployment
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(121)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(121)
+msgctxt "ReflectionLab,ChamberMirrorDeployment"
+msgid "REFLECTION WALLS DEPLOYING"
+msgstr "반사벽 전개 중"
+
+#. Key:	ExplosiveChamberExposed
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(131)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(131)
+msgctxt "ReflectionLab,ExplosiveChamberExposed"
+msgid "CORE EXPOSED  /  GET CLOSE AND SWING"
+msgstr "코어 노출 / 다가가 방망이로 공격하세요"
+
+#. Key:	ExplosiveChamber
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(133)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(133)
+msgctxt "ReflectionLab,ExplosiveChamber"
+msgid "EXPLOSION  /  PARRY THE BLUE-LANE BOMBS"
+msgstr "폭발 / 파란 통로의 폭발탄을 패리하세요"
+
+#. Key:	RhythmChamber
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(135)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(135)
+msgctxt "ReflectionLab,RhythmChamber"
+msgid "RHYTHM  /  PARRY BLUE LANES, ROLL THROUGH RED"
+msgstr "리듬 / 파란 통로에서는 패리, 붉은 통로에서는 구르기"
+
+#. Key:	CrossfireChamber
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(137)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(137)
+msgctxt "ReflectionLab,CrossfireChamber"
+msgid "CROSSFIRE  /  USE COVER, RETURN FIRE"
+msgstr "교차 사격 / 엄폐물을 활용해 탄환을 돌려보내세요"
+
+#. Key:	FinalChamber
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(139)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(139)
+msgctxt "ReflectionLab,FinalChamber"
+msgid "FINAL TEST  /  DODGE THE BEAM AND RETURN TURRET FIRE"
+msgstr "최종 실험 / 레이저를 피하고 포대의 탄환을 돌려보내세요"
+
+#. Key:	TwinCrossReturn
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(143)
+#: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(143)
+msgctxt "ReflectionLab,TwinCrossReturn"
+msgid "TWIN CORES  /  RETURN EACH SHOT TO THE OTHER CORE"
+msgstr "쌍둥이 코어 / 각 코어의 탄환을 반대편 코어에 맞히세요"
+
+#. Key:	SupportOffline
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(191)
+#: Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(191)
+msgctxt "ReflectionLabExperiments,SupportOffline"
+msgid "SUPPORT OFFLINE"
+msgstr "지원 연결 해제"
+
+#. Key:	DestroySupport
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(197)
+#: Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(197)
+msgctxt "ReflectionLabExperiments,DestroySupport"
+msgid "DESTROY CYAN SUPPORT TO REMOVE PURPLE SHIELDS"
+msgstr "청록색 지원 유닛을 처치해 보라색 배리어를 해제하세요"
+
+#. Key:	SupportActive
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(198)
+#: Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(198)
+msgctxt "ReflectionLabExperiments,SupportActive"
+msgid "CYAN MARKER: SUPPORT LINK ACTIVE"
+msgstr "청록색 표식 / 지원 연결 활성화"
+
+#. Key:	AmberZone
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(204)
+#: Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(204)
+msgctxt "ReflectionLabExperiments,AmberZone"
+msgid "AMBER ZONE: RELOCATE BEFORE ACTIVATION"
+msgstr "호박색 구역 / 활성화되기 전에 벗어나세요"
+
+#. Key:	RedZone
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(205)
+#: Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(205)
+msgctxt "ReflectionLabExperiments,RedZone"
+msgid "RED ZONE ACTIVE - CENTER LANE SAFE"
+msgstr "붉은 구역 활성화 / 중앙 통로는 안전합니다"
+
+#. Key:	TitleAndHint
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(207)
+#: Source/ReflectionLab/Private/Framework/RLArenaVariationComponent.cpp(207)
+msgctxt "ReflectionLabExperiments,TitleAndHint"
+msgid "{0}\n{1}"
+msgstr "{0}\n{1}"
+
+#. Key:	RefractionHint
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLBallisticsExperimentComponent.cpp(195)
+#: Source/ReflectionLab/Private/Framework/RLBallisticsExperimentComponent.cpp(195)
+msgctxt "ReflectionLabExperiments,RefractionHint"
+msgid "BLUE GATE: SHOTS TURN - RETURNS TOO"
+msgstr "파란 게이트를 지나면 탄환의 방향이 꺾입니다. 반사탄도 적용됩니다"
+
+#. Key:	ReturnFilterHint
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLBallisticsExperimentComponent.cpp(197)
+#: Source/ReflectionLab/Private/Framework/RLBallisticsExperimentComponent.cpp(197)
+msgctxt "ReflectionLabExperiments,ReturnFilterHint"
+msgid "PARRY THROUGH AMBER FIELDS TO PIERCE CYAN FILTERS"
+msgstr "호박색 구역에서 반사탄을 가속해 청록색 차단벽을 통과하세요"
+
+#. Key:	AccelerationHint
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLBallisticsExperimentComponent.cpp(198)
+#: Source/ReflectionLab/Private/Framework/RLBallisticsExperimentComponent.cpp(198)
+msgctxt "ReflectionLabExperiments,AccelerationHint"
+msgid "AMBER FIELD: SHOTS ACCELERATE - RETURNS TOO"
+msgstr "호박색 구역에서 탄환이 가속됩니다. 반사탄도 적용됩니다"
+
+#. Key:	NextChamberSign
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLChamberExitComponent.cpp(121)
+#: Source/ReflectionLab/Private/Framework/RLChamberExitComponent.cpp(121)
+msgctxt "ReflectionLabWorld,NextChamberSign"
+msgid "NEXT CHAMBER  >"
+msgstr "다음 실험실  >"
+
+#. Key:	TurretCrossfire
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(302)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(302)
+msgctxt "ReflectionLab,TurretCrossfire"
+msgid "CROSSFIRE\nPARRY TURRET SHOTS AROUND COVER"
+msgstr "교차 사격\n엄폐물을 피해 포대의 탄환을 패리하세요"
+
+#. Key:	UpperLane
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(309)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(309)
+msgctxt "ReflectionLabExperiments,UpperLane"
+msgid "UPPER LANE OPEN"
+msgstr "상단 통로 개방"
+
+#. Key:	LowerLane
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(310)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(310)
+msgctxt "ReflectionLabExperiments,LowerLane"
+msgid "LOWER LANE OPEN"
+msgstr "하단 통로 개방"
+
+#. Key:	LastLane
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(311)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(311)
+msgctxt "ReflectionLabExperiments,LastLane"
+msgid "LAST ENEMY LANE HELD OPEN"
+msgstr "마지막 적이 있는 통로 개방 유지"
+
+#. Key:	ChangingLanes
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(313)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(313)
+msgctxt "ReflectionLabExperiments,ChangingLanes"
+msgid "LANES SWITCHING SOON"
+msgstr "곧 열린 통로가 바뀝니다"
+
+#. Key:	MoveToReturn
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(314)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(314)
+msgctxt "ReflectionLabExperiments,MoveToReturn"
+msgid "MOVE TO RETURN FIRE"
+msgstr "위치를 옮겨 탄환을 돌려보내세요"
+
+#. Key:	LaneStatus
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(315)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(315)
+msgctxt "ReflectionLabExperiments,LaneStatus"
+msgid "{0}\n{1} - {2}"
+msgstr "{0}\n{1} / {2}"
+
+#. Key:	ShiftingWalls
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(319)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(319)
+msgctxt "ReflectionLabExperiments,ShiftingWalls"
+msgid "{0}\nSHIFTING WALLS - FIND AN OPEN FIRING LANE"
+msgstr "{0}\n벽 이동 중 / 탄환이 지나갈 통로를 찾으세요"
+
+#. Key:	RightCover
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(323)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(323)
+msgctxt "ReflectionLabExperiments,RightCover"
+msgid "RIGHT COVER - LEFT LANE EXPOSED"
+msgstr "오른쪽 엄폐 가능 / 왼쪽 통로 노출"
+
+#. Key:	LeftCover
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(324)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(324)
+msgctxt "ReflectionLabExperiments,LeftCover"
+msgid "LEFT COVER - RIGHT LANE EXPOSED"
+msgstr "왼쪽 엄폐 가능 / 오른쪽 통로 노출"
+
+#. Key:	ChangingShutters
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(326)
+#: Source/ReflectionLab/Private/Framework/RLCrossfireExperimentComponent.cpp(326)
+msgctxt "ReflectionLabExperiments,ChangingShutters"
+msgid "SHUTTERS CHANGING - KEEP CLEAR"
+msgstr "차단벽 이동 중 / 통로에서 벗어나세요"
+
+#. Key:	RallyCoreExposed
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(875)
+#: Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(875)
+msgctxt "ReflectionLab,RallyCoreExposed"
+msgid "CORE EXPOSED  /  GET CLOSE AND SWING"
+msgstr "코어 노출 / 다가가 방망이로 공격하세요"
+
+#. Key:	RallyOpeningCue
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(879)
+#: Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(879)
+msgctxt "ReflectionLab,RallyOpeningCue"
+msgid "PARRY THE PURPLE SHOT"
+msgstr "보라색 탄환을 패리하세요"
+
+#. Key:	RallyOrdinaryCombat
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(883)
+#: Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(883)
+msgctxt "ReflectionLab,RallyOrdinaryCombat"
+msgid "PARRY THE SHOTS  /  ROLL THROUGH THE RING"
+msgstr "탄환은 패리하고 고리는 굴러서 피하세요"
+
+#. Key:	RallyOverloadProgress
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(885)
+#: Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp(885)
+msgctxt "ReflectionLab,RallyOverloadProgress"
+msgid "OVERLOAD {0}/{1}  /  RETURN THE SAME SHOT"
+msgstr "과부하 {0}/{1} / 같은 탄환을 돌려보내세요"
+
+#. Key:	MirrorArenaHint
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLMirrorArenaComponent.cpp(227)
+#: Source/ReflectionLab/Private/Framework/RLMirrorArenaComponent.cpp(227)
+msgctxt "ReflectionLabExperiments,MirrorArenaHint"
+msgid "{0}\nBLUE WALL REFLECTS SHOTS - AIM RETURNS VIA THE MIRROR"
+msgstr "{0}\n파란 벽은 탄환을 반사합니다. 벽을 이용해 반사탄을 조준하세요"
+
+#. Key:	RoundRewardTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(119)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(119)
+msgctxt "ReflectionLabTutorial,RoundRewardTitle"
+msgid "ROUND CLEAR — CHOOSE A REWARD"
+msgstr "라운드 완료 · 보상 선택"
+
+#. Key:	TrainingRoomRewardBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(121)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(121)
+msgctxt "ReflectionLabTutorial,TrainingRoomRewardBody"
+msgid "Choose an upgrade to carry into the next experiment.\nThe exit opens after you select a card."
+msgstr "다음 실험에 가져갈 강화를 선택하세요.\n카드를 선택하면 출구가 열립니다."
+
+#. Key:	RoundRewardBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(123)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(123)
+msgctxt "ReflectionLabTutorial,RoundRewardBody"
+msgid "After clearing a round, choose one of three reward cards.\nThe selected upgrade lasts for the rest of that run.\nClose this message and select a card to finish the tutorial.\nTutorial upgrades reset when you start the main game."
+msgstr "라운드를 마치면 보상 카드 세 장 중 하나를 선택하세요.\n선택한 강화는 현재 도전이 끝날 때까지 유지됩니다.\n이 안내를 닫고 카드를 골라 튜토리얼을 마치세요.\n본편을 시작하면 튜토리얼에서 얻은 강화는 초기화됩니다."
+
+#. Key:	RollTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(140)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(140)
+msgctxt "ReflectionLabTutorial,RollTitle"
+msgid "DODGE ROLL"
+msgstr "구르기"
+
+#. Key:	RollBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(141)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(141)
+msgctxt "ReflectionLabTutorial,RollBody"
+msgid "Hold WASD and press SPACE to roll in that movement direction.\nWithout movement input, you roll forward in the direction you face.\nYou are invulnerable while rolling.\nClose this message and complete one roll to continue."
+msgstr "WASD로 방향을 입력한 채 스페이스바를 누르면 이동 방향으로 구릅니다.\n이동 입력이 없으면 바라보는 방향으로 구릅니다.\n구르는 동안은 피해를 받지 않습니다.\n안내를 닫고 한 번 구르세요."
+
+#. Key:	CloseParryTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(159)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(159)
+msgctxt "ReflectionLabTutorial,CloseParryTitle"
+msgid "CLOSE-RANGE PARRY"
+msgstr "근접 패리"
+
+#. Key:	CloseParryBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(160)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(160)
+msgctxt "ReflectionLabTutorial,CloseParryBody"
+msgid "Let a projectile get close to your character before parrying.\nA close-range parry returns a faster, larger shot with extra piercing.\nDistance is measured from you to the projectile, not to the enemy.\nGuard shots still cannot damage enemies or pierce."
+msgstr "탄환이 캐릭터 가까이 왔을 때 패리하세요.\n근접 패리한 탄환은 더 크고 빠르며, 더 많은 적을 관통합니다.\n캐릭터와 탄환 사이의 거리를 기준으로 판정합니다.\n가드탄은 적에게 피해를 주거나 관통할 수 없습니다."
+
+#. Key:	MovementTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(169)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(169)
+msgctxt "ReflectionLabTutorial,MovementTitle"
+msgid "MOVE & AIM"
+msgstr "이동과 조준"
+
+#. Key:	MovementBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(170)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(170)
+msgctxt "ReflectionLabTutorial,MovementBody"
+msgid "Use WASD to move. Your character faces the mouse cursor.\nMove and move the mouse after closing this message to continue."
+msgstr "WASD로 이동하세요. 캐릭터는 마우스 커서 쪽을 바라봅니다.\n안내를 닫고 캐릭터와 마우스를 움직이세요."
+
+#. Key:	ChooseRewardObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(18)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(18)
+msgctxt "ReflectionLabTutorial,ChooseRewardObjective"
+msgid "Choose a reward card"
+msgstr "보상 카드를 선택하세요"
+
+#. Key:	RingTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(215)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(215)
+msgctxt "ReflectionLabTutorial,RingTitle"
+msgid "UNPARRYABLE RING"
+msgstr "패리할 수 없는 고리"
+
+#. Key:	RingBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(216)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(216)
+msgctxt "ReflectionLabTutorial,RingBody"
+msgid "The expanding red ring cannot be parried.\nOnly the ring's band deals damage; the inside is safe.\nHold WASD toward the other side and press SPACE to roll through it.\nSuccessfully avoid the ring while rolling to continue."
+msgstr "퍼지는 붉은 고리는 패리할 수 없습니다.\n고리의 테두리에만 피해 판정이 있어 안쪽은 안전합니다.\nWASD로 고리 너머를 향하며 스페이스바를 눌러 통과하세요.\n구르기로 고리를 한 번 피하세요."
+
+#. Key:	TutorialShieldTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(227)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(227)
+msgctxt "ReflectionLabTutorial,TutorialShieldTitle"
+msgid "BREAK THE BARRIER"
+msgstr "배리어 파괴"
+
+#. Key:	TutorialShieldBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(228)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(228)
+msgctxt "ReflectionLabTutorial,TutorialShieldBody"
+msgid "Parry a shot back at the enemy to break its barrier.\nOnce the barrier is down, get close to hit the enemy directly with your bat."
+msgstr "적의 탄환을 되받아쳐 배리어를 깨세요.\n배리어가 깨지면 가까이 다가가 방망이로 직접 공격할 수 있습니다."
+
+#. Key:	TutorialFinisherTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(234)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(234)
+msgctxt "ReflectionLabTutorial,TutorialFinisherTitle"
+msgid "BAT ATTACK"
+msgstr "방망이 공격"
+
+#. Key:	TutorialFinisherBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(235)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(235)
+msgctxt "ReflectionLabTutorial,TutorialFinisherBody"
+msgid "Get close, aim at the enemy, and left-click to hit it directly with your bat.\nLand one bat hit to practice. Then you can finish with the bat or reflected shots."
+msgstr "적에게 다가가 조준한 뒤 마우스 왼쪽 버튼을 눌러 방망이로 직접 공격하세요.\n방망이 공격을 한 번 명중시키세요. 이후 방망이나 반사탄으로 적을 처치할 수 있습니다."
+
+#. Key:	MoveObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(27)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(27)
+msgctxt "ReflectionLabTutorial,MoveObjective"
+msgid "Move with WASD and aim with the mouse"
+msgstr "WASD로 이동하고 마우스로 조준하세요"
+
+#. Key:	ParryTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(280)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(280)
+msgctxt "ReflectionLabTutorial,ParryTitle"
+msgid "PARRY"
+msgstr "패리"
+
+#. Key:	ParryBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(281)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(281)
+msgctxt "ReflectionLabTutorial,ParryBody"
+msgid "Press Left Mouse Button to reflect projectiles in front of you.\nThe inner zone is a normal parry; the outer ring is a perfect parry."
+msgstr "마우스 왼쪽 버튼을 눌러 정면의 탄환을 되받아치세요.\n안쪽 범위에서는 일반 패리, 바깥쪽 고리에서는 퍼펙트 패리가 발동합니다."
+
+#. Key:	ExplosiveTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(292)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(292)
+msgctxt "ReflectionLabTutorial,ExplosiveTitle"
+msgid "EXPLOSIVE — PARRY"
+msgstr "폭발탄 패리"
+
+#. Key:	ExplosiveBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(293)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(293)
+msgctxt "ReflectionLabTutorial,ExplosiveBody"
+msgid "Parry the blinking red shot to turn it into your bomb.\nIt keeps its speed; only speed rewards make it faster.\nIt explodes on enemy contact or when its restarted timer ends.\nThe practice enemy takes no damage. Parry one to continue."
+msgstr "깜빡이는 붉은 탄환을 패리하면 내 폭발탄이 됩니다.\n반사해도 속도는 유지되며 속도 강화로 더 빨라집니다.\n적에게 닿거나 새로 시작된 타이머가 끝나면 폭발합니다.\n연습용 적은 피해를 받지 않습니다. 폭발탄을 한 번 패리하세요."
+
+#. Key:	RollObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(30)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(30)
+msgctxt "ReflectionLabTutorial,RollObjective"
+msgid "Press Space to dodge roll"
+msgstr "스페이스바를 눌러 구르세요"
+
+#. Key:	RallyTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(303)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(303)
+msgctxt "ReflectionLabTutorial,RallyTitle"
+msgid "RALLY — HOMING RETURN"
+msgstr "랠리탄 / 유도 반사"
+
+#. Key:	RallyBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(304)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(304)
+msgctxt "ReflectionLabTutorial,RallyBody"
+msgid "Rally shots bounce between enemies before coming toward you.\nParry one to make it home toward the nearest enemy.\nIf that enemy disappears, it seeks another; with none, it flies straight.\nSuccessfully parry one to continue."
+msgstr "랠리탄은 적들 사이를 오간 뒤 플레이어에게 날아옵니다.\n패리하면 가장 가까운 적을 추적합니다.\n표적이 사라지면 다른 적을 추적하고 적이 없으면 직진합니다.\n랠리탄을 한 번 패리하세요."
+
+#. Key:	GuardTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(313)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(313)
+msgctxt "ReflectionLabTutorial,GuardTitle"
+msgid "GUARD SHOT"
+msgstr "가드탄"
+
+#. Key:	GuardBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(314)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(314)
+msgctxt "ReflectionLabTutorial,GuardBody"
+msgid "You can parry this projectile, but it cannot damage enemies.\nUse it defensively to keep your combo alive."
+msgstr "가드탄은 패리할 수 있지만 적에게 피해를 주지 못합니다.\n공격을 막고 콤보를 이어가는 데 활용하세요."
+
+#. Key:	ParryObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(33)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(33)
+msgctxt "ReflectionLabTutorial,ParryObjective"
+msgid "Left-click to parry a shot"
+msgstr "마우스 왼쪽 버튼으로 탄환을 패리하세요"
+
+#. Key:	PerfectObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(36)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(36)
+msgctxt "ReflectionLabTutorial,PerfectObjective"
+msgid "Parry a shot in the outer ring"
+msgstr "바깥쪽 고리 범위에서 탄환을 패리하세요"
+
+#. Key:	CloseRangeObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(39)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(39)
+msgctxt "ReflectionLabTutorial,CloseRangeObjective"
+msgid "Parry a shot at close range"
+msgstr "탄환을 가까이 끌어들여 패리하세요"
+
+#. Key:	ExplosiveObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(42)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(42)
+msgctxt "ReflectionLabTutorial,ExplosiveObjective"
+msgid "Parry an explosive shot"
+msgstr "폭발탄을 패리하세요"
+
+#. Key:	RallyObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(45)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(45)
+msgctxt "ReflectionLabTutorial,RallyObjective"
+msgid "Parry a rally shot"
+msgstr "랠리탄을 패리하세요"
+
+#. Key:	PerfectParryTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(460)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(460)
+msgctxt "ReflectionLabTutorial,PerfectParryTitle"
+msgid "PERFECT PARRY"
+msgstr "퍼펙트 패리"
+
+#. Key:	PerfectParryBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(461)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(461)
+msgctxt "ReflectionLabTutorial,PerfectParryBody"
+msgid "Parry a projectile in the outer ring to perform a perfect parry.\nA perfect parry splits the reflected shot into three projectiles and covers a wider area."
+msgstr "바깥쪽 고리 범위에서 탄환을 패리하면 퍼펙트 패리가 발동합니다.\n반사탄이 세 갈래로 나뉘어 넓은 범위를 공격합니다."
+
+#. Key:	ComboObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(50)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(50)
+msgctxt "ReflectionLabTutorial,ComboObjective"
+msgid "Parry two shots in a row"
+msgstr "탄환을 두 번 연속 패리하세요"
+
+#. Key:	RingObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(53)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(53)
+msgctxt "ReflectionLabTutorial,RingObjective"
+msgid "Roll through the red ring"
+msgstr "굴러서 붉은 고리를 통과하세요"
+
+#. Key:	ShieldObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(57)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(57)
+msgctxt "ReflectionLabTutorial,ShieldObjective"
+msgid "Return a shot to break the barrier"
+msgstr "탄환을 되받아쳐 배리어를 깨세요"
+
+#. Key:	ComboTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(580)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(580)
+msgctxt "ReflectionLabTutorial,ComboTitle"
+msgid "BUILD THE COMBO"
+msgstr "콤보 쌓기"
+
+#. Key:	ComboBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(581)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(581)
+msgctxt "ReflectionLabTutorial,ComboBody"
+msgid "Your combo continues until you miss a swing.\nReach 3, 5, and 8 consecutive parries to trigger stronger rewards."
+msgstr "헛스윙하기 전까지 콤보가 이어집니다.\n3회, 5회, 8회 연속 패리에 성공하면 더 강한 효과를 얻습니다."
+
+#. Key:	FinishObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(62)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(62)
+msgctxt "ReflectionLabTutorial,FinishObjective"
+msgid "Defeat the enemy"
+msgstr "적을 처치하세요"
+
+#. Key:	SelectedLanguage
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(48)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(48)
+msgctxt "ReflectionLabLanguage,SelectedLanguage"
+msgid "Language: {0}"
+msgstr "언어: {0}"
+
+#. Key:	TutorialButton
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(102)
+#: Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(102)
+msgctxt "ReflectionLabMainMenu,TutorialButton"
+msgid "TUTORIAL"
+msgstr "튜토리얼"
+
+#. Key:	StartGameButton
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(110)
+#: Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(110)
+msgctxt "ReflectionLabMainMenu,StartGameButton"
+msgid "START GAME"
+msgstr "게임 시작"
+
+#. Key:	OptionsButton
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(118)
+#: Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(118)
+msgctxt "ReflectionLabMainMenu,OptionsButton"
+msgid "OPTIONS"
+msgstr "설정"
+
+#. Key:	ExitGameButton
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(126)
+#: Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(126)
+msgctxt "ReflectionLabMainMenu,ExitGameButton"
+msgid "EXIT GAME"
+msgstr "종료"
+
+#. Key:	OptionsBack
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(146)
+#: Source/ReflectionLab/Private/UI/RLMainMenuWidget.cpp(146)
+msgctxt "ReflectionLabMainMenu,OptionsBack"
+msgid "BACK"
+msgstr "뒤로"
+
+#. Key:	ComboBreak
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(109)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(109)
+msgctxt "ReflectionLabCombo,ComboBreak"
+msgid "COMBO BREAK"
+msgstr "콤보 끊김"
+
+#. Key:	PerfectClose
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(144)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(144)
+msgctxt "ReflectionLabCombo,PerfectClose"
+msgid "PERFECT CLOSE!"
+msgstr "퍼펙트 근접 패리!"
+
+#. Key:	Perfect
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(148)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(148)
+msgctxt "ReflectionLabCombo,Perfect"
+msgid "PERFECT!"
+msgstr "퍼펙트 패리!"
+
+#. Key:	Close
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(152)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(152)
+msgctxt "ReflectionLabCombo,Close"
+msgid "CLOSE!"
+msgstr "근접 패리!"
+
+#. Key:	Multi
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(157)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(157)
+msgctxt "ReflectionLabCombo,Multi"
+msgid "MULTI PARRY x{0}"
+msgstr "멀티 패리 x{0}"
+
+#. Key:	PairedFeedback
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(159)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(159)
+msgctxt "ReflectionLabCombo,PairedFeedback"
+msgid "{0}  |  {1}"
+msgstr "{0}  |  {1}"
+
+#. Key:	Count
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(173)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(173)
+msgctxt "ReflectionLabCombo,Count"
+msgid "{0} COMBO"
+msgstr "{0} 콤보"
+
+#. Key:	OverdriveReady
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(223)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(223)
+msgctxt "ReflectionLabCombo,OverdriveReady"
+msgid "OVERDRIVE READY"
+msgstr "오버드라이브 준비 완료"
+
+#. Key:	Milestone
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(227)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(227)
+msgctxt "ReflectionLabCombo,Milestone"
+msgid "MILESTONE!"
+msgstr "목표 달성!"
+
+#. Key:	NextMilestone
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(231)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(231)
+msgctxt "ReflectionLabCombo,NextMilestone"
+msgid "NEXT: {0}"
+msgstr "다음 목표 {0}"
+
+#. Key:	PowerLevel
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(85)
+#: Source/ReflectionLab/Private/UI/RLParryComboWidget.cpp(85)
+msgctxt "ReflectionLabCombo,PowerLevel"
+msgid "POWER LEVEL {0}"
+msgstr "파워 레벨 {0}"
+
+#. Key:	Resume
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(202)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(202)
+msgctxt "ReflectionLabPause,Resume"
+msgid "RESUME"
+msgstr "계속하기"
+
+#. Key:	Restart
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(203)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(203)
+msgctxt "ReflectionLabPause,Restart"
+msgid "RESTART RUN"
+msgstr "다시 시작"
+
+#. Key:	MainMenu
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(204)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(204)
+msgctxt "ReflectionLabPause,MainMenu"
+msgid "BACK TO MAIN MENU"
+msgstr "메인 메뉴로"
+
+#. Key:	Confirm
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(211)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(211)
+msgctxt "ReflectionLabPause,Confirm"
+msgid "CONFIRM"
+msgstr "확인"
+
+#. Key:	Cancel
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(212)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(212)
+msgctxt "ReflectionLabPause,Cancel"
+msgid "CANCEL"
+msgstr "취소"
+
+#. Key:	NoModules
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(41)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(41)
+msgctxt "ReflectionLabPause,NoModules"
+msgid "No modules acquired yet."
+msgstr "아직 획득한 모듈이 없습니다"
+
+#. Key:	ModuleEntry
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(46)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(46)
+msgctxt "ReflectionLabPause,ModuleEntry"
+msgid "{0}  x{1}\n{2}"
+msgstr "{0}  x{1}\n{2}"
+
+#. Key:	AcquiredModules
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(49)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(49)
+msgctxt "ReflectionLabPause,AcquiredModules"
+msgid "ACQUIRED MODULES\n\n{0}"
+msgstr "획득한 모듈\n\n{0}"
+
+#. Key:	Paused
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(56)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(56)
+msgctxt "ReflectionLabPause,Paused"
+msgid "PAUSED"
+msgstr "일시정지"
+
+#. Key:	ResumeHint
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(57)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(57)
+msgctxt "ReflectionLabPause,ResumeHint"
+msgid "Press ESC to resume."
+msgstr "ESC 키를 눌러 계속하세요"
+
+#. Key:	RestartTitle
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(71)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(71)
+msgctxt "ReflectionLabPause,RestartTitle"
+msgid "RESTART RUN?"
+msgstr "다시 시작할까요?"
+
+#. Key:	MainMenuTitle
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(72)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(72)
+msgctxt "ReflectionLabPause,MainMenuTitle"
+msgid "BACK TO MAIN MENU?"
+msgstr "메인 메뉴로 돌아갈까요?"
+
+#. Key:	ProgressWarning
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(76)
+#: Source/ReflectionLab/Private/UI/RLPauseMenuWidget.cpp(76)
+msgctxt "ReflectionLabPause,ProgressWarning"
+msgid "Your current run progress and rewards will be lost.\nAre you sure?"
+msgstr "현재 진행 상황과 보상이 사라집니다.\n계속할까요?"
+
+#. Key:	Health
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLPlayerHealthWidget.cpp(140)
+#: Source/ReflectionLab/Private/UI/RLPlayerHealthWidget.cpp(140)
+msgctxt "ReflectionLabHUD,Health"
+msgid "HP"
+msgstr "체력"
+
+#. Key:	ModuleType
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRewardSelectionWidget.cpp(171)
+#: Source/ReflectionLab/Private/UI/RLRewardSelectionWidget.cpp(171)
+msgctxt "ReflectionLabRewards,ModuleType"
+msgid "REFLECTION PROTOCOL"
+msgstr "반사 프로토콜"
+
+#. Key:	SelectPrompt
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRewardSelectionWidget.cpp(200)
+#: Source/ReflectionLab/Private/UI/RLRewardSelectionWidget.cpp(200)
+msgctxt "ReflectionLabRewards,SelectPrompt"
+msgid "CLICK TO SELECT"
+msgstr "클릭하여 선택"
+
+#. Key:	CalibrationReward
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRewardSelectionWidget.cpp(74)
+#: Source/ReflectionLab/Private/UI/RLRewardSelectionWidget.cpp(74)
+msgctxt "ReflectionLab,CalibrationReward"
+msgid "CALIBRATION COMPLETE\nSELECT ONE CORRECTION MODULE"
+msgstr "보정 완료\n강화 모듈 하나를 선택하세요"
+
+#. Key:	InvincibilityOn
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(147)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(147)
+msgctxt "ReflectionLab,InvincibilityOn"
+msgid "INVINCIBILITY: ON [P]"
+msgstr ""
+
+#. Key:	InvincibilityOff
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(148)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(148)
+msgctxt "ReflectionLab,InvincibilityOff"
+msgid "INVINCIBILITY: OFF [P]"
+msgstr ""
+
+#. Key:	Retry
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(311)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(311)
+msgctxt "ReflectionLabHUD,Retry"
+msgid "RETRY"
+msgstr "다시 도전"
+
+#. Key:	MainMenu
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(326)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(326)
+msgctxt "ReflectionLabHUD,MainMenu"
+msgid "MAIN MENU"
+msgstr "메인 메뉴"
+
+#. Key:	Tutorial
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(365)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(365)
+msgctxt "ReflectionLabHUD,Tutorial"
+msgid "TUTORIAL"
+msgstr "튜토리얼"
+
+#. Key:	EndlessRound
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(367)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(367)
+msgctxt "ReflectionLabHUD,EndlessRound"
+msgid "TEST {0}"
+msgstr "실험 {0}"
+
+#. Key:	RoundCounter
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(368)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(368)
+msgctxt "ReflectionLabHUD,RoundCounter"
+msgid "TEST {0} / {1}"
+msgstr "실험 {0} / {1}"
+
+#. Key:	ConfirmEndSession
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(451)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(451)
+msgctxt "ReflectionLabHUD,ConfirmEndSession"
+msgid "EXIT GAME?\nYour current run will end."
+msgstr "게임을 종료할까요?\n현재 실험이 종료됩니다."
+
+#. Key:	ContinueEndlessMessage
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(452)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(452)
+msgctxt "ReflectionLabHUD,ContinueEndlessMessage"
+msgid "VALIDATION COMPLETE\nRepeatability requires further testing.\nContinue with your modules in Endless Mode?"
+msgstr "검증 완료\n재현성을 확인하려면 추가 실험이 필요합니다.\n현재 모듈을 가지고 무한 모드를 계속할까요?"
+
+#. Key:	Cancel
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(456)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(456)
+msgctxt "ReflectionLabHUD,Cancel"
+msgid "CANCEL"
+msgstr "취소"
+
+#. Key:	ContinueEndless
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(456)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(456)
+msgctxt "ReflectionLabHUD,ContinueEndless"
+msgid "CONTINUE ENDLESS MODE"
+msgstr "무한 모드 계속"
+
+#. Key:	ConfirmExit
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(461)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(461)
+msgctxt "ReflectionLabHUD,ConfirmExit"
+msgid "CONFIRM EXIT"
+msgstr "종료 확인"
+
+#. Key:	ExitGame
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(461)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(461)
+msgctxt "ReflectionLabHUD,ExitGame"
+msgid "EXIT GAME"
+msgstr "게임 종료"
+
+#. Key:	TutorialResult
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(469)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(469)
+msgctxt "ReflectionLabHUD,TutorialResult"
+msgid "TUTORIAL COMPLETE — REWARD ACQUIRED\nChoose a reward after each cleared round to strengthen your run.\nStart the main run or return to the main menu."
+msgstr "튜토리얼 완료 · 보상 획득\n라운드를 마칠 때마다 보상 하나를 골라 강화할 수 있습니다.\n본편을 시작하거나 메인 메뉴로 돌아가세요."
+
+#. Key:	StartGame
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(473)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(473)
+msgctxt "ReflectionLabHUD,StartGame"
+msgid "START GAME"
+msgstr "게임 시작"
+
+#. Key:	FailureHeader
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(479)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(479)
+msgctxt "ReflectionLabHUD,FailureHeader"
+msgid "SUBJECT LOST. EQUIPMENT NOMINAL."
+msgstr "피험자 손실. 장비는 정상입니다."
+
+#. Key:	ResultHeader
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(479)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(479)
+msgctxt "ReflectionLabHUD,ResultHeader"
+msgid "SESSION RECORDED."
+msgstr "실험 기록 완료."
+
+#. Key:	EndlessResults
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(483)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(483)
+msgctxt "ReflectionLabHUD,EndlessResults"
+msgid "{0}\nTESTS PASSED  {1}\nBEST COMBO  {2}"
+msgstr "{0}\n통과한 실험  {1}\n최고 콤보  {2}"
+
+#. Key:	Results
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(484)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(484)
+msgctxt "ReflectionLabHUD,Results"
+msgid "{0}\nTESTS  {1} / {2}\nBEST COMBO  {3}"
+msgstr "{0}\n실험  {1} / {2}\n최고 콤보  {3}"
+
+#. Key:	EnemyCounter
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(550)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(550)
+msgctxt "ReflectionLabHUD,EnemyCounter"
+msgid "ENEMIES  {0}"
+msgstr "남은 적  {0}"
+
+#. Key:	WaveCounter
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(591)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(591)
+msgctxt "ReflectionLabHUD,WaveCounter"
+msgid "WAVE {0} / {1}  {2}"
+msgstr "웨이브 {0} / {1}  {2}"
+
+#. Key:	CalibrationReady
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(607)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(607)
+msgctxt "ReflectionLab,CalibrationReady"
+msgid "AWAITING SUBJECT"
+msgstr "피험자 대기 중"
+
+#. Key:	CalibrationStart
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(626)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(626)
+msgctxt "ReflectionLab,CalibrationStart"
+msgid "TEST ACTIVE"
+msgstr "실험 시작"
+
+#. Key:	EnterLinearChamber
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(642)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(642)
+msgctxt "ReflectionLab,EnterLinearChamber"
+msgid "ENTER THE NEXT EXPERIMENT"
+msgstr "다음 실험실로 들어가세요"
+
+#. Key:	LeaveLinearChamber
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(643)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(643)
+msgctxt "ReflectionLab,LeaveLinearChamber"
+msgid "EXIT UNLOCKED"
+msgstr "출구 개방"
+
+#. Key:	WalkToChamberExit
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(644)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(644)
+msgctxt "ReflectionLab,WalkToChamberExit"
+msgid "WALK THROUGH THE CYAN EXIT"
+msgstr "청록색 출구를 통과하세요"
+
+#. Key:	TestPassed
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(651)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(651)
+msgctxt "ReflectionLabHUD,TestPassed"
+msgid "TEST PASSED"
+msgstr "실험 통과"
+
+#. Key:	TutorialComplete
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(651)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(651)
+msgctxt "ReflectionLabHUD,TutorialComplete"
+msgid "TUTORIAL COMPLETE"
+msgstr "튜토리얼 완료"
+
+#. Key:	PreparingChamber
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(658)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(658)
+msgctxt "ReflectionLabHUD,PreparingChamber"
+msgid "PREPARING NEXT CHAMBER  {0}"
+msgstr "다음 실험실 준비 중  {0}"
+
+#. Key:	ValidationComplete
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(671)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(671)
+msgctxt "ReflectionLab,ValidationComplete"
+msgid "VALIDATION COMPLETE"
+msgstr "검증 완료"
+
+#. Key:	SessionComplete
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(676)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(676)
+msgctxt "ReflectionLabHUD,SessionComplete"
+msgid "SESSION COMPLETE"
+msgstr "실험 종료"
+
+#. Key:	SubjectLost
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(682)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(682)
+msgctxt "ReflectionLab,SubjectLost"
+msgid "SUBJECT LOST"
+msgstr "피험자 손실"
+
+#. Key:	BlastDanger
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(783)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(783)
+msgctxt "ReflectionLabHUD,BlastDanger"
+msgid "BLAST DANGER  {0}s"
+msgstr "폭발 위험  {0}초"
+
+#. Key:	ExplosiveIncoming
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(787)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(787)
+msgctxt "ReflectionLabHUD,ExplosiveIncoming"
+msgid "EXPLOSIVE INCOMING  {0}s  {1}m"
+msgstr "폭발탄 접근  {0}초  {1}m"
+
+#. Key:	ClockTime
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(799)
+#: Source/ReflectionLab/Private/UI/RLRunStatusWidget.cpp(799)
+msgctxt "ReflectionLabHUD,ClockTime"
+msgid "{0}:{1}"
+msgstr "{0}:{1}"
+
+#. Key:	ContinueButton
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLTutorialPromptWidget.cpp(101)
+#: Source/ReflectionLab/Private/UI/RLTutorialPromptWidget.cpp(101)
+msgctxt "ReflectionLabTutorial,ContinueButton"
+msgid "CONTINUE"
+msgstr "계속하기"
+
+#. Key:	CrossfireExperiment
+#. SourceLocation:	Source/ReflectionLab/Public/Data/RLArenaExperimentDataAsset.h(105)
+#: Source/ReflectionLab/Public/Data/RLArenaExperimentDataAsset.h(105)
+msgctxt "ReflectionLab,CrossfireExperiment"
+msgid "CROSSFIRE / ALTERNATING SHUTTERS"
+msgstr "교차 사격 / 교대 차단벽"

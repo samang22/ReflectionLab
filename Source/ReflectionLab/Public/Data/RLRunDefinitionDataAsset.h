@@ -95,6 +95,8 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Round")
 	FName RoundName = NAME_None;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Round")
+	FText DisplayName;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Round")
 	bool bIsTutorial = false;

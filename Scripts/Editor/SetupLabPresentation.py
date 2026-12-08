@@ -117,23 +117,21 @@ def box(label, position, dimensions, material):
     return actor
 
 
-def sign(label, text, position, size, floor=False):
+def sign(label, position, size, floor=False):
     actor = next((item for item in actors.get_all_level_actors() if item.get_actor_label() == label), None)
     if not actor:
-        actor = actors.spawn_actor_from_class(unreal.TextRenderActor, unreal.Vector(*position))
+        actor = actors.spawn_actor_from_class(unreal.RLLocalizedSign, unreal.Vector(*position))
+    if not isinstance(actor, unreal.RLLocalizedSign):
+        raise RuntimeError('Expected a localized sign for ' + label)
+    actor.modify()
     actor.set_actor_label(label)
     actor.set_folder_path('Presentation/Lab')
     actor.set_actor_location(unreal.Vector(*position), False, False)
     actor.set_actor_rotation(unreal.Rotator(pitch=90, yaw=-135, roll=0) if floor
                              else unreal.Rotator(pitch=0, yaw=-90, roll=0), False)
-    component = actor.get_component_by_class(unreal.TextRenderComponent)
-    actor.modify()
-    component.modify()
-    component.set_text(text)
-    component.set_world_size(size)
-    component.set_text_render_color(unreal.Color(r=30, g=65, b=70, a=255))
-    component.set_horizontal_alignment(unreal.HorizTextAligment.EHTA_CENTER)
-    component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    actor.set_editor_property('label', unreal.TextLibrary.text_from_string_table('RLContent', 'Sign.' + label))
+    actor.set_editor_property('world_size', size)
+    actor.set_editor_property('label_color', unreal.LinearColor(0.01298, 0.05286, 0.06125, 1))
     actor.set_actor_enable_collision(False)
 
 
@@ -193,9 +191,9 @@ for map_path in MAPS:
     box('Lab_ServiceHatchInset', (1450, 1936, 240), (205, 3, 285), wall_material)
     for x in [-1200, 1200]:
         box('Lab_LightHousing_' + str(x), (x, 1930, 475), (500, 35, 15), white)
-    sign('Lab_ExperimentFloor', 'RL / 01\nREFLECTION VALIDATION', (-650, 750, 1.5), 50, True)
-    sign('Lab_BoundaryFloor', 'AUTHORIZED TEST AREA', (650, -750, 1.5), 28, True)
-    sign('Lab_ObservationLabel', 'OBSERVATION / 01', (0, 1923, 470), 32)
+    sign('Lab_ExperimentFloor', (-650, 750, 1.5), 50, True)
+    sign('Lab_BoundaryFloor', (650, -750, 1.5), 28, True)
+    sign('Lab_ObservationLabel', (0, 1923, 470), 32)
     if not unreal.EditorLoadingAndSavingUtils.save_current_level():
         raise RuntimeError('Cannot save ' + map_path)
     unreal.log('LAB_PRESENTATION_SAVED ' + map_path)

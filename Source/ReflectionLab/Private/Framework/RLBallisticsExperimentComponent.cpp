@@ -191,6 +191,10 @@ void URLBallisticsExperimentComponent::ResetExperiment()
 FText URLBallisticsExperimentComponent::GetStatusText() const
 {
 	if (!Settings) { return FText::GetEmpty(); }
-	return FText::FromString(Settings->DisplayName.ToString() + (Settings->Type == ERLArenaExperimentType::AccelerationField
-		? (Settings->Acceleration.bEnableReturnBarriers ? TEXT("\nPARRY THROUGH AMBER FIELDS TO PIERCE CYAN FILTERS") : TEXT("\nAMBER FIELD: SHOTS ACCELERATE - RETURNS TOO")) : TEXT("\nBLUE GATE: SHOTS TURN - RETURNS TOO")));
+	const FText Hint = Settings->Type != ERLArenaExperimentType::AccelerationField
+		? NSLOCTEXT("ReflectionLabExperiments", "RefractionHint", "BLUE GATE: SHOTS TURN - RETURNS TOO")
+		: Settings->Acceleration.bEnableReturnBarriers
+		? NSLOCTEXT("ReflectionLabExperiments", "ReturnFilterHint", "PARRY THROUGH AMBER FIELDS TO PIERCE CYAN FILTERS")
+		: NSLOCTEXT("ReflectionLabExperiments", "AccelerationHint", "AMBER FIELD: SHOTS ACCELERATE - RETURNS TOO");
+	return FText::Format(NSLOCTEXT("ReflectionLabExperiments", "TitleAndHint", "{0}\n{1}"), Settings->DisplayName, Hint);
 }

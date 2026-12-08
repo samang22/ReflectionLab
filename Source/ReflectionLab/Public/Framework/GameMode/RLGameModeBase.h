@@ -176,6 +176,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Run|Wave")
 	FName GetCurrentWaveName() const { return CurrentWaveName; }
+	FText GetCurrentWaveDisplayName() const { return CurrentWaveDisplayName; }
 
 	UFUNCTION(BlueprintPure, Category = "Run|Wave")
 	int32 GetRemainingEnemyCount() const;
@@ -319,6 +320,7 @@ private:
 	int32 BestParryCombo = 0;
 	FName CurrentPhaseName = NAME_None;
 	FName CurrentWaveName = NAME_None;
+	FText CurrentWaveDisplayName;
 	float NextWaveStartTimeSeconds = 0.0f;
 	bool bWaveTransitionPending = false;
 	bool bWaitingForChamberBossEntry = false;

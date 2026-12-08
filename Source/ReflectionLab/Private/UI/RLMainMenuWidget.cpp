@@ -1,4 +1,5 @@
 #include "UI/RLMainMenuWidget.h"
+#include "UI/RLLanguageSettingsWidget.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -73,7 +74,7 @@ void URLMainMenuWidget::BuildWidgetTree()
 	BackgroundSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
 	BackgroundSlot->SetOffsets(FMargin(0.0f));
 
-	UVerticalBox* MenuContainer = WidgetTree->ConstructWidget<UVerticalBox>(
+	MenuContainer = WidgetTree->ConstructWidget<UVerticalBox>(
 		UVerticalBox::StaticClass(), TEXT("MenuContainer"));
 	UCanvasPanelSlot* MenuSlot = RootCanvas->AddChildToCanvas(MenuContainer);
 	MenuSlot->SetAnchors(FAnchors(0.5f, 0.5f));
@@ -82,7 +83,7 @@ void URLMainMenuWidget::BuildWidgetTree()
 
 	UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(), TEXT("Title"));
-	Title->SetText(LOCTEXT("GameTitle", "REFLECTION LAB"));
+	Title->SetText(FText::AsCultureInvariant(TEXT("Reflection Lab")));
 	Title->SetJustification(ETextJustify::Center);
 	Title->SetColorAndOpacity(FLinearColor(0.2f, 0.85f, 1.0f));
 	Title->SetShadowOffset(FVector2D(4.0f, 4.0f));
@@ -125,17 +126,25 @@ void URLMainMenuWidget::BuildWidgetTree()
 		LOCTEXT("ExitGameButton", "EXIT GAME"));
 	ExitGameButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleExitGameClicked);
 
-	StatusText = WidgetTree->ConstructWidget<UTextBlock>(
-		UTextBlock::StaticClass(), TEXT("StatusText"));
-	StatusText->SetText(FText::GetEmpty());
-	StatusText->SetJustification(ETextJustify::Center);
-	StatusText->SetColorAndOpacity(FLinearColor(1.0f, 0.72f, 0.18f));
-	FSlateFontInfo StatusFont = StatusText->GetFont();
-	StatusFont.Size = 16;
-	StatusText->SetFont(StatusFont);
-	UVerticalBoxSlot* StatusSlot = MenuContainer->AddChildToVerticalBox(StatusText);
-	StatusSlot->SetHorizontalAlignment(HAlign_Center);
-	StatusSlot->SetPadding(FMargin(0.0f, 20.0f, 0.0f, 0.0f));
+	OptionsContainer = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("OptionsContainer"));
+	auto* OptionsSlot = RootCanvas->AddChildToCanvas(OptionsContainer);
+	OptionsSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+	OptionsSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	OptionsSlot->SetAutoSize(true);
+	OptionsContainer->SetVisibility(ESlateVisibility::Collapsed);
+	auto* OptionsTitle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("OptionsTitle"));
+	OptionsTitle->SetText(LOCTEXT("OptionsButton", "OPTIONS"));
+	OptionsTitle->SetColorAndOpacity(FLinearColor(0.2f, 0.85f, 1.0f));
+	FSlateFontInfo OptionsFont = OptionsTitle->GetFont();
+	OptionsFont.Size = 38;
+	OptionsTitle->SetFont(OptionsFont);
+	auto* OptionsTitleSlot = OptionsContainer->AddChildToVerticalBox(OptionsTitle);
+	OptionsTitleSlot->SetHorizontalAlignment(HAlign_Center);
+	OptionsTitleSlot->SetPadding(FMargin(0, 0, 0, 20));
+	LanguageSettings = CreateWidget<URLLanguageSettingsWidget>(GetOwningPlayer());
+	if (LanguageSettings) { OptionsContainer->AddChildToVerticalBox(LanguageSettings)->SetHorizontalAlignment(HAlign_Center); }
+	AddMenuButton(*WidgetTree, *OptionsContainer, TEXT("OptionsBackButton"), TEXT("OptionsBackLabel"), LOCTEXT("OptionsBack", "BACK"))
+		->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleOptionsBackClicked);
 }
 
 void URLMainMenuWidget::HandleTutorialClicked()
@@ -150,12 +159,16 @@ void URLMainMenuWidget::HandleStartGameClicked()
 
 void URLMainMenuWidget::HandleOptionsClicked()
 {
-	if (StatusText)
-	{
-		StatusText->SetText(LOCTEXT(
-			"OptionsComingSoon",
-			"Options will be added in the next UI pass."));
-	}
+	if (!OptionsContainer || !MenuContainer) { return; }
+	if (LanguageSettings) { LanguageSettings->RefreshSelection(); }
+	MenuContainer->SetVisibility(ESlateVisibility::Collapsed);
+	OptionsContainer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+}
+
+void URLMainMenuWidget::HandleOptionsBackClicked()
+{
+	OptionsContainer->SetVisibility(ESlateVisibility::Collapsed);
+	MenuContainer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 }
 
 void URLMainMenuWidget::HandleExitGameClicked()

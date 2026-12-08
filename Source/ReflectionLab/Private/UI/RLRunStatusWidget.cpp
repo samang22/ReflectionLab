@@ -29,6 +29,17 @@
 #include "Framework/PlayerController/RLPlayerController.h"
 #include "Player/RLPlayerCharacter.h"
 
+#define LOCTEXT_NAMESPACE "ReflectionLabHUD"
+
+namespace
+{
+	FText FormatTwoDigits(int32 Value)
+	{
+		const FNumberFormattingOptions Options = FNumberFormattingOptions().SetUseGrouping(false).SetMinimumIntegralDigits(2);
+		return FText::AsNumber(Value, &Options);
+	}
+}
+
 void URLRunStatusWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
@@ -297,7 +308,7 @@ void URLRunStatusWidget::BuildWidgetTree()
 	RestartButtonLabel = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("RestartLabel"));
-	RestartButtonLabel->SetText(FText::FromString(TEXT("RETRY")));
+	RestartButtonLabel->SetText(LOCTEXT("Retry", "RETRY"));
 	RestartButtonLabel->SetJustification(ETextJustify::Center);
 	RestartButton->AddChild(RestartButtonLabel);
 	RestartButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleRestartClicked);
@@ -312,7 +323,7 @@ void URLRunStatusWidget::BuildWidgetTree()
 		UTextBlock::StaticClass(),
 		TEXT("MainMenuLabel"));
 	MainMenuButtonLabel = MainMenuLabel;
-	MainMenuLabel->SetText(FText::FromString(TEXT("MAIN MENU")));
+	MainMenuLabel->SetText(LOCTEXT("MainMenu", "MAIN MENU"));
 	MainMenuLabel->SetJustification(ETextJustify::Center);
 	MainMenuButton->AddChild(MainMenuLabel);
 	MainMenuButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleMainMenuClicked);
@@ -351,14 +362,11 @@ void URLRunStatusWidget::RefreshDisplay()
 	if (RoundText)
 	{
 		RoundText->SetText(BoundGameMode->IsCurrentRoundTutorial() && !BoundGameMode->IsLinearCampaign()
-			? FText::FromString(TEXT("TUTORIAL"))
+			? LOCTEXT("Tutorial", "TUTORIAL")
 			: BoundGameMode->IsEndlessRun()
-			? FText::FromString(FString::Printf(TEXT("TEST %02d"),
-				FMath::Max(1, BoundGameMode->GetCurrentRoundNumber())))
-			: FText::FromString(FString::Printf(
-				TEXT("TEST %02d / %02d"),
-				FMath::Max(1, BoundGameMode->GetCurrentRoundNumber()),
-				FMath::Max(1, RoundCount))));
+			? FText::Format(LOCTEXT("EndlessRound", "TEST {0}"), FormatTwoDigits(FMath::Max(1, BoundGameMode->GetCurrentRoundNumber())))
+			: FText::Format(LOCTEXT("RoundCounter", "TEST {0} / {1}"),
+				FormatTwoDigits(FMath::Max(1, BoundGameMode->GetCurrentRoundNumber())), FormatTwoDigits(FMath::Max(1, RoundCount))));
 	}
 
 	if (PhaseText)
@@ -439,47 +447,45 @@ void URLRunStatusWidget::UpdateResultsPanel()
 
 	if (RunState == ERLRunState::CampaignCleared)
 	{
-		ResultsText->SetText(FText::FromString(bConfirmingClearExit
-			? TEXT("EXIT GAME?\nYour current run will end.")
-			: TEXT("VALIDATION COMPLETE\nRepeatability requires further testing.\nContinue with your modules in Endless Mode?")));
+		ResultsText->SetText(bConfirmingClearExit
+			? LOCTEXT("ConfirmEndSession", "EXIT GAME?\nYour current run will end.")
+			: LOCTEXT("ContinueEndlessMessage", "VALIDATION COMPLETE\nRepeatability requires further testing.\nContinue with your modules in Endless Mode?"));
 		if (RestartButtonLabel)
 		{
-			RestartButtonLabel->SetText(FText::FromString(bConfirmingClearExit
-				? TEXT("CANCEL") : TEXT("CONTINUE ENDLESS MODE")));
+			RestartButtonLabel->SetText(bConfirmingClearExit
+				? LOCTEXT("Cancel", "CANCEL") : LOCTEXT("ContinueEndless", "CONTINUE ENDLESS MODE"));
 		}
 		if (MainMenuButtonLabel)
 		{
-			MainMenuButtonLabel->SetText(FText::FromString(bConfirmingClearExit
-				? TEXT("CONFIRM EXIT") : TEXT("EXIT GAME")));
+			MainMenuButtonLabel->SetText(bConfirmingClearExit
+				? LOCTEXT("ConfirmExit", "CONFIRM EXIT") : LOCTEXT("ExitGame", "EXIT GAME"));
 		}
 		MainMenuButton->SetIsEnabled(true);
 		return;
 	}
-	if (MainMenuButtonLabel) { MainMenuButtonLabel->SetText(FText::FromString(TEXT("MAIN MENU"))); }
+	if (MainMenuButtonLabel) { MainMenuButtonLabel->SetText(LOCTEXT("MainMenu", "MAIN MENU")); }
 	if (RunState == ERLRunState::TutorialCompleted)
 	{
-		ResultsText->SetText(FText::FromString(TEXT(
-			"TUTORIAL COMPLETE — REWARD ACQUIRED\nChoose a reward after each cleared round to strengthen your run.\nStart the main run or return to the main menu.")));
+		ResultsText->SetText(LOCTEXT("TutorialResult",
+			"TUTORIAL COMPLETE — REWARD ACQUIRED\nChoose a reward after each cleared round to strengthen your run.\nStart the main run or return to the main menu."));
 		if (RestartButtonLabel)
 		{
-			RestartButtonLabel->SetText(FText::FromString(TEXT("START GAME")));
+			RestartButtonLabel->SetText(LOCTEXT("StartGame", "START GAME"));
 		}
 	}
 	else
 	{
-		const FString SessionStatus = RunState == ERLRunState::GameOver
-			? TEXT("SUBJECT LOST. EQUIPMENT NOMINAL.\n") : TEXT("SESSION RECORDED.\n");
-		ResultsText->SetText(FText::FromString(SessionStatus + (BoundGameMode->IsEndlessRun()
-			? FString::Printf(TEXT("TESTS PASSED  %d\nBEST COMBO  %d"),
-				BoundGameMode->GetRoundsCleared(), BoundGameMode->GetBestParryCombo())
-			: FString::Printf(
-			TEXT("TESTS  %d / %d\nBEST COMBO  %d"),
-			BoundGameMode->GetRoundsCleared(),
-			BoundGameMode->GetRoundCount(),
-			BoundGameMode->GetBestParryCombo()))));
+		const FText SessionStatus = RunState == ERLRunState::GameOver
+			? LOCTEXT("FailureHeader", "SUBJECT LOST. EQUIPMENT NOMINAL.") : LOCTEXT("ResultHeader", "SESSION RECORDED.");
+		const int32 Cleared = BoundGameMode->GetRoundsCleared();
+		const int32 BestCombo = BoundGameMode->GetBestParryCombo();
+		ResultsText->SetText(BoundGameMode->IsEndlessRun()
+			? FText::Format(LOCTEXT("EndlessResults", "{0}\nTESTS PASSED  {1}\nBEST COMBO  {2}"), SessionStatus, Cleared, BestCombo)
+			: FText::Format(LOCTEXT("Results", "{0}\nTESTS  {1} / {2}\nBEST COMBO  {3}"),
+				SessionStatus, Cleared, BoundGameMode->GetRoundCount(), BestCombo));
 		if (RestartButtonLabel)
 		{
-			RestartButtonLabel->SetText(FText::FromString(TEXT("RETRY")));
+			RestartButtonLabel->SetText(LOCTEXT("Retry", "RETRY"));
 		}
 	}
 	MainMenuButton->SetIsEnabled(BoundGameMode->CanReturnToMainMenu());
@@ -541,9 +547,7 @@ void URLRunStatusWidget::UpdateTimerText()
 	}
 
 	TimerText->SetVisibility(ESlateVisibility::HitTestInvisible);
-	TimerText->SetText(FText::FromString(FString::Printf(
-		TEXT("ENEMIES  %d"),
-		BoundGameMode->GetRemainingEnemyCount())));
+	TimerText->SetText(FText::Format(LOCTEXT("EnemyCounter", "ENEMIES  {0}"), BoundGameMode->GetRemainingEnemyCount()));
 }
 
 void URLRunStatusWidget::UpdateWaveText()
@@ -570,7 +574,6 @@ void URLRunStatusWidget::UpdateWaveText()
 
 	const int32 WaveIndex = BoundGameMode->GetCurrentWaveIndex();
 	const int32 WaveCount = BoundGameMode->GetCurrentWaveCount();
-	const FName WaveName = BoundGameMode->GetCurrentWaveName();
 	const FText ExperimentStatus = BoundGameMode->GetArenaExperimentStatus();
 	if (!ExperimentStatus.IsEmpty())
 	{
@@ -585,11 +588,8 @@ void URLRunStatusWidget::UpdateWaveText()
 		return;
 	}
 
-	PhaseText->SetText(FText::FromString(FString::Printf(
-		TEXT("WAVE %d / %d  %s"),
-		WaveIndex + 1,
-		WaveCount,
-		*WaveName.ToString())));
+	PhaseText->SetText(FText::Format(LOCTEXT("WaveCounter", "WAVE {0} / {1}  {2}"),
+		WaveIndex + 1, WaveCount, BoundGameMode->GetCurrentWaveDisplayName()));
 	NextPhaseText->SetVisibility(ESlateVisibility::Collapsed);
 }
 
@@ -648,25 +648,22 @@ void URLRunStatusWidget::UpdateStateText()
 		if (RoundClearMessageRemaining > 0.0f)
 		{
 			SetStateMessage(
-				FText::FromString(BoundGameMode->IsCurrentRoundTutorial()
-					? TEXT("TUTORIAL COMPLETE")
-					: TEXT("TEST PASSED")),
+				BoundGameMode->IsCurrentRoundTutorial() ? LOCTEXT("TutorialComplete", "TUTORIAL COMPLETE") : LOCTEXT("TestPassed", "TEST PASSED"),
 				FLinearColor(0.1f, 0.9f, 1.0f),
 				72);
 		}
 		else
 		{
 			SetStateMessage(
-				FText::FromString(FString::Printf(
-					TEXT("PREPARING NEXT CHAMBER  %d"),
-					FMath::CeilToInt(BoundGameMode->GetIntermissionRemainingSeconds()))),
+				FText::Format(LOCTEXT("PreparingChamber", "PREPARING NEXT CHAMBER  {0}"),
+					FMath::CeilToInt(BoundGameMode->GetIntermissionRemainingSeconds())),
 				FLinearColor(1.0f, 0.75f, 0.15f),
 				48);
 		}
 		break;
 	case ERLRunState::TutorialCompleted:
 		SetStateMessage(
-			FText::FromString(TEXT("TUTORIAL COMPLETE")),
+			LOCTEXT("TutorialComplete", "TUTORIAL COMPLETE"),
 			FLinearColor(0.1f, 0.9f, 1.0f),
 			64);
 		break;
@@ -676,10 +673,7 @@ void URLRunStatusWidget::UpdateStateText()
 		break;
 	case ERLRunState::RunCompleted:
 		SetStateMessage(
-			FText::FromString(
-				RoundClearMessageRemaining > 0.0f
-					? TEXT("TEST PASSED")
-					: TEXT("SESSION COMPLETE")),
+			RoundClearMessageRemaining > 0.0f ? LOCTEXT("TestPassed", "TEST PASSED") : LOCTEXT("SessionComplete", "SESSION COMPLETE"),
 			FLinearColor(0.1f, 0.9f, 1.0f),
 			RoundClearMessageRemaining > 0.0f ? 72 : 56);
 		break;
@@ -782,18 +776,16 @@ void URLRunStatusWidget::UpdateExplosiveWarning(float DeltaTime)
 
 	const bool bInsideBlastRadius =
 		MostUrgentDistance <= MostUrgentProjectile->GetExplosionRadius();
+	const FNumberFormattingOptions OneDecimal = FNumberFormattingOptions().SetMinimumFractionalDigits(1).SetMaximumFractionalDigits(1);
+	const FText Fuse = FText::AsNumber(MostUrgentFuse, &OneDecimal);
 	if (bInsideBlastRadius)
 	{
-		ExplosiveWarningText->SetText(FText::FromString(FString::Printf(
-			TEXT("BLAST DANGER  %.1fs"),
-			MostUrgentFuse)));
+		ExplosiveWarningText->SetText(FText::Format(LOCTEXT("BlastDanger", "BLAST DANGER  {0}s"), Fuse));
 	}
 	else
 	{
-		ExplosiveWarningText->SetText(FText::FromString(FString::Printf(
-			TEXT("EXPLOSIVE INCOMING  %.1fs  %.1fm"),
-			MostUrgentFuse,
-			MostUrgentDistance / 100.0f)));
+		ExplosiveWarningText->SetText(FText::Format(LOCTEXT("ExplosiveIncoming", "EXPLOSIVE INCOMING  {0}s  {1}m"),
+			Fuse, FText::AsNumber(MostUrgentDistance / 100.0f, &OneDecimal)));
 	}
 	const float Pulse = 0.72f +
 		0.28f * FMath::Sin(World->GetTimeSeconds() * 12.0f);
@@ -804,10 +796,7 @@ void URLRunStatusWidget::UpdateExplosiveWarning(float DeltaTime)
 FText URLRunStatusWidget::FormatTime(float Seconds)
 {
 	const int32 TotalSeconds = FMath::Max(0, FMath::CeilToInt(Seconds));
-	return FText::FromString(FString::Printf(
-		TEXT("%02d:%02d"),
-		TotalSeconds / 60,
-		TotalSeconds % 60));
+	return FText::Format(LOCTEXT("ClockTime", "{0}:{1}"), FormatTwoDigits(TotalSeconds / 60), FormatTwoDigits(TotalSeconds % 60));
 }
 
 void URLRunStatusWidget::UpdateRewardChoices()
@@ -827,3 +816,5 @@ void URLRunStatusWidget::HandleRewardSelectionFinished(int32 ChoiceIndex)
 {
 	if (IsValid(BoundGameMode)) { BoundGameMode->SelectReward(ChoiceIndex); }
 }
+
+#undef LOCTEXT_NAMESPACE

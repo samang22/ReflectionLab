@@ -137,7 +137,7 @@ void URLPlayerHealthWidget::BuildWidgetTree()
 	HealthLabel = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("HealthLabel"));
-	HealthLabel->SetText(FText::FromString(TEXT("HP")));
+	HealthLabel->SetText(NSLOCTEXT("ReflectionLabHUD", "Health", "HP"));
 	HealthLabel->SetColorAndOpacity(FilledColor);
 	HealthLabel->SetShadowOffset(FVector2D(3.0f, 3.0f));
 	HealthLabel->SetShadowColorAndOpacity(

@@ -224,5 +224,6 @@ void URLMirrorArenaComponent::ResetArena()
 
 FText URLMirrorArenaComponent::GetStatusText() const
 {
-	return Settings ? FText::FromString(Settings->DisplayName.ToString()+TEXT("\nBLUE WALL REFLECTS SHOTS - AIM RETURNS VIA THE MIRROR")) : FText::GetEmpty();
+	return Settings ? FText::Format(NSLOCTEXT("ReflectionLabExperiments", "MirrorArenaHint",
+		"{0}\nBLUE WALL REFLECTS SHOTS - AIM RETURNS VIA THE MIRROR"), Settings->DisplayName) : FText::GetEmpty();
 }

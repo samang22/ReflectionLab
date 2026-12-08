@@ -82,8 +82,8 @@ void URLParryComboWidget::HandleParryComboChanged(
 	if (EnhancementText)
 	{
 		EnhancementText->SetVisibility(ESlateVisibility::HitTestInvisible);
-		EnhancementText->SetText(FText::FromString(
-			FString::Printf(TEXT("POWER LEVEL %d"), FMath::Clamp(EnhancementLevel, 1, 4))));
+		EnhancementText->SetText(FText::Format(NSLOCTEXT("ReflectionLabCombo", "PowerLevel", "POWER LEVEL {0}"),
+			FMath::Clamp(EnhancementLevel, 1, 4)));
 		EnhancementText->SetColorAndOpacity(
 			EnhancementLevel >= 4
 				? FLinearColor(1.0f, 0.55f, 0.05f)
@@ -106,7 +106,7 @@ void URLParryComboWidget::HandleParryComboChanged(
 		SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (FeedbackText)
 		{
-			FeedbackText->SetText(FText::FromString(TEXT("COMBO BREAK")));
+			FeedbackText->SetText(NSLOCTEXT("ReflectionLabCombo", "ComboBreak", "COMBO BREAK"));
 			FeedbackText->SetColorAndOpacity(
 				FLinearColor(1.0f, 0.12f, 0.05f));
 			FeedbackText->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -138,33 +138,31 @@ void URLParryComboWidget::HandleParryComboChanged(
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 	PopTimeRemaining = 0.12f;
 
-	FString Feedback;
+	FText Feedback;
 	if (bPerfectParry && bCloseRangeParry)
 	{
-		Feedback = TEXT("PERFECT CLOSE!");
+		Feedback = NSLOCTEXT("ReflectionLabCombo", "PerfectClose", "PERFECT CLOSE!");
 	}
 	else if (bPerfectParry)
 	{
-		Feedback = TEXT("PERFECT!");
+		Feedback = NSLOCTEXT("ReflectionLabCombo", "Perfect", "PERFECT!");
 	}
 	else if (bCloseRangeParry)
 	{
-		Feedback = TEXT("CLOSE!");
+		Feedback = NSLOCTEXT("ReflectionLabCombo", "Close", "CLOSE!");
 	}
 
 	if (MultiParryCount > 1)
 	{
-		if (!Feedback.IsEmpty())
-		{
-			Feedback += TEXT("  |  ");
-		}
-		Feedback += FString::Printf(TEXT("MULTI PARRY x%d"), MultiParryCount);
+		const FText MultiParry = FText::Format(NSLOCTEXT("ReflectionLabCombo", "Multi", "MULTI PARRY x{0}"), MultiParryCount);
+		Feedback = Feedback.IsEmpty() ? MultiParry
+			: FText::Format(NSLOCTEXT("ReflectionLabCombo", "PairedFeedback", "{0}  |  {1}"), Feedback, MultiParry);
 	}
 
 	if (FeedbackText)
 	{
 		FeedbackText->SetColorAndOpacity(FLinearColor(0.3f, 0.9f, 1.0f));
-		FeedbackText->SetText(FText::FromString(Feedback));
+		FeedbackText->SetText(Feedback);
 		FeedbackText->SetVisibility(
 			Feedback.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
@@ -172,7 +170,7 @@ void URLParryComboWidget::HandleParryComboChanged(
 	if (ComboText)
 	{
 		ComboText->SetVisibility(ESlateVisibility::HitTestInvisible);
-		ComboText->SetText(FText::FromString(FString::Printf(TEXT("%d COMBO"), ComboCount)));
+		ComboText->SetText(FText::Format(NSLOCTEXT("ReflectionLabCombo", "Count", "{0} COMBO"), ComboCount));
 		const FLinearColor ComboColor = ComboCount >= 5
 			? FLinearColor(1.0f, 0.65f, 0.05f)
 			: ComboCount >= 3
@@ -222,16 +220,15 @@ void URLParryComboWidget::UpdateMilestoneProgress(int32 ComboCount, int32 Enhanc
 		MilestoneText->SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (bReachedFinalMilestone)
 		{
-			MilestoneText->SetText(FText::FromString(TEXT("OVERDRIVE READY")));
+			MilestoneText->SetText(NSLOCTEXT("ReflectionLabCombo", "OverdriveReady", "OVERDRIVE READY"));
 		}
 		else if (ComboCount == NextMilestone)
 		{
-			MilestoneText->SetText(FText::FromString(TEXT("MILESTONE!")));
+			MilestoneText->SetText(NSLOCTEXT("ReflectionLabCombo", "Milestone", "MILESTONE!"));
 		}
 		else
 		{
-			MilestoneText->SetText(FText::FromString(
-				FString::Printf(TEXT("NEXT: %d"), NextMilestone)));
+			MilestoneText->SetText(FText::Format(NSLOCTEXT("ReflectionLabCombo", "NextMilestone", "NEXT: {0}"), NextMilestone));
 		}
 	}
 }

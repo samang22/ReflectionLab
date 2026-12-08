@@ -1,7 +1,7 @@
 #include "Framework/RLChamberExitComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
+#include "UI/RLLocalizedSign.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -113,15 +113,12 @@ void URLChamberExitComponent::BuildVisual()
 	// A floor arrow points outwards through the gate.
 	AddBox(FVector(-170, 0, 4), FVector(140, 12, 6));
 	AddBox(FVector(-110, 0, 4), FVector(12, 80, 6));
-	auto* Label = NewObject<UTextRenderComponent>(Visual);
+	auto* Label = NewObject<URLWorldLabelComponent>(Visual);
 	Visual->AddInstanceComponent(Label);
 	Label->SetupAttachment(Root);
 	Label->SetRelativeLocation(FVector(-310, 0, 6));
 	Label->SetRelativeRotation(FRotator(90, 180, 0));
-	Label->SetHorizontalAlignment(EHTA_Center);
-	Label->SetText(FText::FromString(TEXT("NEXT CHAMBER  >")));
-	Label->SetTextRenderColor(FColor(80, 220, 235));
-	Label->SetWorldSize(35);
-	Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Label->SetLabel(NSLOCTEXT("ReflectionLabWorld", "NextChamberSign", "NEXT CHAMBER  >"),
+		FLinearColor(FColor(80, 220, 235)), 35.0f);
 	Label->RegisterComponent();
 }

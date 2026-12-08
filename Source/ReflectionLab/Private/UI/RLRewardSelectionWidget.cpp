@@ -168,7 +168,7 @@ void URLRewardSelectionWidget::BuildWidgetTree()
 		UTextBlock* EffectLabel = WidgetTree->ConstructWidget<UTextBlock>(
 			UTextBlock::StaticClass(),
 			*FString::Printf(TEXT("RewardEffectLabel%d"), ChoiceIndex));
-		EffectLabel->SetText(FText::FromString(TEXT("REFLECTION PROTOCOL")));
+		EffectLabel->SetText(NSLOCTEXT("ReflectionLabRewards", "ModuleType", "REFLECTION PROTOCOL"));
 		EffectLabel->SetJustification(ETextJustify::Center);
 		EffectLabel->SetColorAndOpacity(FLinearColor(0.72f, 0.78f, 0.92f));
 		FSlateFontInfo EffectFont = EffectLabel->GetFont();
@@ -197,7 +197,7 @@ void URLRewardSelectionWidget::BuildWidgetTree()
 		UTextBlock* SelectLabel = WidgetTree->ConstructWidget<UTextBlock>(
 			UTextBlock::StaticClass(),
 			*FString::Printf(TEXT("RewardSelectLabel%d"), ChoiceIndex));
-		SelectLabel->SetText(FText::FromString(TEXT("CLICK TO SELECT")));
+		SelectLabel->SetText(NSLOCTEXT("ReflectionLabRewards", "SelectPrompt", "CLICK TO SELECT"));
 		SelectLabel->SetJustification(ETextJustify::Center);
 		SelectLabel->SetColorAndOpacity(FLinearColor(0.92f, 0.96f, 1.0f));
 		FSlateFontInfo SelectFont = SelectLabel->GetFont();

@@ -1,4 +1,5 @@
 #include "UI/RLPauseMenuWidget.h"
+#include "UI/RLLanguageSettingsWidget.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -36,16 +37,17 @@ void URLPauseMenuWidget::RefreshRewards()
 	if (!RewardsText) { return; }
 	const APawn* Pawn = GetOwningPlayerPawn();
 	const auto* Rewards = Pawn ? Pawn->FindComponentByClass<URLRunRewardComponent>() : nullptr;
-	FString Text = TEXT("ACQUIRED MODULES\n\n");
-	if (!Rewards || Rewards->GetAcquiredRewards().IsEmpty()) { Text += TEXT("No modules acquired yet."); }
+	TArray<FText> Entries;
+	if (!Rewards || Rewards->GetAcquiredRewards().IsEmpty()) { Entries.Add(LOCTEXT("NoModules", "No modules acquired yet.")); }
 	else
 	{
 		for (const auto& Entry : Rewards->GetAcquiredRewards())
 		{
-			Text += FString::Printf(TEXT("%s  x%d\n%s\n\n"), *Entry.Title.ToString(), Entry.Count, *Entry.Description.ToString());
+			Entries.Add(FText::Format(LOCTEXT("ModuleEntry", "{0}  x{1}\n{2}"), Entry.Title, Entry.Count, Entry.Description));
 		}
 	}
-	RewardsText->SetText(FText::FromString(Text));
+	RewardsText->SetText(FText::Format(LOCTEXT("AcquiredModules", "ACQUIRED MODULES\n\n{0}"),
+		FText::Join(FText::AsCultureInvariant(TEXT("\n\n")), Entries)));
 }
 
 void URLPauseMenuWidget::CancelConfirmation()
@@ -170,7 +172,7 @@ void URLPauseMenuWidget::BuildWidgetTree()
 	BodySlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 20.0f));
 
 	RewardsPanel = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("RewardsPanel"));
-	RewardsPanel->SetHeightOverride(230);
+	RewardsPanel->SetHeightOverride(195);
 	UScrollBox* RewardsScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("RewardsScroll"));
 	RewardsPanel->SetContent(RewardsScroll);
 	RewardsText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("RewardsText"));
@@ -200,6 +202,12 @@ void URLPauseMenuWidget::BuildWidgetTree()
 	ResumeButton = AddButton(MenuButtons, TEXT("ResumeButton"), LOCTEXT("Resume", "RESUME"));
 	RestartButton = AddButton(MenuButtons, TEXT("RestartButton"), LOCTEXT("Restart", "RESTART RUN"));
 	MainMenuButton = AddButton(MenuButtons, TEXT("MainMenuButton"), LOCTEXT("MainMenu", "BACK TO MAIN MENU"));
+	if (auto* LanguageSettings = CreateWidget<URLLanguageSettingsWidget>(GetOwningPlayer()))
+	{
+		auto* LanguageSlot = MenuButtons->AddChildToVerticalBox(LanguageSettings);
+		LanguageSlot->SetHorizontalAlignment(HAlign_Center);
+		LanguageSlot->SetPadding(FMargin(0, 8, 0, 0));
+	}
 	ConfirmButton = AddButton(ConfirmationButtons, TEXT("ConfirmButton"), LOCTEXT("Confirm", "CONFIRM"));
 	CancelButton = AddButton(ConfirmationButtons, TEXT("CancelButton"), LOCTEXT("Cancel", "CANCEL"));
 	ResumeButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleResumeClicked);
