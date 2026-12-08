@@ -14,48 +14,40 @@
 
 FText URLTutorialFlowComponent::GetObjectiveText(const ARLGameModeBase& GameMode) const
 {
-	if (!bTutorialPromptsEnabled || !GameMode.IsCurrentRoundTutorial()) { return FText::GetEmpty(); }
-	if (GameMode.IsChoosingReward()) { return LOCTEXT("ChooseRewardObjective", "Choose a reward card"); }
+	if (!bTutorialPromptsEnabled || bTutorialPromptVisible || !GameMode.IsCurrentRoundTutorial())
+	{
+		return FText::GetEmpty();
+	}
+	if (GameMode.IsChoosingReward())
+	{
+		return TutorialStage == ERLTutorialStage::WaitingForRewardChoice
+			? LOCTEXT("ChooseRewardObjective", "Choose a reward card") : FText::GetEmpty();
+	}
 	if (GameMode.GetRunState() != ERLRunState::PlayingRound) { return FText::GetEmpty(); }
 
-	const ERLTutorialStage Stage = TutorialStage == ERLTutorialStage::WaitingForStageDelay
-		? PendingTutorialStage : TutorialStage;
-	switch (Stage)
+	switch (TutorialStage)
 	{
-	case ERLTutorialStage::WaitingForTutorial:
 	case ERLTutorialStage::WaitingForMovement:
 		return LOCTEXT("MoveObjective", "Move with WASD and aim with the mouse");
-	case ERLTutorialStage::WaitingForRollExplanation:
 	case ERLTutorialStage::WaitingForRoll:
 		return LOCTEXT("RollObjective", "Press Space to dodge roll");
-	case ERLTutorialStage::WaitingForNormalProjectile:
 	case ERLTutorialStage::WaitingForSuccessfulParry:
 		return LOCTEXT("ParryObjective", "Left-click to parry a shot");
-	case ERLTutorialStage::WaitingForPerfectExplanation:
 	case ERLTutorialStage::WaitingForPerfectParry:
 		return LOCTEXT("PerfectObjective", "Parry a shot in the outer ring");
-	case ERLTutorialStage::WaitingForCloseRangeExplanation:
 	case ERLTutorialStage::WaitingForCloseRangeParry:
 		return LOCTEXT("CloseRangeObjective", "Parry a shot at close range");
-	case ERLTutorialStage::WaitingForExplosiveProjectile:
 	case ERLTutorialStage::WaitingForExplosiveResolution:
 		return LOCTEXT("ExplosiveObjective", "Parry an explosive shot");
-	case ERLTutorialStage::WaitingForRallyProjectile:
 	case ERLTutorialStage::WaitingForRallyParry:
 		return LOCTEXT("RallyObjective", "Parry a rally shot");
-	case ERLTutorialStage::WaitingForGuardProjectile:
-		return LOCTEXT("GuardObjective", "Watch for a guard shot");
 	case ERLTutorialStage::WaitingForCombo:
-	case ERLTutorialStage::WaitingForComboExplanation:
 		return LOCTEXT("ComboObjective", "Parry two shots in a row");
-	case ERLTutorialStage::WaitingForRingExplanation:
 	case ERLTutorialStage::WaitingForRingDodge:
 		return LOCTEXT("RingObjective", "Roll through the red ring");
-	case ERLTutorialStage::WaitingForFinalCombatExplanation:
 	case ERLTutorialStage::WaitingForShieldBreak:
-		return GameMode.IsTutorialEnemyShieldActive() || Stage == ERLTutorialStage::WaitingForFinalCombatExplanation
-			? LOCTEXT("ShieldObjective", "Return a shot to break the barrier")
-			: LOCTEXT("BatPracticeObjective", "Get close and left-click to hit with your bat");
+		return GameMode.IsTutorialEnemyShieldActive()
+			? LOCTEXT("ShieldObjective", "Return a shot to break the barrier") : FText::GetEmpty();
 	case ERLTutorialStage::Complete:
 	{
 		const FText BatObjective = GameMode.GetArenaExperimentStatus();
