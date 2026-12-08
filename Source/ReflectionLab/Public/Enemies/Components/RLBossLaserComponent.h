@@ -18,6 +18,7 @@ public:
 	void Initialize(USkeletalMeshComponent* InMesh, UStaticMeshComponent* InBeam, UDecalComponent* InDecal);
 	void Cancel(bool bResumeCombat = false);
 	void SetBeatControlled(bool bEnabled) { bBeatControlled = bEnabled; }
+	void QueueOpeningPreparation();
 	bool TryPrepareOnBeat();
 	bool IsPreparing() const { return Phase == EPhase::Preparing; }
 	bool IsFiring() const { return Phase == EPhase::Firing; }
@@ -51,6 +52,7 @@ private:
 	FVector LockedOrigin = FVector::ZeroVector;
 	bool bAimLocked = false;
 	bool bBeatControlled = false;
+	bool bOpeningPreparationQueued = false;
 	float Remaining = 0.0f;
 	float DamageDelay = 0.0f;
 };

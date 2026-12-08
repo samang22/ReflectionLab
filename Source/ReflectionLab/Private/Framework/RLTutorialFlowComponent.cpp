@@ -12,6 +12,60 @@
 
 #define LOCTEXT_NAMESPACE "ReflectionLabTutorial"
 
+FText URLTutorialFlowComponent::GetObjectiveText(const ARLGameModeBase& GameMode) const
+{
+	if (!bTutorialPromptsEnabled || !GameMode.IsCurrentRoundTutorial()) { return FText::GetEmpty(); }
+	if (GameMode.IsChoosingReward()) { return LOCTEXT("ChooseRewardObjective", "Choose a reward card"); }
+	if (GameMode.GetRunState() != ERLRunState::PlayingRound) { return FText::GetEmpty(); }
+
+	const ERLTutorialStage Stage = TutorialStage == ERLTutorialStage::WaitingForStageDelay
+		? PendingTutorialStage : TutorialStage;
+	switch (Stage)
+	{
+	case ERLTutorialStage::WaitingForTutorial:
+	case ERLTutorialStage::WaitingForMovement:
+		return LOCTEXT("MoveObjective", "Move with WASD and aim with the mouse");
+	case ERLTutorialStage::WaitingForRollExplanation:
+	case ERLTutorialStage::WaitingForRoll:
+		return LOCTEXT("RollObjective", "Press Space to dodge roll");
+	case ERLTutorialStage::WaitingForNormalProjectile:
+	case ERLTutorialStage::WaitingForSuccessfulParry:
+		return LOCTEXT("ParryObjective", "Left-click to parry a shot");
+	case ERLTutorialStage::WaitingForPerfectExplanation:
+	case ERLTutorialStage::WaitingForPerfectParry:
+		return LOCTEXT("PerfectObjective", "Parry a shot in the outer ring");
+	case ERLTutorialStage::WaitingForCloseRangeExplanation:
+	case ERLTutorialStage::WaitingForCloseRangeParry:
+		return LOCTEXT("CloseRangeObjective", "Parry a shot at close range");
+	case ERLTutorialStage::WaitingForExplosiveProjectile:
+	case ERLTutorialStage::WaitingForExplosiveResolution:
+		return LOCTEXT("ExplosiveObjective", "Parry an explosive shot");
+	case ERLTutorialStage::WaitingForRallyProjectile:
+	case ERLTutorialStage::WaitingForRallyParry:
+		return LOCTEXT("RallyObjective", "Parry a rally shot");
+	case ERLTutorialStage::WaitingForGuardProjectile:
+		return LOCTEXT("GuardObjective", "Watch for a guard shot");
+	case ERLTutorialStage::WaitingForCombo:
+	case ERLTutorialStage::WaitingForComboExplanation:
+		return LOCTEXT("ComboObjective", "Parry two shots in a row");
+	case ERLTutorialStage::WaitingForRingExplanation:
+	case ERLTutorialStage::WaitingForRingDodge:
+		return LOCTEXT("RingObjective", "Roll through the red ring");
+	case ERLTutorialStage::WaitingForFinalCombatExplanation:
+	case ERLTutorialStage::WaitingForShieldBreak:
+		return GameMode.IsTutorialEnemyShieldActive() || Stage == ERLTutorialStage::WaitingForFinalCombatExplanation
+			? LOCTEXT("ShieldObjective", "Return a shot to break the barrier")
+			: LOCTEXT("BatPracticeObjective", "Get close and left-click to hit with your bat");
+	case ERLTutorialStage::Complete:
+	{
+		const FText BatObjective = GameMode.GetArenaExperimentStatus();
+		return BatObjective.IsEmpty() ? LOCTEXT("FinishObjective", "Defeat the enemy") : BatObjective;
+	}
+	default:
+		return FText::GetEmpty();
+	}
+}
+
 void URLTutorialFlowComponent::BindTutorialPlayer(ARLPlayerCharacter* PlayerCharacter)
 {
 	if (TutorialBoundPlayer)
@@ -170,8 +224,15 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForFinalCombatExplanation)
 	{
-		ShowTutorialPrompt(LOCTEXT("FinalCombatTitle", "FINISH THE ROUND"),
-			LOCTEXT("FinalCombatBody", "You have learned the attacks and how to dodge the ring.\nDefeat the enemy with reflected shots to clear the round\nand choose a reward card."),
+		ShowTutorialPrompt(LOCTEXT("TutorialShieldTitle", "BREAK THE BARRIER"),
+			LOCTEXT("TutorialShieldBody", "Parry a shot back at the enemy to break its barrier.\nOnce the barrier is down, get close to hit the enemy directly with your bat."),
+			ERLTutorialStage::WaitingForShieldBreak);
+		return;
+	}
+	if (TutorialStage == ERLTutorialStage::WaitingForShieldBreak && !GameMode->IsTutorialEnemyShieldActive())
+	{
+		ShowTutorialPrompt(LOCTEXT("TutorialFinisherTitle", "BAT ATTACK"),
+			LOCTEXT("TutorialFinisherBody", "Get close, aim at the enemy, and left-click to hit it directly with your bat.\nLand one bat hit to practice. Then you can finish with the bat or reflected shots."),
 			ERLTutorialStage::Complete);
 		return;
 	}
@@ -299,6 +360,7 @@ void URLTutorialFlowComponent::UpdateTutorialProjectileRequest(ARLGameModeBase& 
 	case ERLTutorialStage::WaitingForSuccessfulParry:
 	case ERLTutorialStage::WaitingForPerfectParry:
 	case ERLTutorialStage::WaitingForCloseRangeParry:
+	case ERLTutorialStage::WaitingForShieldBreak:
 		RequestedBehavior = ERLProjectileBehavior::Normal;
 		break;
 	case ERLTutorialStage::WaitingForExplosiveProjectile:
@@ -439,13 +501,14 @@ void URLTutorialFlowComponent::DismissTutorialPrompt()
 		TutorialPromptWidget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 	UGameplayStatics::SetGamePaused(this, false);
-	if (TutorialStage == ERLTutorialStage::Complete)
+	if (TutorialStage == ERLTutorialStage::WaitingForShieldBreak || TutorialStage == ERLTutorialStage::Complete)
 	{
 		if (ARLGameModeBase* GameMode = GetWorld()
 			? GetWorld()->GetAuthGameMode<ARLGameModeBase>()
 			: nullptr)
 		{
-			GameMode->CompleteTutorialCombatIntroduction();
+			if (TutorialStage == ERLTutorialStage::WaitingForShieldBreak) { GameMode->BeginTutorialShieldPractice(); }
+			else { GameMode->CompleteTutorialCombatIntroduction(); }
 		}
 	}
 

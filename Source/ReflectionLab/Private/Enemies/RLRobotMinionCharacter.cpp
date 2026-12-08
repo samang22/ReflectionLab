@@ -68,3 +68,8 @@ void ARLRobotMinionCharacter::BeginPlay()
 	LaserComponent->Settings = Settings->LaserSettings;
 	LaserComponent->Initialize(GetMesh(), LaserBeam, LaserDecal);
 }
+
+void ARLRobotMinionCharacter::StartWithPracticeLaser()
+{
+	if (IsPoolActive()) { LaserComponent->QueueOpeningPreparation(); }
+}

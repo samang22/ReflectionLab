@@ -145,7 +145,7 @@ public:
 	void SetProjectileSpeed(float NewSpeed, const FVector& Direction);
 	void CopyLaunchOrigin(const ARLProjectile& Source);
 	bool WasLaunchedBy(const AActor* Shooter) const;
-	bool GetLaunchOriginTint(FLinearColor& OutTint) const;
+	bool GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const;
 	uint64 GetLaunchSerial() const { return LaunchSerial; }
 	bool IsBossRallyShot() const { return bBossRallyShot; }
 	void MarkBossRallyShot();

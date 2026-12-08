@@ -6,12 +6,15 @@
 #include "Data/RLArenaExperimentDataAsset.h"
 
 #include "Combat/RLProjectile.h"
+#include "Combat/RLProjectilePoolSubsystem.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Data/RLDifficultyScheduleDataAsset.h"
 #include "Data/RLRunDefinitionDataAsset.h"
 #include "Data/RLRunRewardDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/RLEnemySpawner.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/PlayerController/RLPlayerController.h"
@@ -27,6 +30,7 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "UI/RLRunStatusWidget.h"
 #include "UI/RLRewardSelectionWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -50,9 +54,12 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+	const FURL TutorialTestURL(nullptr, TEXT("?game=/Script/ReflectionLab.RLGameModeBase"), TRAVEL_Absolute);
+	World->SetGameMode(TutorialTestURL);
 	FActorSpawnParameters Spawn;
 	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ARLGameModeBase* Mode = World->SpawnActor<ARLGameModeBase>();
+	ARLGameModeBase* Mode = World->GetAuthGameMode<ARLGameModeBase>();
 	APlayerController* Controller = World->SpawnActor<APlayerController>();
 	ARLPlayerCharacter* Player = World->SpawnActor<ARLPlayerCharacter>(
 		ARLPlayerCharacter::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Spawn);
@@ -60,6 +67,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 		&& TestNotNull(TEXT("Player"), Player))
 	{
 		Controller->Possess(Player);
+		Player->SetPlayerState(World->SpawnActor<APlayerState>());
 		URLRunRewardComponent* TestRewards = Player->GetRunRewardComponent();
 		TestRewards->Initialize(Player->GetHealthComponent());
 		auto ApplyTestReward = [Mode, TestRewards](ERLRunRewardType Type, float Amount)
@@ -87,14 +95,50 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 		Mode->CurrentRoundIndex = 0;
 		Mode->bTutorialOnlyMode = true;
 		Mode->RunState = ERLRunState::PlayingRound;
+		const FTransform EnemyPosition(FVector(600, 0, 100));
+		auto* Enemy = World->GetSubsystem<URLEnemyPoolSubsystem>()->AcquireEnemy(ARLEnemyCharacter::StaticClass(), EnemyPosition);
+		Mode->TutorialEnemy = Enemy;
+		Mode->BeginTutorialShieldPractice();
+		auto* Shot = World->GetSubsystem<URLProjectilePoolSubsystem>()->AcquireProjectile(ARLProjectile::StaticClass(),
+			FTransform(FVector(300, 0, 100)), Enemy, Enemy);
+		if (TestNotNull(TEXT("Tutorial practice enemy"), Enemy) && TestNotNull(TEXT("Tutorial practice shot"), Shot))
+		{
+			auto* EnemyHealth = Enemy->FindComponentByClass<URLHealthComponent>();
+			EnemyHealth->InitializeHealth(4.0f);
+			TestTrue(TEXT("The final practice starts with an active barrier"), Mode->IsTutorialEnemyShieldActive());
+			TestEqual(TEXT("Bat damage is blocked before breaking the barrier"), Enemy->TakeBatHit(1.0f, Player), 0.0f);
+			TestTrue(TEXT("The practice shot can be reflected"), Shot->Reflect(Player, Player, FVector::ForwardVector, {}));
+			TestEqual(TEXT("The returned shot breaks the barrier without dealing health damage"),
+				Enemy->TakeDamage(1.0f, FDamageEvent(), Controller, Shot), 0.0f);
+			TestFalse(TEXT("The shield hit opens the finisher lesson"), Mode->IsTutorialEnemyShieldActive());
+			TestEqual(TEXT("Extra shots cannot bypass the finisher prompt"),
+				Enemy->TakeDamage(1.0f, FDamageEvent(), Controller, Shot), 0.0f);
+			Mode->CompleteTutorialCombatIntroduction();
+			TestTrue(TEXT("The HUD prompts for a direct bat attack"),
+				Mode->GetArenaExperimentStatus().ToString().Contains(TEXT("LEFT-CLICK")));
+			auto* FollowUp = World->GetSubsystem<URLProjectilePoolSubsystem>()->AcquireProjectile(ARLProjectile::StaticClass(),
+				FTransform(FVector(300, 0, 100)), Enemy, Enemy);
+			if (TestNotNull(TEXT("Follow-up shot"), FollowUp))
+			{
+				TestTrue(TEXT("Follow-up shot can be reflected"), FollowUp->Reflect(Player, Player, FVector::ForwardVector, {}));
+				TestEqual(TEXT("Reflected shots cannot skip the direct attack lesson"),
+					Enemy->TakeDamage(1.0f, FDamageEvent(), Controller, FollowUp), 0.0f);
+			}
+			TestEqual(TEXT("An exposed enemy takes bat damage"), Enemy->TakeBatHit(1.0f, Player), 1.0f);
+			TestTrue(TEXT("A successful bat hit clears the prompt"), Mode->GetArenaExperimentStatus().IsEmpty());
+			if (FollowUp)
+			{
+				TestEqual(TEXT("An exposed enemy takes reflected projectile damage"),
+					Enemy->TakeDamage(1.0f, FDamageEvent(), Controller, FollowUp), 1.0f);
+			}
+			TestEqual(TEXT("Both finishers use the normal health component"), EnemyHealth->GetCurrentHealth(), 2.0f);
+		}
 		Mode->FinishRound();
 		TestTrue(TEXT("Tutorial ends in reward selection"), Mode->IsChoosingReward());
 		TestEqual(TEXT("Three practice cards"), Mode->GetRewardChoiceCount(), 3);
 		TestFalse(TEXT("Invalid reward rejected"), Mode->SelectReward(-1));
 		// Drive the real nested widget through Slate ticks. The child only reports
 		// selection; the parent retains authority to apply it through the mode.
-		UGameInstance* Instance = NewObject<UGameInstance>(GEngine);
-		World->SetGameInstance(Instance);
 		ULocalPlayer* LocalPlayer = NewObject<ULocalPlayer>(GEngine);
 		LocalPlayer->PlayerController = Controller;
 		Controller->Player = LocalPlayer;

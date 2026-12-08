@@ -18,6 +18,7 @@
 #include "Enemies/Components/RLEnemyFeedbackComponent.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
+#include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/Components/RLEnemySpawnVisualComponent.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/RLEnemyAIController.h"
@@ -214,7 +215,11 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	};
 	if (!bIsPoolActive) { return RejectDamage(TEXT("InactiveEnemy")); }
 	if (IsSpawning()) { return RejectDamage(TEXT("SpawningEnemy")); }
-	if (bTutorialInvulnerable) { return RejectDamage(TEXT("TutorialInvulnerability")); }
+	if (bTutorialInvulnerable)
+	{
+		if (bTutorialShieldPractice && Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(); }
+		return RejectDamage(TEXT("TutorialInvulnerability"));
+	}
 	if (bRequiresBatHit && !bBatHit) { return RejectDamage(TEXT("RequiresBatHit")); }
 	if (HealthComponent->IsDead()) { return RejectDamage(TEXT("DeadEnemy")); }
 	if (ShieldComponent->IsSupportProtected()) { return RejectDamage(TEXT("SupportProtection")); }
@@ -232,6 +237,11 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (!FMath::IsFinite(AppliedDamage) || AppliedDamage <= 0.0f) { return RejectDamage(TEXT("NoAppliedDamage")); }
 
 	FeedbackComponent->PlayHitSound();
+	if (bTutorialShieldPractice && bBatHit)
+	{
+		bTutorialShieldPractice = false;
+		bRequiresBatHit = false;
+	}
 	const float PreviousHealth = HealthComponent->GetCurrentHealth();
 	HealthComponent->ApplyDamage(AppliedDamage);
 	if (bReflectedRally)
@@ -283,6 +293,12 @@ void ARLEnemyCharacter::SetTutorialInvulnerable(bool bInvulnerable)
 	bTutorialInvulnerable = bInvulnerable;
 }
 
+void ARLEnemyCharacter::SetTutorialShieldPractice(bool bEnabled)
+{
+	bTutorialShieldPractice = bEnabled;
+	if (bEnabled) { SetShieldEmitter(true); }
+}
+
 bool ARLEnemyCharacter::FireTutorialProjectile(URLProjectileDefinitionDataAsset* ProjectileDefinition)
 {
 	return AttackComponent->FireTutorialProjectile(ProjectileDefinition);
@@ -305,8 +321,30 @@ bool ARLEnemyCharacter::IsShieldEmitterActive() const
 
 bool ARLEnemyCharacter::TryAbsorbReflectedProjectile()
 {
-	if (IsSpawning() || bTutorialInvulnerable) { return false; }
+	if (IsSpawning() || (bTutorialInvulnerable && !bTutorialShieldPractice)) { return false; }
+	if (const auto* Practice = FindComponentByClass<URLChamberPracticeComponent>(); Practice && Practice->IsBarrierLocked())
+	{
+		return true;
+	}
 	return ShieldComponent->TryAbsorbReflectedProjectile();
+}
+
+bool ARLEnemyCharacter::TryHandleReflectedProjectile(ARLProjectile& Projectile)
+{
+	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>()) { return Practice->HandleProjectile(Projectile); }
+	return false;
+}
+
+bool ARLEnemyCharacter::GetProjectileOriginTint(FLinearColor& OutTint) const
+{
+	const auto* Practice = FindComponentByClass<URLChamberPracticeComponent>();
+	return Practice && Practice->GetProjectileTint(OutTint);
+}
+
+FText ARLEnemyCharacter::GetProjectileOriginIcon() const
+{
+	const auto* Practice = FindComponentByClass<URLChamberPracticeComponent>();
+	return Practice ? Practice->GetProjectileIcon() : FText::GetEmpty();
 }
 
 void ARLEnemyCharacter::Die()
@@ -353,6 +391,7 @@ void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
 	// Restore gameplay state before the spawn presentation eventually enables collision.
 	bIsPoolActive = true;
 	bTutorialInvulnerable = false;
+	bTutorialShieldPractice = false;
 	bRequiresBatHit = false;
 	HealthComponent->InitializeHealth(HealthComponent->GetMaxHealth());
 	ShieldComponent->SetSupportSource(nullptr);
@@ -403,6 +442,11 @@ void ARLEnemyCharacter::HandleSpawnFinished()
 
 void ARLEnemyCharacter::DeactivateForPool()
 {
+	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>())
+	{
+		Practice->DestroyComponent();
+		ShieldComponent->SetPersonalColor(ShieldColor);
+	}
 	ShieldComponent->SetSupportSource(nullptr);
 	if (auto* Burn = FindComponentByClass<URLPaperBurnComponent>()) { Burn->Cancel(); }
 	if (auto* Summon = FindComponentByClass<URLBossSummonComponent>()) { Summon->Reset(); }
@@ -414,6 +458,7 @@ void ARLEnemyCharacter::DeactivateForPool()
 	FeedbackComponent->ResetCombatAnimation();
 	bIsPoolActive = false;
 	bTutorialInvulnerable = false;
+	bTutorialShieldPractice = false;
 	bRequiresBatHit = false;
 	HealthComponent->ClearHealth();
 	ShieldComponent->SetEmitter(false);

@@ -2,6 +2,16 @@
 #include "Data/RLDifficultyScheduleDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 
+FName FRLChamberApproachDefinition::GetSpawnTag(int32 Index) const
+{
+	if (bEnabled && Rule == ERLChamberApproachRule::CrossReturn && Index < 2)
+	{
+		return Index == 0 ? TEXT("ApproachCrossReceiver") : TEXT("ApproachCrossSource");
+	}
+	if (bEnabled && SpecialEnemyClass && Index == 0) { return TEXT("ApproachRobotSpawn"); }
+	return TEXT("ApproachEnemySpawn");
+}
+
 float FRLEnemyHealthMix::GetHealthForSpawn(int32 Index, int32 Count) const
 {
 	const float Alpha = (FMath::Max(0, Index) + 0.5f) / FMath::Max(1, Count);

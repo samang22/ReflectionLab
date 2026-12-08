@@ -371,7 +371,10 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player) const
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		auto* Enemy = Cast<ARLEnemyCharacter>(Overlap.GetActor());
-		if (IsValid(Enemy) && !Enemy->RequiresBatHit()) { Targets.AddUnique(Enemy); }
+		if (IsValid(Enemy) && (!Enemy->RequiresBatHit() || Enemy->IsTutorialShieldPracticeActive()))
+		{
+			Targets.AddUnique(Enemy);
+		}
 	}
 
 	bool bHit = false;

@@ -36,6 +36,7 @@ public:
 	void StopFiring();
 	void SetCleanupPressure(float Rate, bool bIncomingShot, float MaxIdleWait, float RetryDelay);
 	void ClearCleanupPressure();
+	TSubclassOf<ARLProjectile> GetProjectileClass() const { return ProjectileClass; }
 	float GetCleanupAttackRate() const { return CleanupAttackRate; }
 	void SetExperimentAttackAllowed(bool bAllowed, bool bResume = true);
 	bool IsExperimentAttackAllowed() const { return bExperimentAttackAllowed; }

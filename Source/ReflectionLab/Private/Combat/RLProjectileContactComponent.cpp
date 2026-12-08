@@ -108,6 +108,12 @@ bool URLProjectileContactComponent::TryExplodeOnTargetContact(AActor* OtherActor
 		Special->TriggerExplosion(false, true, Part);
 		return true;
 	}
+	const auto* Wall = Cast<ARLBreakableWall>(OtherActor);
+	if (Special->IsExplosive() && Wall && Wall->RequiresExplosion() && Wall->GetRemainingHealth() > 0)
+	{
+		Special->TriggerExplosion(false, true);
+		return true;
+	}
 	if ((Special->IsExplosive() || Special->ExplodesOnEnemyImpact()) && OtherActor->IsA<ARLEnemyCharacter>())
 	{
 		Special->TriggerExplosion(false, true);

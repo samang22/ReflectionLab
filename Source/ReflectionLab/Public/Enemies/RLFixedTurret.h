@@ -59,6 +59,7 @@ private:
 	UFUNCTION()
 	void HandleRunStateChanged(ERLRunState NewState, int32 RoundIndex);
 	void RefreshActivation();
+	void BuildLaneGuide();
 	void SetDeploymentHeight(float Height);
 	void FireVolley();
 	bool SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior, float LaunchSpeed = 0);
@@ -77,8 +78,14 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Turret")
 	TSubclassOf<ARLProjectile> ProjectileClass;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Turret")
+	UPROPERTY(EditAnywhere, Category = "Turret")
 	TObjectPtr<URLProjectileDefinitionDataAsset> ProjectileDefinition;
+
+	UPROPERTY(EditAnywhere, Category = "Turret")
+	bool bUseProjectileBehavior = false;
+
+	UPROPERTY(EditAnywhere, Category = "Turret")
+	bool bShowLaneGuide = false;
 
 	TWeakObjectPtr<ARLGameModeBase> RunMode;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LaneGuide;

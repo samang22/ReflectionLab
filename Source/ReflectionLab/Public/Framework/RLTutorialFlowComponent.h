@@ -30,6 +30,7 @@ enum class ERLTutorialStage : uint8
 	WaitingForRingExplanation,
 	WaitingForRingDodge,
 	WaitingForFinalCombatExplanation,
+	WaitingForShieldBreak,
 	WaitingForRewardExplanation,
 	WaitingForRewardChoice,
 	Complete,
@@ -52,6 +53,7 @@ public:
 	void ObserveRoll(bool bStarted);
 	bool IsPromptVisible() const { return bTutorialPromptVisible; }
 	bool IsRewardChoiceAllowed() const;
+	FText GetObjectiveText(const class ARLGameModeBase& GameMode) const;
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:

@@ -24,6 +24,7 @@ public:
 	UStaticMeshComponent* GetWallMesh() const { return WallMesh; }
 	virtual UPrimitiveComponent* GetCollisionComponent() const;
 	void SetRequiresExplosion(bool bRequired) { bRequiresExplosion = bRequired; }
+	bool RequiresExplosion() const { return bRequiresExplosion; }
 	FRLBreakableWallBroken OnBroken;
 
 protected:

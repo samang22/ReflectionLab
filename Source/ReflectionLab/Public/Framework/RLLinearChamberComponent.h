@@ -36,11 +36,13 @@ public:
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
 	void BeginMirrorDeployment(float CountdownSeconds);
 	void ResetMirrorDeployment();
-	bool PrepareApproachRoom(int32 EnemyCount);
+	bool PrepareApproachRoom(const FRLRoundDefinition& Round);
+	void SetApproachTurretsEnabled(bool bEnabled);
+	bool HasDeployableMirrors() const { return !ChamberMirrors.IsEmpty(); }
 	void OpenApproachRoute();
 	bool TryEnterBossRoom(const APawn* Player);
 	const AActor* GetBossRoomEntry() const;
-	void MarkActive();
+	void MarkActive(bool bDeployMirrors = true);
 	void MarkCleared();
 	void MarkCompleted();
 	void ResetRoomCamera();
@@ -120,7 +122,7 @@ private:
 	TArray<FChamberMirror, TInlineAllocator<4>> ChamberMirrors;
 	TArray<TWeakObjectPtr<AActor>, TInlineAllocator<4>> ChamberMirrorGuides;
 	double MirrorDeployEndTime = 0;
-	double ExitMirrorLowerEndTime = 0;
+	double MirrorLowerEndTime = 0;
 	double MirrorLockTime = -1;
 	FVector MirrorCameraKick = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<AStaticMeshActor> Cue;

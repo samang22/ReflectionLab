@@ -6,6 +6,7 @@
 #include "RLProjectileVisualComponent.generated.h"
 
 class UStaticMeshComponent;
+class UTextRenderComponent;
 class UMaterialInstanceDynamic;
 class UNiagaraSystem;
 class URLProjectileDefinitionDataAsset;
@@ -37,6 +38,8 @@ public:
 		float Opacity = 1.0f);
 
 private:
+	void UpdateOriginMarker(const FText& Icon, const FLinearColor& Color);
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Visual", meta = (AllowPrivateAccess = "true"))
 	FRLProjectileVisualSettings Settings;
 
@@ -51,6 +54,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> SpecialMaterialInstance;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextRenderComponent> OriginMarker;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraSystem> ReflectedTrailVFX;

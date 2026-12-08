@@ -94,6 +94,7 @@ void ARLFixedTurret::BeginPlay()
 	Super::BeginPlay();
 	bEnabledByLevel = bStartsEnabled;
 	SetDeploymentHeight(-GetDeploymentDepth());
+	if (bShowLaneGuide) { BuildLaneGuide(); }
 	RunMode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
 	if (RunMode.IsValid())
 	{
@@ -118,6 +119,12 @@ void ARLFixedTurret::ConfigureTelegraphedFire(float Interval, float Delay)
 	SetTurretEnabled(false);
 	ShotInterval = FMath::Max(0.3f, Interval);
 	FirstShotDelay = FMath::Max(0.0f, Delay);
+	BuildLaneGuide();
+	SetTurretEnabled(true);
+}
+
+void ARLFixedTurret::BuildLaneGuide()
+{
 	if (!LaneGuide)
 	{
 		LaneGuide = NewObject<UStaticMeshComponent>(this);
@@ -133,7 +140,7 @@ void ARLFixedTurret::ConfigureTelegraphedFire(float Interval, float Delay)
 	LaneGuide->SetRelativeRotation(Direction.Rotation());
 	LaneGuide->SetRelativeScale3D(FVector(4.4f, 0.10f, 0.02f));
 	LaneGuide->SetMaterial(0, BarrelMaterial);
-	SetTurretEnabled(true);
+	LaneGuide->SetVisibility(bFiringAllowed);
 }
 
 void ARLFixedTurret::SetTurretEnabled(bool bEnabled)
@@ -193,7 +200,7 @@ void ARLFixedTurret::Tick(float DeltaSeconds)
 void ARLFixedTurret::FireVolley()
 {
 	ClearWarning();
-	if (bFiringAllowed) { SpawnVolley(ProjectileDefinition, false); }
+	if (bFiringAllowed) { SpawnVolley(ProjectileDefinition, bUseProjectileBehavior); }
 }
 
 bool ARLFixedTurret::FireManualVolley(URLProjectileDefinitionDataAsset* Definition, float LaunchSpeed)

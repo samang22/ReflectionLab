@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/RLCombatPacingSettings.h"
+#include "Data/RLDifficultyScheduleDataAsset.h"
 #include "Engine/DataAsset.h"
 #include "RLRunDefinitionDataAsset.generated.h"
 
@@ -61,6 +62,32 @@ struct REFLECTIONLAB_API FRLCoverCrossfireSettings
 	int32 BurstShotCount = 4;
 };
 
+UENUM(BlueprintType)
+enum class ERLChamberApproachRule : uint8
+{
+	Standard, Rally, CrossReturn
+};
+
+USTRUCT(BlueprintType)
+struct REFLECTIONLAB_API FRLChamberApproachDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach")
+	bool bEnabled = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
+	FRLWaveDefinition Wave;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
+	ERLChamberApproachRule Rule = ERLChamberApproachRule::Standard;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
+	FText Briefing;
+	// When assigned, the first enemy uses this class at ApproachRobotSpawn.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
+	TSubclassOf<ARLEnemyCharacter> SpecialEnemyClass;
+
+	FName GetSpawnTag(int32 Index) const;
+};
+
 USTRUCT(BlueprintType)
 struct REFLECTIONLAB_API FRLRoundDefinition
 {
@@ -83,6 +110,14 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="0", ToolTip="Number of regular enemies in the first wave before the player can enter the boss room. Zero skips the approach room."))
 	int32 ChamberApproachEnemyCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
+	FRLChamberApproachDefinition ChamberApproach;
+
+	int32 GetChamberApproachEnemyCount() const
+	{
+		return ChamberApproach.bEnabled ? FMath::Max(1, ChamberApproach.Wave.EnemyCount) : ChamberApproachEnemyCount;
+	}
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber",
 		meta=(EditCondition="ChamberEncounter == ERLChamberEncounter::Cover", EditConditionHides))

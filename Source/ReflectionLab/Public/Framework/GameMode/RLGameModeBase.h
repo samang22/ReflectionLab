@@ -141,6 +141,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Run|Tutorial")
 	void CompleteTutorialCombatIntroduction();
+	void BeginTutorialShieldPractice();
+	bool IsTutorialEnemyShieldActive() const;
 
 	UFUNCTION(BlueprintPure, Category = "Run")
 	int32 GetCurrentPhaseIndex() const { return CurrentPhaseIndex; }
@@ -268,6 +270,7 @@ private:
 	void ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyPhase, int32 PhaseIndex);
 	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition, int32 WaveIndex);
 	void ClearActiveProjectiles();
+	void FadeActiveRingAttacks();
 	void CacheEnemySpawners();
 	void StopEnemySpawners();
 	void CleanupRoundActors(const FRLRoundDefinition& RoundDefinition);

@@ -5,6 +5,8 @@
 #include "Framework/RLMirrorArenaComponent.h"
 #include "Framework/RLLinearChamberComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLRobotMinionCharacter.h"
+#include "Enemies/Components/RLBossLaserComponent.h"
 #include "Enemies/Components/RLEnemySpawnVisualComponent.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
@@ -373,6 +375,10 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		ERLChamberEncounter::OverloadRally, ERLChamberEncounter::CrossReturnTwins,
 		ERLChamberEncounter::FinalBoss
 	};
+	const ERLChamberApproachRule ExpectedApproaches[] = {
+		ERLChamberApproachRule::Standard, ERLChamberApproachRule::Standard, ERLChamberApproachRule::Rally,
+		ERLChamberApproachRule::CrossReturn, ERLChamberApproachRule::Standard
+	};
 	if (!TestEqual(TEXT("Campaign length"), Run->Rounds.Num(), static_cast<int32>(UE_ARRAY_COUNT(ExpectedEncounters)))) { return false; }
 
 	auto* Owner = World->SpawnActor<AActor>();
@@ -391,6 +397,21 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 	for (int32 Index = 0; Index < Run->Rounds.Num(); ++Index)
 	{
 		if (!TestTrue(TEXT("Room becomes ready"), Campaign->PrepareRoom(Index, Index > 0))) { return false; }
+		const auto& Round = Run->Rounds[Index];
+		TestTrue(TEXT("Each campaign room has its own authored practice wave"), Round.ChamberApproach.bEnabled);
+		TestEqual(TEXT("Practice wave teaches the linked boss mechanic"), Round.ChamberApproach.Rule,
+			ExpectedApproaches[Index]);
+		if (!TestTrue(TEXT("Practice gates, spawns, and boss trigger are present"), Campaign->PrepareApproachRoom(Round)))
+		{
+			return false;
+		}
+		Campaign->MarkActive(false);
+		const AActor* PracticeGate = Campaign->FindRoomMarker(TEXT("ApproachExitDoor"));
+		TestTrue(TEXT("Practice gate stays shut during the normal wave"),
+			PracticeGate && PracticeGate->GetActorEnableCollision());
+		const FBox2D PracticeBounds = Campaign->GetProjectilePlayArea();
+		const FVector PracticeStart = Campaign->GetSpawnTransform(TEXT("ApproachPlayerSpawn")).GetLocation();
+		TestTrue(TEXT("The projectile play area covers the practice start"), PracticeBounds.IsInside(FVector2D(PracticeStart)));
 		const FVector Origin = Campaign->FindRoomMarker(TEXT("RoomRoot"))->GetActorLocation();
 		TestEqual(TEXT("Room placed at the configured world offset"), Origin, Run->Rounds[Index].RoomWorldOffset);
 		TArray<ARLProjectileMirrorWall*> DeployingMirrors;
@@ -407,6 +428,16 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 			}
 			TestEqual(TEXT("Four authored mirrors enclose the room"), DeployingMirrors.Num(), 4);
 		}
+		Campaign->OpenApproachRoute();
+		TestTrue(TEXT("Practice clear opens its gate"), PracticeGate && !PracticeGate->GetActorEnableCollision());
+		auto* Player = World->SpawnActor<ACharacter>(PracticeStart, FRotator::ZeroRotator);
+		if (!TestNotNull(TEXT("Pawn to exercise the boss trigger"), Player)) { return false; }
+		TestFalse(TEXT("Clearing practice alone does not enter the boss fight"), Campaign->TryEnterBossRoom(Player));
+		Player->SetActorLocation(Campaign->GetBossRoomEntry()->GetActorLocation());
+		TestTrue(TEXT("Walking into the authored volume enters the boss room"), Campaign->TryEnterBossRoom(Player));
+		TestFalse(TEXT("Projectile bounds switch away from the practice room"),
+			Campaign->GetProjectilePlayArea().IsInside(FVector2D(PracticeStart)));
+		Player->Destroy();
 		Campaign->MarkActive();
 		for (const auto* Wall : DeployingMirrors)
 		{
@@ -487,14 +518,14 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 				: TEXT("Reflection room has a real collision-based return route"), bHasReturnRoute);
 		}
 		Campaign->MarkCleared();
+		for (const auto* Wall : DeployingMirrors)
+		{
+			TestFalse(TEXT("Clearing the boss room disables every deployed mirror before the exit opens"),
+				Wall->GetActorEnableCollision());
+		}
 		if (Index + 1 < Run->Rounds.Num())
 		{
 			Campaign->OpenRoomExit();
-			for (const auto* Wall : DeployingMirrors)
-			{
-				TestEqual(TEXT("Only the exit mirror turns off when the exit opens"),
-					Wall->GetActorEnableCollision(), !Wall->ActorHasTag(TEXT("DeployableMirrorExit")));
-			}
 			TestTrue(TEXT("Clear unlocks the next connector"), Campaign->BeginConnector(Index + 1));
 			TestFalse(TEXT("Connector cannot be entered twice"), Campaign->BeginConnector(Index + 1));
 		}
@@ -517,7 +548,7 @@ bool FRLBreakableWallTest::RunTest(const FString& Parameters)
 	auto* Normal = NewObject<URLProjectileDefinitionDataAsset>();
 	auto* Explosive = NewObject<URLProjectileDefinitionDataAsset>();
 	Explosive->Behavior = ERLProjectileBehavior::Explosive;
-	auto Strike = [&](URLProjectileDefinitionDataAsset* Definition, bool bReflect)
+	auto Strike = [&](URLProjectileDefinitionDataAsset* Definition, bool bReflect, bool bDirect = false)
 	{
 		auto* Shot = Pool->AcquireProjectile(ARLProjectile::StaticClass(),
 			FTransform(FRotator::ZeroRotator, WallLocation + FVector(-300, 0, 100)), nullptr, nullptr);
@@ -528,13 +559,17 @@ bool FRLBreakableWallTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Projectile reflected"),
 				Shot->Reflect(Reflector, Reflector, FVector::ForwardVector, FRLProjectileReflectionParams()));
 		}
-		if (Shot->IsExplosive())
+		if (Shot->IsExplosive() && !bDirect)
 		{
 			// The blast reaches the wall face while its centre is outside the radius.
 			Shot->SetActorLocation(WallLocation + FVector(6.0 - Shot->GetExplosionRadius(), 0, 100));
 			Shot->Detonate();
 		}
-		else { Shot->GetContactComponent()->ResolveProjectileContact(Wall); }
+		else
+		{
+			if (bDirect) { Shot->SetActorLocation(WallLocation + FVector(-30, 0, 100)); }
+			Shot->GetContactComponent()->ResolveProjectileContact(Wall);
+		}
 		Pool->ReleaseProjectile(Shot);
 	};
 	const auto Blocks = [&](ECollisionChannel Channel)
@@ -564,6 +599,57 @@ bool FRLBreakableWallTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Fresh wall starts at full health"), Wall->GetRemainingHealth(), 10);
 	Strike(Explosive, true);
 	TestEqual(TEXT("One reflected explosive breaks a fresh wall"), Wall->GetRemainingHealth(), 0);
+	Wall = World->SpawnActor<ARLBreakableWall>(WallLocation, FRotator::ZeroRotator);
+	if (!TestNotNull(TEXT("Explosive-only wall"), Wall)) { return false; }
+	Wall->SetRequiresExplosion(true);
+	Strike(Normal, true, true);
+	TestEqual(TEXT("Explosive-only cover rejects reflected normal shots"), Wall->GetRemainingHealth(), 10);
+	Strike(Explosive, true, true);
+	TestEqual(TEXT("Reflected explosive destroys cover immediately on contact"), Wall->GetRemainingHealth(), 0);
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLRobotPracticeLaserTest, "ReflectionLab.Combat.RobotPracticeLaser",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRLRobotPracticeLaserTest::RunTest(const FString& Parameters)
+{
+	FRevisionWorld Context;
+	UWorld* World = Context.World;
+	if (!TestNotNull(TEXT("Test world"), World)) { return false; }
+	UClass* MinionClass = LoadClass<ARLRobotMinionCharacter>(nullptr,
+		TEXT("/Game/ReflectionLab/Gameplay/Enemies/BP_RLRobotMinion.BP_RLRobotMinion_C"));
+	auto* Pool = World->GetSubsystem<URLEnemyPoolSubsystem>();
+	if (!TestNotNull(TEXT("Saved robot minion class"), MinionClass) || !Pool) { return false; }
+	const FTransform Transform(FRotator::ZeroRotator, FVector(0, 0, 100));
+	auto* Minion = Cast<ARLRobotMinionCharacter>(Pool->AcquireEnemy(MinionClass, Transform));
+	if (!TestNotNull(TEXT("Practice minion"), Minion)) { return false; }
+	auto* Laser = Minion->FindComponentByClass<URLBossLaserComponent>();
+	if (!TestNotNull(TEXT("Laser"), Laser)) { return false; }
+	auto TickLaser = [Laser]() { static_cast<UActorComponent*>(Laser)->TickComponent(0.05f, LEVELTICK_All, nullptr); };
+	auto FinishSpawn = [Minion]()
+	{
+		if (auto* Visual = Minion->FindComponentByClass<URLEnemySpawnVisualComponent>(); Visual && Minion->IsSpawning())
+		{
+			Visual->TickComponent(5.0f, LEVELTICK_All, nullptr);
+		}
+	};
+	Minion->StartWithPracticeLaser();
+	TickLaser();
+	FinishSpawn();
+	TickLaser();
+	TestFalse(TEXT("The queued opening laser does not prepare with no target"), Laser->IsPreparing());
+	auto* Target = World->SpawnActor<ACharacter>(FVector(850, 0, 100), FRotator::ZeroRotator);
+	auto* Controller = World->SpawnActor<APlayerController>();
+	if (!Target || !Controller) { return false; }
+	Controller->Possess(Target);
+	TickLaser();
+	TestTrue(TEXT("Approach minion starts with the usual laser telegraph"), Laser->IsPreparing());
+	TestFalse(TEXT("The opening telegraph does not skip to damage"), Laser->IsFiring());
+	Minion->ReturnToPool();
+	if (!TestEqual(TEXT("Reused minion"), Pool->AcquireEnemy(MinionClass, Transform),
+		static_cast<ARLEnemyCharacter*>(Minion))) { return false; }
+	FinishSpawn();
+	TickLaser();
+	TestFalse(TEXT("Ordinary minion activation has no opening laser queued"), Laser->IsPreparing());
 	return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLExplosiveBossPartsTest, "ReflectionLab.Campaign.ExplosiveBossParts",

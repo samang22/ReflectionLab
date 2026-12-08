@@ -6,6 +6,8 @@
 #include "Combat/RLProjectileSpecialComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
@@ -34,6 +36,7 @@ void URLProjectileVisualComponent::ApplyDefinitionSettings(const URLProjectileDe
 
 void URLProjectileVisualComponent::ResetRuntimeState()
 {
+	if (OriginMarker) { OriginMarker->SetVisibility(false); }
 	ResetReflectedAfterimages();
 	DeactivateReflectedTrail();
 	SpecialMaterialInstance = nullptr;
@@ -166,13 +169,14 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 	}
 	SpecialMaterialInstance = nullptr;
 	FLinearColor SpecialColor;
+	FText OriginIcon;
 	float SpecialEmissive;
 	float SpecialOpacity;
 	if (Projectile->IsBossRallyShot())
 	{
 		ApplySpecialColor(FLinearColor(0.62f, 0.07f, 1.0f), 6.0f);
 	}
-	else if (Projectile->GetLaunchOriginTint(SpecialColor))
+	else if (Projectile->GetLaunchOriginPresentation(SpecialColor, OriginIcon))
 	{
 		ApplySpecialColor(SpecialColor, 7.0f);
 	}
@@ -186,6 +190,7 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 		// afterimages use amber (hostile) or cyan (returned) to signal the speed change.
 		ApplySpecialColor(Projectile->IsReflected() ? FLinearColor(0.1f,0.8f,1.0f) : FLinearColor(1.0f,0.35f,0.02f), 12.0f);
 	}
+	UpdateOriginMarker(OriginIcon, OriginIcon.IsEmpty() ? FLinearColor::White : SpecialColor);
 
 	for (UStaticMeshComponent* AfterimageMesh : ReflectedAfterimageMeshes)
 	{
@@ -194,6 +199,19 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 			AfterimageMesh->SetMaterial(0, Projectile->GetVisualMesh()->GetMaterial(0));
 		}
 	}
+}
+
+void URLProjectileVisualComponent::UpdateOriginMarker(const FText& Icon, const FLinearColor& Color)
+{
+	if (Icon.IsEmpty())
+	{
+		if (OriginMarker) { OriginMarker->SetVisibility(false); }
+		return;
+	}
+	if (!OriginMarker) { OriginMarker = URLChamberPracticeComponent::CreateMarker(*GetOwner(), 48.0f, 47.0f); }
+	OriginMarker->SetText(Icon);
+	OriginMarker->SetTextRenderColor(Color.ToFColorSRGB());
+	OriginMarker->SetVisibility(true);
 }
 
 void URLProjectileVisualComponent::ActivateReflectedTrail(float VisualScaleMultiplier)
@@ -266,6 +284,7 @@ void URLProjectileVisualComponent::ApplySpecialColor(
 
 void URLProjectileVisualComponent::BeginFadeOut()
 {
+	if (OriginMarker) { OriginMarker->SetVisibility(false); }
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	FadeOutElapsedTime = 0.0f;
 	FadeMaterialInstance = Projectile->GetVisualMesh()

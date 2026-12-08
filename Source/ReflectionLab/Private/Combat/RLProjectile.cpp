@@ -555,10 +555,12 @@ bool ARLProjectile::WasLaunchedBy(const AActor* Shooter) const
 	return !Enemy || (Enemy->IsPoolActive() && Enemy->GetPoolActivationSerial() == LaunchOriginSerial);
 }
 
-bool ARLProjectile::GetLaunchOriginTint(FLinearColor& OutTint) const
+bool ARLProjectile::GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const
 {
 	const auto* Enemy = Cast<ARLEnemyCharacter>(LaunchOrigin.Get());
-	return WasLaunchedBy(Enemy) && Enemy->GetProjectileOriginTint(OutTint);
+	if (!WasLaunchedBy(Enemy) || !Enemy->GetProjectileOriginTint(OutTint)) { return false; }
+	OutIcon = Enemy->GetProjectileOriginIcon();
+	return true;
 }
 
 void ARLProjectile::HoldForBossReturn()

@@ -74,6 +74,9 @@ private:
 	TObjectPtr<UTextBlock> PhaseText;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> TutorialObjectiveText;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> NextPhaseText;
 
 	UPROPERTY(Transient)

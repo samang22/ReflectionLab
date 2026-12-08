@@ -66,6 +66,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Enemy|Tutorial")
 	void SetTutorialInvulnerable(bool bInvulnerable);
+	void SetTutorialShieldPractice(bool bEnabled);
+	bool IsTutorialShieldPracticeActive() const { return bTutorialShieldPractice; }
 
 	UFUNCTION(BlueprintCallable, Category = "Enemy|Tutorial")
 	bool FireTutorialProjectile(URLProjectileDefinitionDataAsset* ProjectileDefinition);
@@ -79,8 +81,9 @@ public:
 	bool TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const;
 	float TakeBatHit(float DamageAmount, APawn* Attacker);
 	virtual float GetFacingTurnDegreesPerSecond() const { return 0.0f; }
-	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile) { return false; }
-	virtual bool GetProjectileOriginTint(FLinearColor& OutTint) const { return false; }
+	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile);
+	virtual bool GetProjectileOriginTint(FLinearColor& OutTint) const;
+	FText GetProjectileOriginIcon() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -187,5 +190,6 @@ private:
 
 	bool bIsPoolActive = true;
 	bool bTutorialInvulnerable = false;
+	bool bTutorialShieldPractice = false;
 	bool bRequiresBatHit = false;
 };

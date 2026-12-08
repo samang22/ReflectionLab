@@ -15,6 +15,7 @@ class URLBossHealthWidget;
 class URLTutorialFlowComponent;
 class URLPauseMenuWidget;
 class URLOffscreenEnemyWidget;
+class ARLGameModeBase;
 
 UCLASS()
 class REFLECTIONLAB_API ARLPlayerController : public APlayerController
@@ -34,6 +35,7 @@ public:
 	void RestartFromPauseMenu();
 	void ReturnToMainMenuFromPauseMenu();
 	bool IsTutorialRewardChoiceAllowed() const;
+	FText GetTutorialObjectiveText(const ARLGameModeBase& GameMode) const;
 	bool IsPauseMenuVisible() const { return bPauseMenuVisible; }
 
 protected:

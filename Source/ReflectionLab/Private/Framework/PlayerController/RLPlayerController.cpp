@@ -551,6 +551,11 @@ bool ARLPlayerController::IsGameplayInputAllowed() const
 }
 
 void ARLPlayerController::DismissTutorialPrompt() { TutorialFlow->DismissTutorialPrompt(); }
+FText ARLPlayerController::GetTutorialObjectiveText(const ARLGameModeBase& GameMode) const
+{
+	return TutorialFlow ? TutorialFlow->GetObjectiveText(GameMode) : FText::GetEmpty();
+}
+
 bool ARLPlayerController::IsTutorialRewardChoiceAllowed() const
 {
 	return !bPauseMenuVisible && TutorialFlow->IsRewardChoiceAllowed();

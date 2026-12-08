@@ -151,6 +151,20 @@ void URLRunStatusWidget::BuildWidgetTree()
 		UCanvasPanel::StaticClass(),
 		TEXT("RootCanvas"));
 	WidgetTree->RootWidget = RootCanvas;
+	TutorialObjectiveText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("TutorialObjectiveText"));
+	TutorialObjectiveText->SetColorAndOpacity(FLinearColor(0.78f, 0.94f, 1.0f));
+	TutorialObjectiveText->SetShadowOffset(FVector2D(2.0f, 2.0f));
+	TutorialObjectiveText->SetShadowColorAndOpacity(FLinearColor::Black);
+	TutorialObjectiveText->SetWrapTextAt(290.0f);
+	TutorialObjectiveText->SetVisibility(ESlateVisibility::Collapsed);
+	FSlateFontInfo ObjectiveFont = TutorialObjectiveText->GetFont();
+	ObjectiveFont.Size = 18;
+	TutorialObjectiveText->SetFont(ObjectiveFont);
+	auto* ObjectiveSlot = RootCanvas->AddChildToCanvas(TutorialObjectiveText);
+	ObjectiveSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+	ObjectiveSlot->SetPosition(FVector2D(24.0f, 24.0f));
+	ObjectiveSlot->SetAutoSize(true);
+
 	InvincibilityButton = WidgetTree->ConstructWidget<UButton>(
 		UButton::StaticClass(), TEXT("InvincibilityButton"));
 	InvincibilityButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleInvincibilityClicked);
@@ -534,11 +548,20 @@ void URLRunStatusWidget::UpdateTimerText()
 
 void URLRunStatusWidget::UpdateWaveText()
 {
+	const bool bTutorial = BoundGameMode && BoundGameMode->IsCurrentRoundTutorial();
+	if (TutorialObjectiveText)
+	{
+		const auto* Controller = GetOwningPlayer<ARLPlayerController>();
+		const FText Objective = bTutorial && Controller
+			? Controller->GetTutorialObjectiveText(*BoundGameMode) : FText::GetEmpty();
+		TutorialObjectiveText->SetText(Objective);
+		TutorialObjectiveText->SetVisibility(Objective.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
 	if (!BoundGameMode || !PhaseText || !NextPhaseText)
 	{
 		return;
 	}
-	if (BoundGameMode->GetRunState() != ERLRunState::PlayingRound)
+	if (bTutorial || BoundGameMode->GetRunState() != ERLRunState::PlayingRound)
 	{
 		PhaseText->SetText(FText::GetEmpty());
 		NextPhaseText->SetVisibility(ESlateVisibility::Collapsed);

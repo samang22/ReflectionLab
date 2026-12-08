@@ -182,7 +182,12 @@ void URLBossLaserComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
-	if (!Enemy || !Enemy->IsPoolActive() || Enemy->IsSpawning()) { Cancel(); return; }
+	if (!Enemy || !Enemy->IsPoolActive() || (Enemy->IsSpawning() && !bOpeningPreparationQueued))
+	{
+		Cancel();
+		return;
+	}
+	if (Enemy->IsSpawning()) { return; }
 	const auto* Overload = GetOwner()->FindComponentByClass<URLBossOverloadComponent>();
 	if (Overload && Overload->WantsOverload()) { return; }
 	const auto* Charge = GetOwner()->FindComponentByClass<URLBossChargeComponent>();
@@ -190,7 +195,15 @@ void URLBossLaserComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	Remaining -= FMath::Max(0.0f, DeltaTime);
 	if (Phase == EPhase::Waiting)
 	{
-		if (!bBeatControlled && Remaining <= 0.0f && !HasActivePeerLaser()) { BeginPreparation(); }
+		if (bOpeningPreparationQueued)
+		{
+			if (const APawn* Target = UGameplayStatics::GetPlayerPawn(this, 0); IsValid(Target) && !HasActivePeerLaser())
+			{
+				bOpeningPreparationQueued = false;
+				BeginPreparation();
+			}
+		}
+		else if (!bBeatControlled && Remaining <= 0.0f && !HasActivePeerLaser()) { BeginPreparation(); }
 	}
 	else if (Phase == EPhase::Preparing)
 	{
@@ -209,6 +222,11 @@ void URLBossLaserComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		if (Remaining <= 0.0f) { Cancel(true); }
 		else { UpdateVisualOpacity(FMath::Clamp(Remaining / Settings->FadeOutDuration, 0.0f, 1.0f)); }
 	}
+}
+
+void URLBossLaserComponent::QueueOpeningPreparation()
+{
+	bOpeningPreparationQueued = IsComponentTickEnabled() && Phase == EPhase::Waiting;
 }
 
 bool URLBossLaserComponent::TryPrepareOnBeat()
@@ -244,6 +262,7 @@ void URLBossLaserComponent::Cancel(bool bResumeCombat)
 	const bool bWasActive = Phase != EPhase::Waiting;
 	Phase = EPhase::Waiting;
 	bAimLocked = false;
+	bOpeningPreparationQueued = false;
 	Remaining = Settings ? FMath::Max(0.1f, Settings->Cooldown) : 10.0f;
 	DamageDelay = 0.0f;
 	UpdateVisualOpacity(1.0f);

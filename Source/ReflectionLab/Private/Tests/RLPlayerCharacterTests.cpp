@@ -16,7 +16,10 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Components/BoxComponent.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLEnemyPoolSubsystem.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLPlayerRollTest, "ReflectionLab.Player.Roll",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -202,6 +205,27 @@ bool FRLPlayerRollTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Montage interruption ends roll"), Character->IsRolling());
 		TestTrue(TEXT("Interruption restores movement"), Character->GetCharacterMovement()->MovementMode != MOVE_None);
 		AdvanceWorld(30);
+		Character->SetPlayerState(World->SpawnActor<APlayerState>());
+		Character->SetActorRotation(FRotator::ZeroRotator);
+		const FVector PracticePosition = Character->GetActorLocation() + FVector(130, 0, 0);
+		auto* PracticeEnemy = World->GetSubsystem<URLEnemyPoolSubsystem>()->AcquireEnemy(
+			ARLEnemyCharacter::StaticClass(), FTransform(PracticePosition));
+		if (TestNotNull(TEXT("Tutorial bat practice target"), PracticeEnemy))
+		{
+			PracticeEnemy->SetTutorialShieldPractice(true);
+			PracticeEnemy->SetShieldEmitter(false);
+			PracticeEnemy->SetRequiresBatHit(true);
+			auto* PracticeHealth = PracticeEnemy->FindComponentByClass<URLHealthComponent>();
+			PracticeHealth->InitializeHealth(20.0f);
+			Character->StartParry();
+			TestTrue(TEXT("The normal swing starts during direct attack practice"), Character->GetParryComponent()->IsAttemptInProgress());
+			Character->GetParryComponent()->BeginParryWindow();
+			Character->GetParryComponent()->TickComponent(0.016f, LEVELTICK_All, nullptr);
+			TestTrue(TEXT("The normal swing overlap damages the tutorial bat target"), PracticeHealth->GetCurrentHealth() < 20.0f);
+			TestFalse(TEXT("A real bat hit completes the practice"), PracticeEnemy->RequiresBatHit());
+			PracticeEnemy->ReturnToPool();
+		}
+		Character->SetPlayerState(nullptr);
 		Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 		Character->StartRoll(FVector::RightVector);
 		TestTrue(TEXT("Roll before death"), Character->IsRolling());

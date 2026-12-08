@@ -44,7 +44,7 @@ namespace
 	constexpr float EarlyMirrorStart = 0.85f;
 	constexpr float LateMirrorStart = 0.65f;
 	constexpr float MirrorTravel = 0.6f;
-	constexpr float ExitMirrorLowerDuration = 0.45f;
+	constexpr float ChamberMirrorLowerDuration = 0.45f;
 	constexpr float MirrorCameraKickSeconds = 0.22f;
 }
 
@@ -258,19 +258,28 @@ void URLLinearChamberComponent::ApplyProjectileBounds(const AActor& Bounds)
 	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);
 }
 
-bool URLLinearChamberComponent::PrepareApproachRoom(int32 EnemyCount)
+bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Round)
 {
 	const AActor* Bounds = FindRoomMarker(TEXT("ApproachBounds"));
 	auto* Entry = Cast<ATriggerBox>(FindTaggedActor(GetActiveLevel(), TEXT("BossRoomEntry")));
 	const ULevel* Level = GetActiveLevel();
-	const int32 SpawnPointCount = Level ? Algo::CountIf(Level->Actors, [](const AActor* Actor)
-	{
-		return IsValid(Actor) && Actor->ActorHasTag(TEXT("ApproachEnemySpawn"));
-	}) : 0;
-	if (!Bounds || !FindRoomMarker(TEXT("ApproachPlayerSpawn")) || !FindRoomMarker(TEXT("ApproachExitDoor")) ||
-		!Entry || SpawnPointCount < EnemyCount)
+	if (!Level || !Bounds || !FindRoomMarker(TEXT("ApproachPlayerSpawn")) ||
+		!FindRoomMarker(TEXT("ApproachExitDoor")) || !Entry)
 	{
 		return false;
+	}
+	TMap<FName, int32> RequiredSpawns;
+	for (int32 Index = 0; Index < Round.GetChamberApproachEnemyCount(); ++Index)
+	{
+		++RequiredSpawns.FindOrAdd(Round.ChamberApproach.GetSpawnTag(Index));
+	}
+	for (const auto& Spawn : RequiredSpawns)
+	{
+		const int32 Count = Algo::CountIf(Level->Actors, [&Spawn](const AActor* Actor)
+		{
+			return IsValid(Actor) && Actor->ActorHasTag(Spawn.Key);
+		});
+		if (Count < Spawn.Value) { return false; }
 	}
 	BossRoomEntry = Entry;
 	SetDoor(ActiveRoomIndex, TEXT("ApproachExitDoor"), false);
@@ -278,6 +287,19 @@ bool URLLinearChamberComponent::PrepareApproachRoom(int32 EnemyCount)
 	ApplyProjectileBounds(*Bounds);
 	ApplyRoomCamera(0.0f, FindRoomMarker(TEXT("ApproachCameraBounds")));
 	return true;
+}
+
+void URLLinearChamberComponent::SetApproachTurretsEnabled(bool bEnabled)
+{
+	const ULevel* Level = GetActiveLevel();
+	if (!Level) { return; }
+	for (AActor* Actor : Level->Actors)
+	{
+		if (auto* Turret = Cast<ARLFixedTurret>(Actor); IsValid(Turret) && Turret->ActorHasTag(TEXT("ApproachTurret")))
+		{
+			Turret->SetTurretEnabled(bEnabled);
+		}
+	}
 }
 
 void URLLinearChamberComponent::OpenApproachRoute()
@@ -313,15 +335,23 @@ const AActor* URLLinearChamberComponent::GetBossRoomEntry() const
 	return BossRoomEntry.Get();
 }
 
-void URLLinearChamberComponent::MarkActive()
+void URLLinearChamberComponent::MarkActive(bool bDeployMirrors)
 {
-	SetMirrorsDeployed();
+	if (bDeployMirrors) { SetMirrorsDeployed(); }
 	if (RoomStates.IsValidIndex(ActiveRoomIndex)) { RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Active; }
 }
 
 void URLLinearChamberComponent::MarkCleared()
 {
-	if (RoomStates.IsValidIndex(ActiveRoomIndex)) { RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Cleared; }
+	if (!RoomStates.IsValidIndex(ActiveRoomIndex) || RoomStates[ActiveRoomIndex] == ERLCampaignRoomState::Cleared) { return; }
+	RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Cleared;
+	if (ChamberMirrors.IsEmpty()) { return; }
+	for (const FChamberMirror& Mirror : ChamberMirrors)
+	{
+		if (auto* Wall = Mirror.Wall.Get()) { Wall->SetActorEnableCollision(false); }
+	}
+	MirrorLowerEndTime = GetWorld()->GetTimeSeconds() + ChamberMirrorLowerDuration;
+	SetComponentTickEnabled(true);
 }
 
 void URLLinearChamberComponent::MarkCompleted()
@@ -334,15 +364,6 @@ void URLLinearChamberComponent::OpenRoomExit()
 	if (RoomStates.IsValidIndex(ActiveRoomIndex) && RoomStates[ActiveRoomIndex] == ERLCampaignRoomState::Cleared)
 	{
 		SetDoor(ActiveRoomIndex, TEXT("ExitDoor"), true);
-		for (const FChamberMirror& Mirror : ChamberMirrors)
-		{
-			if (auto* Wall = Mirror.Wall.Get(); Wall && Wall->ActorHasTag(ExitMirrorTag))
-			{
-				Wall->SetActorEnableCollision(false);
-				ExitMirrorLowerEndTime = GetWorld()->GetTimeSeconds() + ExitMirrorLowerDuration;
-				SetComponentTickEnabled(true);
-			}
-		}
 	}
 }
 
@@ -374,19 +395,19 @@ void URLLinearChamberComponent::UpdateMirrorDeployment()
 			}
 		}
 	}
-	if (ExitMirrorLowerEndTime > 0)
+	if (MirrorLowerEndTime > 0)
 	{
-		const float Remaining = static_cast<float>(ExitMirrorLowerEndTime - Now);
-		const float Lift = FMath::SmoothStep(0.0f, 1.0f, FMath::Clamp(Remaining / ExitMirrorLowerDuration, 0.0f, 1.0f));
+		const float Remaining = static_cast<float>(MirrorLowerEndTime - Now);
+		const float Lift = FMath::SmoothStep(0.0f, 1.0f, FMath::Clamp(Remaining / ChamberMirrorLowerDuration, 0.0f, 1.0f));
 		for (const FChamberMirror& Mirror : ChamberMirrors)
 		{
-			if (auto* Wall = Mirror.Wall.Get(); Wall && Wall->ActorHasTag(ExitMirrorTag))
+			if (auto* Wall = Mirror.Wall.Get())
 			{
 				Wall->SetActorLocation(Mirror.RaisedLocation - FVector::UpVector * MirrorLift * (1.0f - Lift));
 				Wall->SetActorHiddenInGame(Remaining <= 0);
 			}
 		}
-		if (Remaining <= 0) { ExitMirrorLowerEndTime = 0; }
+		if (Remaining <= 0) { MirrorLowerEndTime = 0; }
 	}
 }
 
@@ -445,7 +466,7 @@ void URLLinearChamberComponent::SetMirrorsDeployed()
 void URLLinearChamberComponent::ResetMirrorDeployment()
 {
 	MirrorDeployEndTime = 0;
-	ExitMirrorLowerEndTime = 0;
+	MirrorLowerEndTime = 0;
 	MirrorLockTime = -1;
 	SetMirrorGuidesVisible(false);
 	for (const FChamberMirror& Mirror : ChamberMirrors)
@@ -641,7 +662,7 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 
 void URLLinearChamberComponent::ClearEncounter()
 {
-	SetComponentTickEnabled(CameraBoom.IsValid());
+	SetComponentTickEnabled(CameraBoom.IsValid() || MirrorLowerEndTime > 0);
 	StopCrossfire();
 	ClearExplosiveBoss();
 	RightTwin.Reset();
