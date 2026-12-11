@@ -7,16 +7,6 @@ FName FRLChamberApproachDefinition::GetRoomTag(const TCHAR* Suffix) const
 	return FName(RoomTagPrefix.ToString() + Suffix);
 }
 
-FName FRLChamberApproachDefinition::GetSpawnTag(int32 Index) const
-{
-	if (bEnabled && Rule == ERLChamberApproachRule::CrossReturn && Index < 2)
-	{
-		return Index == 0 ? GetRoomTag(TEXT("CrossReceiver")) : GetRoomTag(TEXT("CrossSource"));
-	}
-	if (bEnabled && SpecialEnemyClass && Index == 0) { return GetRoomTag(TEXT("RobotSpawn")); }
-	return GetRoomTag(TEXT("EnemySpawn"));
-}
-
 float FRLEnemyHealthMix::GetHealthForSpawn(int32 Index, int32 Count) const
 {
 	const float Alpha = (FMath::Max(0, Index) + 0.5f) / FMath::Max(1, Count);

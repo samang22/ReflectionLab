@@ -24,6 +24,12 @@ class USpringArmComponent;
 enum class ERLCampaignRoomState : uint8 { Inactive, Ready, Active, Cleared, Exiting, Completed };
 enum class ERLCampaignRoomLoad : uint8 { Loading, Ready, Failed };
 
+struct FRLChamberApproachSpawn
+{
+	FTransform Transform;
+	bool bUsesSpecialClass = false;
+};
+
 UCLASS()
 class REFLECTIONLAB_API URLLinearChamberComponent : public UActorComponent
 {
@@ -38,6 +44,8 @@ public:
 	void BeginMirrorDeployment(float CountdownSeconds);
 	void ResetMirrorDeployment();
 	bool PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index = 0);
+	bool GatherApproachSpawns(const FRLChamberApproachDefinition& Approach,
+		TArray<FRLChamberApproachSpawn>& OutSpawns) const;
 	void SetApproachTurretsEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
 	bool HasIntactApproachBarrier(const FRLChamberApproachDefinition& Approach) const;
 	bool HasDeployableMirrors() const { return !ChamberMirrors.IsEmpty(); }

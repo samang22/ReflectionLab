@@ -269,7 +269,7 @@ private:
 	void FinishIntermission();
 	void BuildRewardChoices();
 	void ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyPhase, int32 PhaseIndex);
-	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition, int32 WaveIndex);
+	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition, int32 WaveIndex, int32 RequestedEnemyCount);
 	void ClearActiveProjectiles();
 	void FadeActiveRingAttacks();
 	void CacheEnemySpawners();

@@ -840,7 +840,16 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	const bool bAuthoredApproach = bApproach && Approach.bEnabled;
 	FRLWaveDefinition WaveDefinition = bAuthoredApproach ? Approach.Wave : RLWaveDefinitionResolver::Resolve(
 		Schedule->Waves[ScheduleWaveIndex], *RoundDefinition, GetRoundAttackFrequencyMultiplier(), Experiment);
-	if (bApproach) { WaveDefinition.EnemyCount = RoundDefinition->GetChamberApproachEnemyCount(WaveIndex); }
+	TArray<FRLChamberApproachSpawn> ApproachSpawns;
+	if (bApproach)
+	{
+		if (!LinearChamber->GatherApproachSpawns(Approach, ApproachSpawns))
+		{
+			StopRun();
+			return;
+		}
+		WaveDefinition.EnemyCount = ApproachSpawns.Num();
+	}
 	else if (bHasApproach)
 	{
 		WaveDefinition.WaveName = RoundDefinition->RoundName;
@@ -853,8 +862,12 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	if (bCoverCrossfire && !bApproach) { WaveDefinition.EnemyCount = 1; }
 	if (bTwins) { WaveDefinition.EnemyCount = 2; }
 	if (bHasApproach && !bApproach) { LinearChamber->MarkActive(); }
-	ApplyWaveDefinition(WaveDefinition, WaveIndex);
 
+	const bool bTutorialRound = RoundDefinition->bIsTutorial;
+	const bool bChamber = IsLinearCampaign() && !bTutorialRound;
+	const int32 RequestedEnemyCount = bApproach ? WaveDefinition.EnemyCount :
+		(bTutorialRound ? 1 : FMath::Max(1, WaveDefinition.EnemyCount));
+	ApplyWaveDefinition(WaveDefinition, WaveIndex, RequestedEnemyCount);
 	TArray<ARLEnemySpawner*> ValidSpawners;
 	for (const TWeakObjectPtr<ARLEnemySpawner>& SpawnerPtr : EnemySpawners)
 	{
@@ -867,38 +880,34 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 		}
 	}
 
-	if (ValidSpawners.IsEmpty())
+	if (RequestedEnemyCount > 0 && ValidSpawners.IsEmpty())
 	{
 		UE_LOG(LogTemp, Error, TEXT("Cannot begin wave: no enemy spawners are available."));
 		if (bHasApproach) { StopRun(); }
 		return;
 	}
 
-	const bool bTutorialRound = RoundDefinition->bIsTutorial;
-	const bool bChamber = IsLinearCampaign() && !bTutorialRound;
-	const int32 RequestedEnemyCount = bTutorialRound
-		? 1
-		: FMath::Max(1, WaveDefinition.EnemyCount);
 	int32 SpawnedEnemyCount = 0;
 	ARLCrossReturnBoss* LeftTwin = nullptr;
 	ARLCrossReturnBoss* RightTwinBoss = nullptr;
 	TArray<ARLEnemyCharacter*, TInlineAllocator<4>> ApproachEnemies;
-	TMap<FName, int32> ApproachMarkerIndices;
 	for (int32 EnemyIndex = 0; EnemyIndex < RequestedEnemyCount; ++EnemyIndex)
 	{
-		const bool bSpecialEnemy = bAuthoredApproach && EnemyIndex == 0 && Approach.SpecialEnemyClass;
-		const FName ApproachTag = bApproach ? Approach.GetSpawnTag(EnemyIndex) : NAME_None;
-		const int32 ApproachMarkerIndex = bApproach ? ApproachMarkerIndices.FindOrAdd(ApproachTag)++ : 0;
+		const bool bSpecialEnemy = bApproach && ApproachSpawns[EnemyIndex].bUsesSpecialClass;
 		bool bSpawned = false;
 		for (int32 Attempt = 0; Attempt < ValidSpawners.Num(); ++Attempt)
 		{
 			const int32 SpawnerIndex = (EnemyIndex + Attempt) % ValidSpawners.Num();
-			if (IsLinearCampaign())
+			if (bApproach)
 			{
-				const bool bBoss = !bApproach && (bTutorialRound || EnemyIndex == RequestedEnemyCount - 1);
+				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(ApproachSpawns[EnemyIndex].Transform);
+			}
+			else if (IsLinearCampaign())
+			{
+				const bool bBoss = bTutorialRound || EnemyIndex == RequestedEnemyCount - 1;
 				const FName SpawnTag = bTwins ? (EnemyIndex == 0 ? TEXT("BossSpawnPoint") : TEXT("TwinRightSpawn"))
-					: bApproach ? ApproachTag : bBoss ? TEXT("BossSpawnPoint") : TEXT("EnemySpawnPoint");
-				const int32 MarkerIndex = bApproach ? ApproachMarkerIndex : (bBoss || bTwins ? 0 : EnemyIndex);
+					: bBoss ? TEXT("BossSpawnPoint") : TEXT("EnemySpawnPoint");
+				const int32 MarkerIndex = bBoss || bTwins ? 0 : EnemyIndex;
 				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(
 					LinearChamber->GetSpawnTransform(SpawnTag, MarkerIndex));
 			}
@@ -997,7 +1006,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	if (bAuthoredApproach)
 	{
 		bool bConfigured = true;
-		switch (Approach.Rule)
+		switch (ApproachEnemies.IsEmpty() ? ERLChamberApproachRule::Standard : Approach.Rule)
 		{
 		case ERLChamberApproachRule::Rally:
 			bConfigured = ApproachEnemies.IsValidIndex(0) && URLChamberPracticeComponent::StartRally(
@@ -1317,7 +1326,8 @@ void ARLGameModeBase::ApplyDifficultyPhase(
 
 void ARLGameModeBase::ApplyWaveDefinition(
 	const FRLWaveDefinition& WaveDefinition,
-	int32 WaveIndex)
+	int32 WaveIndex,
+	int32 RequestedEnemyCount)
 {
 	CurrentWaveIndex = WaveIndex;
 	CurrentWaveName = WaveDefinition.WaveName;
@@ -1331,7 +1341,7 @@ void ARLGameModeBase::ApplyWaveDefinition(
 		CurrentRoundIndex + 1,
 		CurrentWaveIndex + 1,
 		*CurrentWaveName.ToString(),
-		IsCurrentRoundTutorial() ? 1 : FMath::Max(1, WaveDefinition.EnemyCount));
+		RequestedEnemyCount);
 }
 
 bool ARLGameModeBase::RequestTutorialProjectile(

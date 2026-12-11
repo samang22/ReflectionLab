@@ -75,7 +75,8 @@ struct REFLECTIONLAB_API FRLChamberApproachDefinition
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach")
 	bool bEnabled = false;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled",
+		ToolTip="Campaign approach population is read from the level's spawn points. The wave's Enemy Count is ignored."))
 	FRLWaveDefinition Wave;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
 	ERLChamberApproachRule Rule = ERLChamberApproachRule::Standard;
@@ -83,12 +84,11 @@ struct REFLECTIONLAB_API FRLChamberApproachDefinition
 	FText Briefing;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
 	FName RoomTagPrefix = TEXT("Approach");
-	// When assigned, the first enemy uses this class at this approach's RobotSpawn point.
+	// When assigned, spawn this class at each RobotSpawn point for this approach.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
 	TSubclassOf<ARLEnemyCharacter> SpecialEnemyClass;
 
 	FName GetRoomTag(const TCHAR* Suffix) const;
-	FName GetSpawnTag(int32 Index) const;
 };
 
 USTRUCT(BlueprintType)
@@ -114,7 +114,7 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	float ChamberBossHealth = 8.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="0",
-		ToolTip="Number of regular enemies in the legacy first approach. Zero skips the legacy approach."))
+		ToolTip="Legacy approach flag used when Chamber Approach is disabled. A positive value enables the legacy approach. Population comes from level spawn points."))
 	int32 ChamberApproachEnemyCount = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
@@ -126,12 +126,6 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	{
 		return ChamberApproach.bEnabled || ChamberApproachEnemyCount > 0 ? 1 + AdditionalChamberApproaches.Num() : 0;
 	}
-	int32 GetChamberApproachEnemyCount(int32 Index) const
-	{
-		const auto& Approach = GetChamberApproach(Index);
-		return Approach.bEnabled ? FMath::Max(1, Approach.Wave.EnemyCount) : ChamberApproachEnemyCount;
-	}
-
 	const FRLChamberApproachDefinition& GetChamberApproach(int32 Index) const
 	{
 		return Index == 0 ? ChamberApproach : AdditionalChamberApproaches[Index - 1];

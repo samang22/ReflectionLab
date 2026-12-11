@@ -1,5 +1,4 @@
 #include "Framework/RLLinearChamberComponent.h"
-#include "Algo/Count.h"
 #include "Combat/RLBreakableWall.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
@@ -283,19 +282,6 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 			*Approach.RoomTagPrefix.ToString());
 		return false;
 	}
-	TMap<FName, int32> RequiredSpawns;
-	for (int32 EnemyIndex = 0; EnemyIndex < Round.GetChamberApproachEnemyCount(Index); ++EnemyIndex)
-	{
-		++RequiredSpawns.FindOrAdd(Approach.GetSpawnTag(EnemyIndex));
-	}
-	for (const auto& Spawn : RequiredSpawns)
-	{
-		const int32 Count = Algo::CountIf(Level->Actors, [&Spawn](const AActor* Actor)
-		{
-			return IsValid(Actor) && Actor->ActorHasTag(Spawn.Key);
-		});
-		if (Count < Spawn.Value) { return false; }
-	}
 	BossRoomEntry = Entry;
 	if (Index == 0)
 	{
@@ -318,6 +304,61 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 	SetDoor(ActiveRoomIndex, TEXT("BossRoomDoor"), false);
 	ApplyProjectileBounds(*Bounds);
 	ApplyRoomCamera(0.0f, FindRoomMarker(Approach.GetRoomTag(TEXT("CameraBounds"))));
+	return true;
+}
+
+bool URLLinearChamberComponent::GatherApproachSpawns(const FRLChamberApproachDefinition& Approach,
+	TArray<FRLChamberApproachSpawn>& OutSpawns) const
+{
+	const ULevel* Level = GetActiveLevel();
+	if (!Level) { return false; }
+	const FName EnemyTag = Approach.GetRoomTag(TEXT("EnemySpawn"));
+	const FName RobotTag = Approach.GetRoomTag(TEXT("RobotSpawn"));
+	const FName ReceiverTag = Approach.GetRoomTag(TEXT("CrossReceiver"));
+	const FName SourceTag = Approach.GetRoomTag(TEXT("CrossSource"));
+	const bool bCrossReturn = Approach.bEnabled && Approach.Rule == ERLChamberApproachRule::CrossReturn;
+	const bool bHasSpecialClass = Approach.bEnabled && Approach.SpecialEnemyClass;
+	const AActor* Receiver = nullptr;
+	const AActor* Source = nullptr;
+	TArray<const AActor*> Regular;
+	TArray<const AActor*> Special;
+	for (const AActor* Actor : Level->Actors)
+	{
+		if (!IsValid(Actor)) { continue; }
+		const bool bReceiver = bCrossReturn && Actor->ActorHasTag(ReceiverTag);
+		const bool bSource = bCrossReturn && Actor->ActorHasTag(SourceTag);
+		if (bReceiver || bSource)
+		{
+			const AActor*& Role = bReceiver ? Receiver : Source;
+			if (Role || (bReceiver && bSource))
+			{
+				UE_LOG(LogTemp, Error, TEXT("Approach %s needs distinct CrossReceiver and CrossSource points, one per role."),
+					*Approach.RoomTagPrefix.ToString());
+				return false;
+			}
+			Role = Actor;
+		}
+		else if (bHasSpecialClass && Actor->ActorHasTag(RobotTag)) { Special.Add(Actor); }
+		else if (Actor->ActorHasTag(EnemyTag)) { Regular.Add(Actor); }
+	}
+
+	OutSpawns.Reset();
+	if (bCrossReturn && (Receiver || Source || !Regular.IsEmpty() || !Special.IsEmpty()))
+	{
+		if (!Receiver || !Source)
+		{
+			UE_LOG(LogTemp, Error, TEXT("Approach %s is missing a CrossReceiver or CrossSource spawn point."),
+				*Approach.RoomTagPrefix.ToString());
+			return false;
+		}
+		OutSpawns.Add({Receiver->GetActorTransform()});
+		OutSpawns.Add({Source->GetActorTransform()});
+	}
+	const auto ByName = [](const AActor& A, const AActor& B) { return A.GetFName().LexicalLess(B.GetFName()); };
+	Special.Sort(ByName);
+	Regular.Sort(ByName);
+	for (const AActor* Actor : Special) { OutSpawns.Add({Actor->GetActorTransform(), true}); }
+	for (const AActor* Actor : Regular) { OutSpawns.Add({Actor->GetActorTransform()}); }
 	return true;
 }
 
