@@ -348,7 +348,7 @@ void URLProjectileExplosionComponent::ApplyExplosionDamage(
 			if (FVector::DistSquared(PlayerPawn->GetActorLocation(), ExplosionLocation) <=
 				FMath::Square(BlastRadius))
 			{
-				Projectile->GetContactComponent()->ApplyDamageToActor(PlayerPawn, Settings.ExplosionDamage);
+				Projectile->GetContactComponent()->ApplyDamageToActor(PlayerPawn, Settings.ExplosionDamage * Projectile->GetMirrorGrowthMultiplier());
 			}
 		}
 	}
@@ -366,7 +366,7 @@ void URLProjectileExplosionComponent::ApplyExplosionDamage(
 			}
 
 			Projectile->GetContactComponent()->ApplyDamageToActor(
-				Enemy, Settings.ExplosionDamage * Projectile->GetReflectionDamageMultiplier());
+				Enemy, Settings.ExplosionDamage * Projectile->GetReflectionDamageMultiplier() * Projectile->GetMirrorGrowthMultiplier());
 		}
 	}
 }

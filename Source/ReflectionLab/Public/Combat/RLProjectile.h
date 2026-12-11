@@ -13,6 +13,7 @@ class UStaticMeshComponent;
 class UNiagaraComponent;
 class URLProjectilePoolSubsystem;
 class URLProjectileFeedbackComponent;
+class ARLProjectileMirrorWall;
 class URLProjectileVisualComponent;
 class URLProjectileSpecialComponent;
 class URLProjectileExplosionComponent;
@@ -123,7 +124,9 @@ public:
 	float GetBaseSpeed() const { return ProjectileSpeed; }
 	float GetTravelSpeed() const;
 	float GetLifetimeSeconds() const { return LifeSeconds; }
-	float GetDamageAmount() const { return DamageAmount * GetReflectionDamageMultiplier(); }
+	float GetMirrorGrowthMultiplier() const { return 1.0f + 0.1f * MirrorRicochets; }
+	void NotifyPracticeRicochetHit(APawn& Target) const;
+	float GetDamageAmount() const { return DamageAmount * GetReflectionDamageMultiplier() * GetMirrorGrowthMultiplier(); }
 	float GetReflectionDamageMultiplier() const { return bIsReflected ? ReflectionState.DamageMultiplier : 1.0f; }
 	const FVector& GetDefaultVisualScale() const { return DefaultProjectileMeshScale; }
 	float GetDefaultCollisionRadius() const { return DefaultCollisionRadius; }
@@ -238,6 +241,8 @@ private:
 	TWeakObjectPtr<AActor> LaunchOrigin;
 	uint64 LaunchOriginSerial = 0;
 	uint64 LaunchSerial = 0;
+	int32 MirrorRicochets = 0;
+	TWeakObjectPtr<ARLProjectileMirrorWall> LastPlayerMirror;
 	bool bBossRallyShot = false;
 	FGuid LastPlayerParryAttempt;
 	UPROPERTY(VisibleAnywhere, Category="Projectile|Components")

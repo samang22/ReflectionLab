@@ -55,6 +55,16 @@ void ARLDirectionalShieldBoss::ConfigureChamberStrafe(const FVector& RoomCenter)
 	AttackComponent->SetOpeningShotDelay(0.15f);
 }
 
+FTransform ARLDirectionalShieldBoss::GetShieldShotTransform(float ProjectileRadius) const
+{
+	const FVector Forward = FrontalShield->GetForwardVector().GetSafeNormal2D();
+	const FBox LocalBounds = FrontalShield->CalcLocalBounds().GetBox();
+	FVector Face = LocalBounds.GetCenter();
+	Face.X = LocalBounds.Max.X;
+	const FVector Origin = FrontalShield->GetComponentTransform().TransformPosition(Face);
+	return FTransform(Forward.Rotation(), Origin + Forward * (ProjectileRadius + 2.0f));
+}
+
 bool ARLDirectionalShieldBoss::IsFrontalShield(const UPrimitiveComponent* Surface) const
 {
 	return Surface && Surface == FrontalShield.Get();

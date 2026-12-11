@@ -103,6 +103,8 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Hostile shot survives real mirror collision"),Shot->IsPoolActive()&&!Shot->IsFadingOut());
 		TestTrue(TEXT("Engine bounce turns velocity back into arena"),Movement->Velocity.Y<0);
 		TestFalse(TEXT("Wall bounce does not mark a hostile as player-reflected"),Shot->IsReflected());
+		TestEqual(TEXT("One mirror bounce adds ten percent damage"), Shot->GetDamageAmount(), Definition->DamageAmount * 1.1f);
+		TestTrue(TEXT("Mesh and collision root grow together"), Shot->GetActorScale3D().Equals(FVector(1.1f), 0.0001f));
 		for(int32 Step=0;Step<5;++Step) { Movement->TickComponent(0.1f,LEVELTICK_All,nullptr); }
 		TestTrue(TEXT("Mirrored enemy aim reaches player lane"),Shot->GetActorLocation().Size2D()<100);
 		Shots->ReleaseProjectile(Shot);
@@ -110,11 +112,32 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 		{
 			Shot=Shots->AcquireProjectile(ARLProjectile::StaticClass(),FTransform((BottomMirror->GetMirroredTarget(FVector(0,0,80),16)-FVector(1100,0,80)).Rotation(),FVector(1100,0,80)),Owner,nullptr);
 			Shot->InitializeFromDefinition(Definition,nullptr);
+			TestEqual(TEXT("Pool reuse clears mirror damage"), Shot->GetDamageAmount(), Definition->DamageAmount);
+			TestTrue(TEXT("Pool reuse clears mirror size"), Shot->GetActorScale3D().Equals(FVector::OneVector));
 			Movement=Shot->FindComponentByClass<UProjectileMovementComponent>();
 			for(int32 Step=0;Step<RouteSteps;++Step) { Movement->TickComponent(0.1f,LEVELTICK_All,nullptr); }
 			TestTrue(TEXT("Additional bottom route reaches central lane"),Shot->IsPoolActive()&&!Shot->IsFadingOut()&&Shot->GetActorLocation().Size2D()<100);
 			Shots->ReleaseProjectile(Shot);
 		}
+		// Isolate a straight two-bounce path above the arena cover.
+		for (float Y : {-180.f, 180.f})
+		{
+			auto* TestWall = World->SpawnActor<ARLProjectileMirrorWall>(FVector(0,Y,700), FRotator::ZeroRotator);
+			TestWall->Configure(200, nullptr);
+		}
+		Shot = Shots->AcquireProjectile(ARLProjectile::StaticClass(), FTransform(FRotator(0,90,0), FVector(0,0,700)), Owner, nullptr);
+		Shot->InitializeFromDefinition(Definition, nullptr);
+		Movement = Shot->FindComponentByClass<UProjectileMovementComponent>();
+		const float InitialRadius = Shot->GetCollisionSphere()->GetScaledSphereRadius();
+		const FVector InitialMeshScale = Shot->GetVisualMesh()->GetComponentScale();
+		for (int32 Step = 0; Step < 50 && Shot->GetMirrorGrowthMultiplier() < 1.2f; ++Step)
+		{
+			Movement->TickComponent(0.02f, LEVELTICK_All, nullptr);
+		}
+		TestEqual(TEXT("Two bounces add twenty percent damage"), Shot->GetDamageAmount(), Definition->DamageAmount * 1.2f);
+		TestTrue(TEXT("Two bounces grow hit radius linearly"), FMath::IsNearlyEqual(Shot->GetCollisionSphere()->GetScaledSphereRadius(), InitialRadius * 1.2f));
+		TestTrue(TEXT("Two bounces grow visible mesh linearly"), Shot->GetVisualMesh()->GetComponentScale().Equals(InitialMeshScale * 1.2f));
+		Shots->ReleaseProjectile(Shot);
 		Shot=Shots->AcquireProjectile(ARLProjectile::StaticClass(),FTransform(FRotator(0,45,0),FVector(0,0,80)),Owner,nullptr);
 		Shot->InitializeFromDefinition(Definition,nullptr);
 		Movement=Shot->FindComponentByClass<UProjectileMovementComponent>();

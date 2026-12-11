@@ -173,6 +173,8 @@ void ARLProjectile::ActivateProjectile(
 	APawn* NewInstigator)
 {
 	++LaunchSerial;
+	MirrorRicochets = 0;
+	LastPlayerMirror.Reset();
 	LaunchOrigin = NewOwner;
 	const auto* EnemyOrigin = Cast<ARLEnemyCharacter>(NewOwner);
 	LaunchOriginSerial = EnemyOrigin ? EnemyOrigin->GetPoolActivationSerial() : 0;
@@ -329,6 +331,7 @@ bool ARLProjectile::Reflect(
 		return false;
 	}
 	AActor* OriginalOwner = GetOwner();
+	LastPlayerMirror.Reset();
 	APawn* OriginalInstigator = GetInstigator();
 	const bool bShouldSpawnParryFragments = SpecialComponent->SplitsOnParry();
 
@@ -513,6 +516,11 @@ void ARLProjectile::DeactivateForPool()
 	ProjectileMovement->Deactivate();
 	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	CollisionComponent->ClearMoveIgnoreActors();
+	if (MirrorRicochets > 0)
+	{
+		SetActorScale3D(GetActorScale3D() / GetMirrorGrowthMultiplier());
+		MirrorRicochets = 0;
+	}
 	SetActorHiddenInGame(true);
 	SetOwner(nullptr);
 	SetInstigator(nullptr);
@@ -604,6 +612,7 @@ bool ARLProjectile::ReturnFromBossRally(APawn& Boss, const FVector& Direction, f
 
 void ARLProjectile::RestoreHostileOwnership(APawn& NewOwner)
 {
+	LastPlayerMirror.Reset();
 	SetProjectileOwnerAndIgnore(&NewOwner);
 	SetInstigator(&NewOwner);
 	bIsReflected = false;
@@ -640,11 +649,35 @@ void ARLProjectile::SetProjectileSpeed(float NewSpeed, const FVector& Direction)
 	ProjectileMovement->UpdateComponentVelocity();
 }
 
+void ARLProjectile::NotifyPracticeRicochetHit(APawn& Target) const
+{
+	if (IsReflected() && LastPlayerMirror.IsValid())
+	{
+		LastPlayerMirror->OnPracticeHit.ExecuteIfBound(*LastPlayerMirror.Get(), Target);
+	}
+}
+
 void ARLProjectile::HandleProjectileBounce(const FHitResult& Hit, const FVector& ImpactVelocity)
 {
-	auto* Boss = Cast<ARLDirectionalShieldBoss>(Hit.GetActor());
-	if (!bIsActive || bIsFadingOut || !IsReflected() || !Boss || !Boss->IsFrontalShield(Hit.GetComponent())) { return; }
-	RestoreHostileOwnership(*Boss);
+	if (!bIsActive || bIsFadingOut) { return; }
+	APawn* HostileOwner = nullptr;
+	if (auto* Mirror = Cast<ARLProjectileMirrorWall>(Hit.GetActor()))
+	{
+		if (Hit.IsValidBlockingHit() && FVector::DotProduct(ImpactVelocity, Hit.ImpactNormal) < 0.0)
+		{
+			const FVector BaseScale = GetActorScale3D() / GetMirrorGrowthMultiplier();
+			++MirrorRicochets;
+			SetActorScale3D(BaseScale * GetMirrorGrowthMultiplier());
+			HostileOwner = Mirror->GetPossessor();
+			if (IsReflected()) { LastPlayerMirror = Mirror; }
+		}
+	}
+	else if (auto* Boss = Cast<ARLDirectionalShieldBoss>(Hit.GetActor()); Boss && Boss->IsFrontalShield(Hit.GetComponent()))
+	{
+		HostileOwner = Boss;
+	}
+	if (!IsReflected() || !HostileOwner) { return; }
+	RestoreHostileOwnership(*HostileOwner);
 	VisualComponent->ResetRuntimeState();
 	VisualComponent->UpdateProjectileMaterial();
 	if (IsRallyProjectile()) { RallyComponent->SuspendTrackingAfterBounce(); }

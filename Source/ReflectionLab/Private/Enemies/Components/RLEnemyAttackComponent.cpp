@@ -12,6 +12,7 @@
 #include "Data/RLEnemyCombatRow.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLDirectionalShieldBoss.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLBossAimComponent.h"
 #include "Engine/World.h"
@@ -508,7 +509,15 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		: (AimTarget - SpawnLocation).GetSafeNormal();
 	if (AimMirror.IsValid()) { ShotDirection = (AimTarget - SpawnLocation).GetSafeNormal2D(); }
 	if (ShotDirection.IsNearlyZero()) { ShotDirection = Enemy->GetActorForwardVector().GetSafeNormal2D(); }
-	const FRotator SpawnRotation = ShotDirection.Rotation();
+	FTransform ShotTransform(ShotDirection.Rotation(), SpawnLocation);
+	if (const auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Enemy))
+	{
+		const float Radius = ProjectileClass->GetDefaultObject<ARLProjectile>()->GetCollisionSphere()->GetUnscaledSphereRadius()
+			* FMath::Max(0.1f, ProjectileDefinition->VisualScale);
+		ShotTransform = ShieldBoss->GetShieldShotTransform(Radius);
+		ShotPattern = ERLShotPattern::Single;
+	}
+	const FRotator SpawnRotation = ShotTransform.Rotator();
 	// Socket-mounted guns fire from the barrel, not synthetic cross offsets.
 	if (bSocketMuzzle || AimMirror.IsValid()) { ShotPattern = ERLShotPattern::Single; }
 	auto SpawnConfiguredProjectile = [
@@ -550,7 +559,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		return bSpawnedAny;
 	}
 
-	const bool bSpawned = SpawnConfiguredProjectile(FTransform(SpawnRotation, SpawnLocation));
+	const bool bSpawned = SpawnConfiguredProjectile(ShotTransform);
 	if (bSpawned)
 	{
 		OnShotSpawned.ExecuteIfBound();

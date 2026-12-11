@@ -15,9 +15,18 @@ public:
 
 	static constexpr float HalfExtentPerScale = 100.0f;
 
-private:
+protected:
 #if WITH_EDITORONLY_DATA
 	UPROPERTY()
 	TObjectPtr<UBoxComponent> BoundsPreview;
 #endif
+};
+
+// Move and scale in XY to frame this patch of the combat floor.
+UCLASS()
+class REFLECTIONLAB_API ARLCombatCameraFrame : public ARLRoomCameraBounds
+{
+	GENERATED_BODY()
+public:
+	explicit ARLCombatCameraFrame(const FObjectInitializer& ObjectInitializer);
 };

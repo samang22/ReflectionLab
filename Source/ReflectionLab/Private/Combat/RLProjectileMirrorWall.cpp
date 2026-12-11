@@ -2,6 +2,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -24,8 +25,21 @@ void ARLProjectileMirrorWall::Configure(float HalfWidth, UMaterialInterface* Mat
 	MaxBounces = FMath::Clamp(BounceLimit,1,8);
 	SetActorScale3D(FVector(HalfWidth / 50, HalfThickness / 50, 2));
 	if (Material) { Visual->SetMaterial(0, Material); }
-	if (auto* Dynamic = Visual->CreateDynamicMaterialInstance(0))
-	{ Dynamic->SetVectorParameterValue(TEXT("SurfaceColor"), FLinearColor(0.1f,0.35f,0.85f)); }
+	WallMaterial = Visual->CreateDynamicMaterialInstance(0);
+	SetPossession(nullptr);
+}
+
+void ARLProjectileMirrorWall::SetPossession(APawn* Boss, bool bWarning)
+{
+	Possessor = Boss;
+	if (!WallMaterial) { WallMaterial = Visual->CreateDynamicMaterialInstance(0); }
+	if (WallMaterial)
+	{
+		FLinearColor Color(0.1f, 0.35f, 0.85f);
+		if (Boss) { Color = FLinearColor(1.0f, 0.012f, 0.006f); }
+		else if (bWarning) { Color = FLinearColor(1.0f, 0.52f, 0.015f); }
+		WallMaterial->SetVectorParameterValue(TEXT("SurfaceColor"), Color);
+	}
 }
 
 FVector ARLProjectileMirrorWall::GetMirroredTarget(const FVector& Target, float ProjectileRadius) const

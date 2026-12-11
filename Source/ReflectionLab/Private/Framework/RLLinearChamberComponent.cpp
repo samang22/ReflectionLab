@@ -19,6 +19,9 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "SceneView.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/TriggerBox.h"
@@ -29,6 +32,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "UObject/ConstructorHelpers.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -295,7 +299,8 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 				return false;
 			}
 			SetDoor(ActiveRoomIndex, Stage.GetRoomTag(TEXT("ExitDoor")), false);
-			SetApproachTurretsEnabled(Stage, false);
+			SetDoor(ActiveRoomIndex, Stage.GetRoomTag(TEXT("CorridorEndDoor")), false);
+			SetApproachCombatEnabled(Stage, false);
 			if (auto* Wall = Cast<ARLBreakableWall>(FindMutableRoomMarker(Stage.GetRoomTag(TEXT("RequiredWall")))))
 			{
 				Wall->RestoreHealth();
@@ -304,7 +309,9 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 	}
 	SetDoor(ActiveRoomIndex, TEXT("BossRoomDoor"), false);
 	ApplyProjectileBounds(*Bounds);
-	ApplyRoomCamera(0.0f, FindRoomMarker(Approach.GetRoomTag(TEXT("CameraBounds"))));
+	const float* DistanceMultiplier = ApproachCameraDistanceMultipliers.Find(Approach.RoomTagPrefix);
+	ApplyRoomCamera(0.0f, FindRoomMarker(Approach.GetRoomTag(TEXT("CameraBounds"))), DistanceMultiplier ? *DistanceMultiplier : 1.0f,
+		FindRoomMarker(Approach.GetRoomTag(TEXT("CombatCameraFrame"))));
 	return true;
 }
 
@@ -363,18 +370,53 @@ bool URLLinearChamberComponent::GatherApproachSpawns(const FRLChamberApproachDef
 	return true;
 }
 
-void URLLinearChamberComponent::SetApproachTurretsEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled)
+void URLLinearChamberComponent::SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled)
 {
 	const ULevel* Level = GetActiveLevel();
 	if (!Level) { return; }
 	const FName Tag = Approach.GetRoomTag(TEXT("Turret"));
+	const FName PracticeTag = Approach.GetRoomTag(TEXT("PossessionMirror"));
 	for (AActor* Actor : Level->Actors)
 	{
+		if (auto* Wall = Cast<ARLProjectileMirrorWall>(Actor); IsValid(Wall) && Wall->ActorHasTag(PracticeTag))
+		{
+			Wall->SetPossession(nullptr);
+			if (bEnabled) { Wall->OnPracticeHit.BindUObject(this, &ThisClass::TriggerPracticePossession); }
+			else
+			{
+				Wall->OnPracticeHit.Unbind();
+				if (TriggeredPracticeWall.Get() == Wall) { StopPracticePossession(); }
+			}
+		}
 		if (auto* Turret = Cast<ARLFixedTurret>(Actor); IsValid(Turret) && Turret->ActorHasTag(Tag))
 		{
 			Turret->SetTurretEnabled(bEnabled);
 		}
 	}
+}
+
+void URLLinearChamberComponent::TriggerPracticePossession(ARLProjectileMirrorWall& Wall, APawn& Target)
+{
+	if (TriggeredPracticeWall.IsValid()) { return; }
+	TriggeredPracticeWall = &Wall;
+	Wall.SetPossession(nullptr, true);
+	GetWorld()->GetTimerManager().SetTimer(PracticePossessionTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this, Enemy = TWeakObjectPtr<APawn>(&Target)]()
+		{
+			if (!TriggeredPracticeWall.IsValid()) { return; }
+			TriggeredPracticeWall->SetPossession(Enemy.Get());
+			GetWorld()->GetTimerManager().SetTimer(PracticePossessionTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				if (TriggeredPracticeWall.IsValid()) { TriggeredPracticeWall->SetPossession(nullptr); }
+			}), 3.0f, false);
+		}), 1.0f, false);
+}
+
+void URLLinearChamberComponent::StopPracticePossession()
+{
+	GetWorld()->GetTimerManager().ClearTimer(PracticePossessionTimer);
+	if (TriggeredPracticeWall.IsValid()) { TriggeredPracticeWall->SetPossession(nullptr); }
+	TriggeredPracticeWall.Reset();
 }
 
 bool URLLinearChamberComponent::HasIntactApproachBarrier(const FRLChamberApproachDefinition& Approach) const
@@ -387,6 +429,7 @@ void URLLinearChamberComponent::OpenApproachRoute(const FRLChamberApproachDefini
 {
 	StopCrossfire();
 	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("ExitDoor")), true);
+	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("CorridorEndDoor")), true);
 	if (bNextIsBoss)
 	{
 		const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
@@ -403,7 +446,9 @@ const AActor* URLLinearChamberComponent::GetApproachRoomEntry(const FRLChamberAp
 bool URLLinearChamberComponent::TryEnterApproachRoom(const FRLRoundDefinition& Round, int32 Index, const APawn* Player)
 {
 	if (!IsInsideChamberEntry(GetApproachRoomEntry(Round.GetChamberApproach(Index)), Player)) { return false; }
-	SetDoor(ActiveRoomIndex, Round.GetChamberApproach(Index - 1).GetRoomTag(TEXT("ExitDoor")), false, true);
+	const auto& Previous = Round.GetChamberApproach(Index - 1);
+	SetDoor(ActiveRoomIndex, Previous.GetRoomTag(TEXT("ExitDoor")), false, true);
+	SetDoor(ActiveRoomIndex, Previous.GetRoomTag(TEXT("CorridorEndDoor")), false, true);
 	return true;
 }
 
@@ -416,7 +461,7 @@ bool URLLinearChamberComponent::TryEnterBossRoom(const APawn* Player)
 	const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
 	SetDoor(ActiveRoomIndex, Door, false, true);
 	ApplyProjectileBounds(*Bounds);
-	ApplyRoomCamera(RoomCameraLengths[ActiveRoomIndex], FindRoomMarker(TEXT("CameraBounds")));
+	ApplyRoomCamera(RoomCameraLengths[ActiveRoomIndex], FindRoomMarker(TEXT("CameraBounds")), 1.0f, FindRoomMarker(TEXT("CombatCameraFrame")));
 	return true;
 }
 
@@ -433,6 +478,7 @@ void URLLinearChamberComponent::MarkActive(bool bDeployMirrors)
 
 void URLLinearChamberComponent::MarkCleared()
 {
+	UpdateMirrorPossession(nullptr);
 	if (!RoomStates.IsValidIndex(ActiveRoomIndex) || RoomStates[ActiveRoomIndex] == ERLCampaignRoomState::Cleared) { return; }
 	RoomStates[ActiveRoomIndex] = ERLCampaignRoomState::Cleared;
 	if (ChamberMirrors.IsEmpty()) { return; }
@@ -553,8 +599,32 @@ void URLLinearChamberComponent::SetMirrorsDeployed()
 	}
 }
 
+void URLLinearChamberComponent::UpdateMirrorPossession(APawn* Boss)
+{
+	constexpr float Rest = 5.0f;
+	constexpr float Warning = 1.0f;
+	constexpr float Cycle = Rest + Warning + 3.0f;
+	const int32 CycleIndex = FMath::FloorToInt(Elapsed / Cycle);
+	const float Time = FMath::Fmod(Elapsed, Cycle);
+	const bool bWarning = Time >= Rest && Time < Rest + Warning;
+	const bool bOccupied = Time >= Rest + Warning;
+	const bool bEarlyPair = CycleIndex % 2 == 0;
+	const int32 Phase = Boss && (bWarning || bOccupied) ? (bEarlyPair ? 0 : 2) + int32(bOccupied) : INDEX_NONE;
+	if (Phase == MirrorPossessionPhase) { return; }
+	MirrorPossessionPhase = Phase;
+	for (const FChamberMirror& Mirror : ChamberMirrors)
+	{
+		if (auto* Wall = Mirror.Wall.Get())
+		{
+			const bool bSelected = Boss && Wall->ActorHasTag(EarlyMirrorTag) == bEarlyPair;
+			Wall->SetPossession(bSelected && bOccupied ? Boss : nullptr, bSelected && bWarning);
+		}
+	}
+}
+
 void URLLinearChamberComponent::ResetMirrorDeployment()
 {
+	UpdateMirrorPossession(nullptr);
 	MirrorDeployEndTime = 0;
 	MirrorLowerEndTime = 0;
 	MirrorLockTime = -1;
@@ -653,7 +723,7 @@ void URLLinearChamberComponent::FinishDoorRise(int32 Index)
 	DoorRises.RemoveAtSwap(Index);
 }
 
-void URLLinearChamberComponent::ApplyRoomCamera(float Length, const AActor* Bounds)
+void URLLinearChamberComponent::ApplyRoomCamera(float Length, const AActor* Bounds, float DistanceMultiplier, const AActor* Frame)
 {
 	auto* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	auto* Boom = Pawn ? Pawn->FindComponentByClass<USpringArmComponent>() : nullptr;
@@ -664,7 +734,9 @@ void URLLinearChamberComponent::ApplyRoomCamera(float Length, const AActor* Boun
 		DefaultArmLength = Boom->TargetArmLength;
 		DefaultCameraOffset = Boom->TargetOffset;
 	}
-	TargetArmLength = Length > 0 ? Length : DefaultArmLength;
+	TargetArmLength = (Length > 0 ? Length : DefaultArmLength) * FMath::Max(0.1f, DistanceMultiplier);
+	CombatCameraFrame = Frame ? FBox::BuildAABB(Frame->GetActorLocation(),
+		Frame->GetActorScale3D().GetAbs() * FVector(100, 100, 0)) : FBox(ForceInit);
 	CameraBounds = Bounds
 		? FBox::BuildAABB(Bounds->GetActorLocation(), Bounds->GetActorScale3D().GetAbs() * ARLRoomCameraBounds::HalfExtentPerScale)
 		: FBox(ForceInit);
@@ -682,7 +754,43 @@ void URLLinearChamberComponent::UpdateRoomCamera(float DeltaTime)
 		const FVector Clamped = CameraBounds.GetClosestPointTo(Position);
 		Offset += FVector(Clamped.X - Position.X, Clamped.Y - Position.Y, 0.0);
 	}
-	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, TargetArmLength, DeltaTime, 4.0f);
+	float DesiredLength = TargetArmLength;
+	if (CombatCameraFrame.IsValid)
+	{
+		auto* Controller = UGameplayStatics::GetPlayerController(this, 0);
+		auto* Local = Controller ? Controller->GetLocalPlayer() : nullptr;
+		FSceneViewProjectionData View;
+		if (Local && Local->ViewportClient && Local->ViewportClient->Viewport &&
+			Local->GetProjectionData(Local->ViewportClient->Viewport, View))
+		{
+			FBox Visible = CombatCameraFrame;
+			const FVector Pawn = Boom->GetOwner()->GetActorLocation();
+			Visible += FVector(Pawn.X, Pawn.Y, CombatCameraFrame.Min.Z);
+			const FVector Center = Visible.GetCenter();
+			// Reserve tracking slack so following the player inside the frame never changes zoom.
+			constexpr double FollowFraction = 0.05;
+			const FVector FollowTarget = CameraBounds.IsValid ? CameraBounds.GetClosestPointTo(Pawn) : Pawn;
+			const FVector Follow = Visible.GetClosestPointTo(FollowTarget) - Center;
+			// Aim at the combat floor. Account for depth variation across the tilted view.
+			Offset = Center + Follow * FollowFraction - Boom->GetComponentLocation() - Boom->GetTargetRotation().RotateVector(Boom->SocketOffset);
+			const FRotationMatrix Axes(Boom->GetTargetRotation());
+			const double Horizontal = View.ProjectionMatrix.M[0][0] / 0.90;
+			const double Vertical = View.ProjectionMatrix.M[1][1] / 0.90;
+			double Length = 1.0;
+			for (int32 X : {-1, 1})
+			{
+				for (int32 Y : {-1, 1})
+				{
+					const FVector Corner = Visible.GetExtent() * (1.0 + FollowFraction) * FVector(X, Y, 0);
+					const FVector Relative = Axes.InverseTransformVector(Corner);
+					Length = FMath::Max(Length, FMath::Max(FMath::Abs(Relative.Y)*Horizontal,
+						FMath::Abs(Relative.Z)*Vertical) - Relative.X);
+				}
+			}
+			DesiredLength = Length;
+		}
+	}
+	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, DesiredLength, DeltaTime, 4.0f);
 	const FVector Smoothed = FMath::VInterpTo(Boom->TargetOffset - MirrorCameraKick, Offset, DeltaTime, 6.0f);
 	MirrorCameraKick = FVector::ZeroVector;
 	if (MirrorLockTime >= 0)
@@ -708,6 +816,7 @@ void URLLinearChamberComponent::ResetRoomCamera()
 		Boom->TargetOffset = DefaultCameraOffset;
 	}
 	CameraBounds = FBox(ForceInit);
+	CombatCameraFrame = FBox(ForceInit);
 	MirrorCameraKick = FVector::ZeroVector;
 	CameraBoom.Reset();
 	SetComponentTickEnabled(ActiveBoss.IsValid());
@@ -809,6 +918,7 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 
 void URLLinearChamberComponent::ClearEncounter()
 {
+	UpdateMirrorPossession(nullptr);
 	SetComponentTickEnabled(CameraBoom.IsValid() || MirrorLowerEndTime > 0 || !DoorRises.IsEmpty());
 	StopCrossfire();
 	ClearExplosiveBoss();
@@ -833,6 +943,7 @@ void URLLinearChamberComponent::ClearEncounter()
 
 void URLLinearChamberComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+	StopPracticePossession();
 	ResetMirrorDeployment();
 	ClearEncounter();
 	ResetRoomCamera();
@@ -907,6 +1018,10 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	const auto* Health = Boss->FindComponentByClass<URLHealthComponent>();
 	if (Health && Health->IsDead()) { return; }
 	Elapsed += DeltaTime;
+	if (ActiveEncounter == ERLChamberEncounter::Mirror && Boss->IsA<ARLDirectionalShieldBoss>())
+	{
+		UpdateMirrorPossession(Boss);
+	}
 	if (ActiveEncounter == ERLChamberEncounter::CrossReturnTwins)
 	{
 		auto* Other = RightTwin.Get();

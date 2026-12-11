@@ -225,6 +225,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (ShieldComponent->IsSupportProtected()) { return RejectDamage(TEXT("SupportProtection")); }
 	if (!FMath::IsFinite(DamageAmount) || DamageAmount <= 0.0f) { return RejectDamage(TEXT("InvalidDamage")); }
 	if (!CanReceiveCombatHit(Projectile, bBatHit ? Cast<APawn>(DamageCauser) : nullptr)) { return 0.0f; }
+	if (Projectile) { Projectile->NotifyPracticeRicochetHit(*this); }
 	if (ShieldComponent->IsEmitterActive())
 	{
 		if (Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(); }

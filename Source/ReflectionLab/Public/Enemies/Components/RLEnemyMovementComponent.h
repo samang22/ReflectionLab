@@ -24,6 +24,7 @@ public:
 	void BeginReposition(float RecoverySeconds = 0.0f);
 	void CancelReposition();
 	void EnableStrafeBetweenBursts() { bStrafeBetweenBursts = true; }
+	void EnablePracticeStrafe();
 	void ConfigureSweepingStrafe(const FVector& RoomCenter, UStaticMeshComponent* Preview);
 	void StopAttackStrafe();
 	bool IsRepositioning() const { return bWaitingToMove || bMoving || StrafeDirection != 0; }
@@ -46,6 +47,7 @@ private:
 	bool bTutorialMovementLocked = false;
 	bool bFacingLocked = false;
 	bool bStrafeBetweenBursts = false;
+	bool bPracticeStrafe = false;
 	int32 StrafeDirection = 0;
 	int32 NextStrafeDirection = 1;
 	TWeakObjectPtr<UStaticMeshComponent> StrafePreview;

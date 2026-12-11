@@ -21,7 +21,13 @@ public:
 	void ConfigureBounce(UProjectileMovementComponent* Movement) const;
 	void PlayRicochetFeedback(const FHitResult& Hit, const FVector& IncomingVelocity);
 	void PlayDeploymentSound(bool bLocking) const;
+	void SetPossession(APawn* Boss, bool bWarning = false);
+	APawn* GetPossessor() const { return Possessor.Get(); }
+	DECLARE_DELEGATE_TwoParams(FPracticeHit, ARLProjectileMirrorWall&, APawn&);
+	FPracticeHit OnPracticeHit;
 private:
+	TWeakObjectPtr<APawn> Possessor;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> WallMaterial;
 	void HideRicochetFeedback();
 	UPROPERTY(EditAnywhere, Category="Mirror")
 	bool bReflectedOnly = false;

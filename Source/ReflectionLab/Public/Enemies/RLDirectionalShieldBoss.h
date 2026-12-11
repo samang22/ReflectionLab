@@ -15,6 +15,7 @@ public:
 	ARLDirectionalShieldBoss();
 	void ConfigureChamberStrafe(const FVector& RoomCenter);
 	bool IsFrontalShield(const UPrimitiveComponent* Surface) const;
+	FTransform GetShieldShotTransform(float ProjectileRadius) const;
 	virtual float GetFacingTurnDegreesPerSecond() const override { return FacingTurnDegreesPerSecond; }
 
 protected:

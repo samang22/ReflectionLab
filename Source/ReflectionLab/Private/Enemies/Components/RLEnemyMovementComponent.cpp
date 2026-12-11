@@ -104,6 +104,7 @@ void URLEnemyMovementComponent::SetTutorialMovementLocked(bool bLocked)
 
 void URLEnemyMovementComponent::ActivateForPool()
 {
+	bPracticeStrafe = false;
 	bFacingLocked = false;
 	NextStrafeDirection = 1;
 	StrafePreview.Reset();
@@ -117,6 +118,12 @@ void URLEnemyMovementComponent::ActivateForPool()
 void URLEnemyMovementComponent::ResumeAfterSpawn()
 {
 	SetTutorialMovementLocked(bTutorialMovementLocked);
+}
+
+void URLEnemyMovementComponent::EnablePracticeStrafe()
+{
+	bPracticeStrafe = true;
+	NextStrafeDirection = FMath::RandBool() ? 1 : -1;
 }
 
 void URLEnemyMovementComponent::DeactivateForPool()
@@ -148,11 +155,11 @@ void URLEnemyMovementComponent::BeginReposition(float RecoverySeconds)
 	const ARLGameModeBase* Mode = Cast<ARLGameModeBase>(UGameplayStatics::GetGameMode(this));
 	if (!Enemy || !Enemy->IsPoolActive() || bTutorialMovementLocked ||
 		(Mode && Mode->IsCurrentRoundTutorial())) { return; }
-	if (bStrafeBetweenBursts)
+	if (bStrafeBetweenBursts || bPracticeStrafe)
 	{
 		StrafeDirection = NextStrafeDirection;
 		NextStrafeDirection = -NextStrafeDirection;
-		RepositionTimeRemaining = RecoverySeconds;
+		RepositionTimeRemaining = bPracticeStrafe ? FMath::Min(RecoverySeconds, 0.9f) : RecoverySeconds;
 		if (auto* Preview = StrafePreview.Get(); Preview && RecoverySeconds >= 1.7f && --BurstsUntilSweep <= 0)
 		{
 			BurstsUntilSweep = 3;

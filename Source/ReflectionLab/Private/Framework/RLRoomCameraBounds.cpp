@@ -24,3 +24,13 @@ ARLRoomCameraBounds::ARLRoomCameraBounds(const FObjectInitializer& ObjectInitial
 	}
 #endif
 }
+
+ARLCombatCameraFrame::ARLCombatCameraFrame(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	Tags.Remove(TEXT("CameraBounds"));
+	Tags.Add(TEXT("CombatCameraFrame"));
+#if WITH_EDITORONLY_DATA
+	if (BoundsPreview) { BoundsPreview->ShapeColor = FColor(80, 230, 165); }
+#endif
+}

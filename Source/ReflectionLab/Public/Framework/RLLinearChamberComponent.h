@@ -30,7 +30,7 @@ struct FRLChamberApproachSpawn
 	bool bUsesSpecialClass = false;
 };
 
-UCLASS()
+UCLASS(Config=Game)
 class REFLECTIONLAB_API URLLinearChamberComponent : public UActorComponent
 {
 	GENERATED_BODY()
@@ -46,7 +46,7 @@ public:
 	bool PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index = 0);
 	bool GatherApproachSpawns(const FRLChamberApproachDefinition& Approach,
 		TArray<FRLChamberApproachSpawn>& OutSpawns) const;
-	void SetApproachTurretsEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
+	void SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
 	bool HasIntactApproachBarrier(const FRLChamberApproachDefinition& Approach) const;
 	bool HasDeployableMirrors() const { return !ChamberMirrors.IsEmpty(); }
 	void OpenApproachRoute(const FRLChamberApproachDefinition& Approach, bool bNextIsBoss);
@@ -108,6 +108,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<ULevelStreamingDynamic>> ConnectorLevels;
 	TArray<ERLCampaignRoomState> RoomStates;
 	TArray<float> RoomCameraLengths;
+	UPROPERTY(Config)
+	TMap<FName, float> ApproachCameraDistanceMultipliers;
 	int32 ActiveRoomIndex = INDEX_NONE;
 	int32 PreviewRoomIndex = INDEX_NONE;
 	TWeakObjectPtr<USpringArmComponent> CameraBoom;
@@ -116,9 +118,10 @@ private:
 	float TargetArmLength = 0.0f;
 	FVector DefaultCameraOffset = FVector::ZeroVector;
 	FBox CameraBounds = FBox(ForceInit);
+	FBox CombatCameraFrame = FBox(ForceInit);
 	FBox2D ProjectilePlayArea = FBox2D(ForceInit);
 	void ApplyProjectileBounds(const AActor& Bounds);
-	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr);
+	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr, float DistanceMultiplier = 1.0f, const AActor* Frame = nullptr);
 	void UpdateRoomCamera(float DeltaTime);
 	void SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimateClose = false);
 	void UpdateDoorRises(float DeltaTime);
@@ -132,6 +135,12 @@ private:
 	};
 	TArray<FDoorRise, TInlineAllocator<2>> DoorRises;
 	void UpdateMirrorDeployment();
+	void UpdateMirrorPossession(APawn* Boss);
+	void TriggerPracticePossession(ARLProjectileMirrorWall& Wall, APawn& Target);
+	void StopPracticePossession();
+	FTimerHandle PracticePossessionTimer;
+	TWeakObjectPtr<ARLProjectileMirrorWall> TriggeredPracticeWall;
+	int32 MirrorPossessionPhase = INDEX_NONE;
 	void SetMirrorGuidesVisible(bool bVisible);
 	void SetMirrorsDeployed();
 	struct FChamberMirror

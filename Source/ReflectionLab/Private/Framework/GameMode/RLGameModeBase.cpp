@@ -1,5 +1,6 @@
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/RLCrossReturnBoss.h"
 #include "Enemies/RLRobotMinionCharacter.h"
 #include "Framework/RLArenaExperimentComponent.h"
@@ -788,7 +789,7 @@ void ARLGameModeBase::UpdateRound()
 	{
 		const auto& Approach = RoundDefinition->GetChamberApproach(CurrentWaveIndex);
 		if (LinearChamber->HasIntactApproachBarrier(Approach)) { return; }
-		LinearChamber->SetApproachTurretsEnabled(Approach, false);
+		LinearChamber->SetApproachCombatEnabled(Approach, false);
 		LinearChamber->OpenApproachRoute(Approach, CurrentWaveIndex + 1 == ApproachCount);
 		ClearActiveProjectiles();
 		FadeActiveRingAttacks();
@@ -929,6 +930,10 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 				if (Experiment) { ArenaExperiment->RegisterEnemy(SpawnedEnemy, EnemyIndex); }
 				++SpawnedEnemyCount;
 				if (bAuthoredApproach) { ApproachEnemies.Add(SpawnedEnemy); }
+				if (bAuthoredApproach && Encounter == ERLChamberEncounter::Mirror)
+				{
+					SpawnedEnemy->FindComponentByClass<URLEnemyMovementComponent>()->EnablePracticeStrafe();
+				}
 				if (bSpecialEnemy)
 				{
 					if (auto* Minion = Cast<ARLRobotMinionCharacter>(SpawnedEnemy)) { Minion->StartWithPracticeLaser(); }
@@ -1025,7 +1030,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 			StopRun();
 			return;
 		}
-		LinearChamber->SetApproachTurretsEnabled(Approach, true);
+		LinearChamber->SetApproachCombatEnabled(Approach, true);
 	}
 	CombatPacing->Configure(RunDefinition->CleanupPacing,
 		(bApproach && (!bAuthoredApproach || Approach.Rule == ERLChamberApproachRule::Standard)) ||
@@ -1546,7 +1551,7 @@ void ARLGameModeBase::CleanupRoundActors(const FRLRoundDefinition& RoundDefiniti
 	{
 		for (int32 Index = 0; Index < RoundDefinition.GetChamberApproachCount(); ++Index)
 		{
-			LinearChamber->SetApproachTurretsEnabled(RoundDefinition.GetChamberApproach(Index), false);
+			LinearChamber->SetApproachCombatEnabled(RoundDefinition.GetChamberApproach(Index), false);
 		}
 	}
 	LinearChamber->ClearEncounter();

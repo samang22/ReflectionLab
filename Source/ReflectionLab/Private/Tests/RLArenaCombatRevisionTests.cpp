@@ -440,6 +440,10 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		{
 			const auto& Approach = Round.GetChamberApproach(Stage);
 			const bool bNextIsBoss = Stage + 1 == Round.GetChamberApproachCount();
+			const auto* EndDoor = Campaign->FindRoomMarker(Approach.GetRoomTag(TEXT("CorridorEndDoor")));
+			if (Round.ChamberEncounter == ERLChamberEncounter::Mirror && Stage == 0 &&
+				!TestNotNull(TEXT("Reflection corridor has a second door"), EndDoor)) { return false; }
+			if (EndDoor) { TestTrue(TEXT("Corridor end starts closed"), EndDoor->GetActorEnableCollision()); }
 			Campaign->OpenApproachRoute(Approach, bNextIsBoss);
 			const AActor* Gate = Campaign->FindRoomMarker(Approach.GetRoomTag(TEXT("ExitDoor")));
 			TestTrue(TEXT("Practice clear opens its gate"), Gate && !Gate->GetActorEnableCollision());
@@ -447,10 +451,17 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 			{
 				const auto* Entry = Campaign->GetApproachRoomEntry(Round.GetChamberApproach(Stage + 1));
 				if (!TestNotNull(TEXT("Next room entry"), Entry)) { return false; }
+				if (EndDoor)
+				{
+					Player->SetActorLocation((Gate->GetActorLocation() + EndDoor->GetActorLocation()) * 0.5);
+					TestFalse(TEXT("Walking through the corridor does not trigger closure"), Campaign->TryEnterApproachRoom(Round, Stage + 1, Player));
+					TestTrue(TEXT("Far door stays open throughout crossing"), EndDoor->IsHidden() && !EndDoor->GetActorEnableCollision());
+				}
 				Player->SetActorLocation(Entry->GetActorLocation());
 				TestTrue(TEXT("The player enters the next practice room"),
 					Campaign->TryEnterApproachRoom(Round, Stage + 1, Player));
 				TestTrue(TEXT("Next practice room is ready"), Campaign->PrepareApproachRoom(Round, Stage + 1));
+				if (EndDoor) { TestTrue(TEXT("Entry closes far door behind player"), !EndDoor->IsHidden() && EndDoor->GetActorEnableCollision()); }
 			}
 		}
 		Player->SetActorLocation(Campaign->GetBossRoomEntry()->GetActorLocation());
