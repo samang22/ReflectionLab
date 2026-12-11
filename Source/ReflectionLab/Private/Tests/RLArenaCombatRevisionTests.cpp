@@ -384,8 +384,13 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 	auto* Owner = World->SpawnActor<AActor>();
 	auto* Campaign = NewObject<URLLinearChamberComponent>(Owner);
 	Campaign->RegisterComponent();
-	if (!TestTrue(TEXT("Stored levels and gates load"),
-		Campaign->LoadRooms(Run->Rounds) == ERLCampaignRoomLoad::Ready)) { return false; }
+	ERLCampaignRoomLoad RoomLoad = Campaign->LoadRooms(Run->Rounds);
+	if (RoomLoad == ERLCampaignRoomLoad::Loading)
+	{
+		World->BlockTillLevelStreamingCompleted();
+		RoomLoad = Campaign->LoadRooms(Run->Rounds);
+	}
+	if (!TestTrue(TEXT("Stored levels and gates load"), RoomLoad == ERLCampaignRoomLoad::Ready)) { return false; }
 
 	const FCollisionShape RoundShot = FCollisionShape::MakeSphere(16);
 	const auto IsBlocked = [World, RoundShot](const FVector& From, const FVector& To)
@@ -406,11 +411,11 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 			return false;
 		}
 		Campaign->MarkActive(false);
-		const AActor* PracticeGate = Campaign->FindRoomMarker(TEXT("ApproachExitDoor"));
+		const AActor* PracticeGate = Campaign->FindRoomMarker(Round.ChamberApproach.GetRoomTag(TEXT("ExitDoor")));
 		TestTrue(TEXT("Practice gate stays shut during the normal wave"),
 			PracticeGate && PracticeGate->GetActorEnableCollision());
 		const FBox2D PracticeBounds = Campaign->GetProjectilePlayArea();
-		const FVector PracticeStart = Campaign->GetSpawnTransform(TEXT("ApproachPlayerSpawn")).GetLocation();
+		const FVector PracticeStart = Campaign->GetSpawnTransform(Round.ChamberApproach.GetRoomTag(TEXT("PlayerSpawn"))).GetLocation();
 		TestTrue(TEXT("The projectile play area covers the practice start"), PracticeBounds.IsInside(FVector2D(PracticeStart)));
 		const FVector Origin = Campaign->FindRoomMarker(TEXT("RoomRoot"))->GetActorLocation();
 		TestEqual(TEXT("Room placed at the configured world offset"), Origin, Run->Rounds[Index].RoomWorldOffset);
@@ -428,11 +433,26 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 			}
 			TestEqual(TEXT("Four authored mirrors enclose the room"), DeployingMirrors.Num(), 4);
 		}
-		Campaign->OpenApproachRoute();
-		TestTrue(TEXT("Practice clear opens its gate"), PracticeGate && !PracticeGate->GetActorEnableCollision());
 		auto* Player = World->SpawnActor<ACharacter>(PracticeStart, FRotator::ZeroRotator);
 		if (!TestNotNull(TEXT("Pawn to exercise the boss trigger"), Player)) { return false; }
 		TestFalse(TEXT("Clearing practice alone does not enter the boss fight"), Campaign->TryEnterBossRoom(Player));
+		for (int32 Stage = 0; Stage < Round.GetChamberApproachCount(); ++Stage)
+		{
+			const auto& Approach = Round.GetChamberApproach(Stage);
+			const bool bNextIsBoss = Stage + 1 == Round.GetChamberApproachCount();
+			Campaign->OpenApproachRoute(Approach, bNextIsBoss);
+			const AActor* Gate = Campaign->FindRoomMarker(Approach.GetRoomTag(TEXT("ExitDoor")));
+			TestTrue(TEXT("Practice clear opens its gate"), Gate && !Gate->GetActorEnableCollision());
+			if (!bNextIsBoss)
+			{
+				const auto* Entry = Campaign->GetApproachRoomEntry(Round.GetChamberApproach(Stage + 1));
+				if (!TestNotNull(TEXT("Next room entry"), Entry)) { return false; }
+				Player->SetActorLocation(Entry->GetActorLocation());
+				TestTrue(TEXT("The player enters the next practice room"),
+					Campaign->TryEnterApproachRoom(Round, Stage + 1, Player));
+				TestTrue(TEXT("Next practice room is ready"), Campaign->PrepareApproachRoom(Round, Stage + 1));
+			}
+		}
 		Player->SetActorLocation(Campaign->GetBossRoomEntry()->GetActorLocation());
 		TestTrue(TEXT("Walking into the authored volume enters the boss room"), Campaign->TryEnterBossRoom(Player));
 		TestFalse(TEXT("Projectile bounds switch away from the practice room"),

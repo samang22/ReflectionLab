@@ -36,10 +36,13 @@ public:
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
 	void BeginMirrorDeployment(float CountdownSeconds);
 	void ResetMirrorDeployment();
-	bool PrepareApproachRoom(const FRLRoundDefinition& Round);
-	void SetApproachTurretsEnabled(bool bEnabled);
+	bool PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index = 0);
+	void SetApproachTurretsEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
+	bool HasIntactApproachBarrier(const FRLChamberApproachDefinition& Approach) const;
 	bool HasDeployableMirrors() const { return !ChamberMirrors.IsEmpty(); }
-	void OpenApproachRoute();
+	void OpenApproachRoute(const FRLChamberApproachDefinition& Approach, bool bNextIsBoss);
+	const AActor* GetApproachRoomEntry(const FRLChamberApproachDefinition& Approach) const;
+	bool TryEnterApproachRoom(const FRLRoundDefinition& Round, int32 Index, const APawn* Player);
 	bool TryEnterBossRoom(const APawn* Player);
 	const AActor* GetBossRoomEntry() const;
 	void MarkActive(bool bDeployMirrors = true);

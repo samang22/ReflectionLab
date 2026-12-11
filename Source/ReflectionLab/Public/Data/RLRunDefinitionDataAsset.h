@@ -81,10 +81,13 @@ struct REFLECTIONLAB_API FRLChamberApproachDefinition
 	ERLChamberApproachRule Rule = ERLChamberApproachRule::Standard;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
 	FText Briefing;
-	// When assigned, the first enemy uses this class at ApproachRobotSpawn.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
+	FName RoomTagPrefix = TEXT("Approach");
+	// When assigned, the first enemy uses this class at this approach's RobotSpawn point.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
 	TSubclassOf<ARLEnemyCharacter> SpecialEnemyClass;
 
+	FName GetRoomTag(const TCHAR* Suffix) const;
 	FName GetSpawnTag(int32 Index) const;
 };
 
@@ -110,17 +113,29 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="1"))
 	float ChamberBossHealth = 8.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="0", ToolTip="Number of regular enemies in the first wave before the player can enter the boss room. Zero skips the approach room."))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="0",
+		ToolTip="Number of regular enemies in the legacy first approach. Zero skips the legacy approach."))
 	int32 ChamberApproachEnemyCount = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
 	FRLChamberApproachDefinition ChamberApproach;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
+	TArray<FRLChamberApproachDefinition> AdditionalChamberApproaches;
 
-	int32 GetChamberApproachEnemyCount() const
+	int32 GetChamberApproachCount() const
 	{
-		return ChamberApproach.bEnabled ? FMath::Max(1, ChamberApproach.Wave.EnemyCount) : ChamberApproachEnemyCount;
+		return ChamberApproach.bEnabled || ChamberApproachEnemyCount > 0 ? 1 + AdditionalChamberApproaches.Num() : 0;
+	}
+	int32 GetChamberApproachEnemyCount(int32 Index) const
+	{
+		const auto& Approach = GetChamberApproach(Index);
+		return Approach.bEnabled ? FMath::Max(1, Approach.Wave.EnemyCount) : ChamberApproachEnemyCount;
 	}
 
+	const FRLChamberApproachDefinition& GetChamberApproach(int32 Index) const
+	{
+		return Index == 0 ? ChamberApproach : AdditionalChamberApproaches[Index - 1];
+	}
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber",
 		meta=(EditCondition="ChamberEncounter == ERLChamberEncounter::Cover", EditConditionHides))
 	FRLCoverCrossfireSettings CoverCrossfire;

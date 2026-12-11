@@ -1,5 +1,6 @@
 #include "Framework/RLLinearChamberComponent.h"
 #include "Algo/Count.h"
+#include "Combat/RLBreakableWall.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -97,6 +98,16 @@ namespace
 			if (IsValid(Actor) && Actor->ActorHasTag(Tag)) { return Actor; }
 		}
 		return nullptr;
+	}
+
+	bool IsInsideChamberEntry(const AActor* Actor, const APawn* Player)
+	{
+		const auto* Entry = Cast<ATriggerBox>(Actor);
+		const auto* Box = Entry ? Cast<UBoxComponent>(Entry->GetCollisionComponent()) : nullptr;
+		if (!Player || !Box) { return false; }
+		const FVector Position = Box->GetComponentTransform().InverseTransformPosition(Player->GetActorLocation()).GetAbs();
+		const FVector Extent = Box->GetUnscaledBoxExtent();
+		return Position.X <= Extent.X && Position.Y <= Extent.Y && Position.Z <= Extent.Z;
 	}
 }
 
@@ -258,20 +269,23 @@ void URLLinearChamberComponent::ApplyProjectileBounds(const AActor& Bounds)
 	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);
 }
 
-bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Round)
+bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index)
 {
-	const AActor* Bounds = FindRoomMarker(TEXT("ApproachBounds"));
+	const auto& Approach = Round.GetChamberApproach(Index);
+	const AActor* Bounds = FindRoomMarker(Approach.GetRoomTag(TEXT("Bounds")));
 	auto* Entry = Cast<ATriggerBox>(FindTaggedActor(GetActiveLevel(), TEXT("BossRoomEntry")));
 	const ULevel* Level = GetActiveLevel();
-	if (!Level || !Bounds || !FindRoomMarker(TEXT("ApproachPlayerSpawn")) ||
-		!FindRoomMarker(TEXT("ApproachExitDoor")) || !Entry)
+	if (!Level || !Bounds || !FindRoomMarker(Approach.GetRoomTag(TEXT("ExitDoor"))) || !Entry ||
+		(Index == 0 && !FindRoomMarker(Approach.GetRoomTag(TEXT("PlayerSpawn")))))
 	{
+		UE_LOG(LogTemp, Error, TEXT("Approach %s is missing its bounds, exit, player spawn, or boss entry."),
+			*Approach.RoomTagPrefix.ToString());
 		return false;
 	}
 	TMap<FName, int32> RequiredSpawns;
-	for (int32 Index = 0; Index < Round.GetChamberApproachEnemyCount(); ++Index)
+	for (int32 EnemyIndex = 0; EnemyIndex < Round.GetChamberApproachEnemyCount(Index); ++EnemyIndex)
 	{
-		++RequiredSpawns.FindOrAdd(Round.ChamberApproach.GetSpawnTag(Index));
+		++RequiredSpawns.FindOrAdd(Approach.GetSpawnTag(EnemyIndex));
 	}
 	for (const auto& Spawn : RequiredSpawns)
 	{
@@ -282,44 +296,77 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 		if (Count < Spawn.Value) { return false; }
 	}
 	BossRoomEntry = Entry;
-	SetDoor(ActiveRoomIndex, TEXT("ApproachExitDoor"), false);
+	if (Index == 0)
+	{
+		for (int32 Room = 0; Room < Round.GetChamberApproachCount(); ++Room)
+		{
+			const auto& Stage = Round.GetChamberApproach(Room);
+			if (Room > 0 && !Cast<ATriggerBox>(GetApproachRoomEntry(Stage)))
+			{
+				UE_LOG(LogTemp, Error, TEXT("Approach %s is missing its entry trigger."), *Stage.RoomTagPrefix.ToString());
+				return false;
+			}
+			SetDoor(ActiveRoomIndex, Stage.GetRoomTag(TEXT("ExitDoor")), false);
+			SetApproachTurretsEnabled(Stage, false);
+			if (auto* Wall = Cast<ARLBreakableWall>(FindMutableRoomMarker(Stage.GetRoomTag(TEXT("RequiredWall")))))
+			{
+				Wall->RestoreHealth();
+			}
+		}
+	}
 	SetDoor(ActiveRoomIndex, TEXT("BossRoomDoor"), false);
 	ApplyProjectileBounds(*Bounds);
-	ApplyRoomCamera(0.0f, FindRoomMarker(TEXT("ApproachCameraBounds")));
+	ApplyRoomCamera(0.0f, FindRoomMarker(Approach.GetRoomTag(TEXT("CameraBounds"))));
 	return true;
 }
 
-void URLLinearChamberComponent::SetApproachTurretsEnabled(bool bEnabled)
+void URLLinearChamberComponent::SetApproachTurretsEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled)
 {
 	const ULevel* Level = GetActiveLevel();
 	if (!Level) { return; }
+	const FName Tag = Approach.GetRoomTag(TEXT("Turret"));
 	for (AActor* Actor : Level->Actors)
 	{
-		if (auto* Turret = Cast<ARLFixedTurret>(Actor); IsValid(Turret) && Turret->ActorHasTag(TEXT("ApproachTurret")))
+		if (auto* Turret = Cast<ARLFixedTurret>(Actor); IsValid(Turret) && Turret->ActorHasTag(Tag))
 		{
 			Turret->SetTurretEnabled(bEnabled);
 		}
 	}
 }
 
-void URLLinearChamberComponent::OpenApproachRoute()
+bool URLLinearChamberComponent::HasIntactApproachBarrier(const FRLChamberApproachDefinition& Approach) const
+{
+	const auto* Wall = Cast<ARLBreakableWall>(FindRoomMarker(Approach.GetRoomTag(TEXT("RequiredWall"))));
+	return Wall && Wall->GetRemainingHealth() > 0;
+}
+
+void URLLinearChamberComponent::OpenApproachRoute(const FRLChamberApproachDefinition& Approach, bool bNextIsBoss)
 {
 	StopCrossfire();
-	SetDoor(ActiveRoomIndex, TEXT("ApproachExitDoor"), true);
-	const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
-	SetDoor(ActiveRoomIndex, Door, true);
+	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("ExitDoor")), true);
+	if (bNextIsBoss)
+	{
+		const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
+		SetDoor(ActiveRoomIndex, Door, true);
+	}
 	ApplyRoomCamera(0.0f);
+}
+
+const AActor* URLLinearChamberComponent::GetApproachRoomEntry(const FRLChamberApproachDefinition& Approach) const
+{
+	return FindRoomMarker(Approach.GetRoomTag(TEXT("Entry")));
+}
+
+bool URLLinearChamberComponent::TryEnterApproachRoom(const FRLRoundDefinition& Round, int32 Index, const APawn* Player)
+{
+	if (!IsInsideChamberEntry(GetApproachRoomEntry(Round.GetChamberApproach(Index)), Player)) { return false; }
+	SetDoor(ActiveRoomIndex, Round.GetChamberApproach(Index - 1).GetRoomTag(TEXT("ExitDoor")), false);
+	return true;
 }
 
 bool URLLinearChamberComponent::TryEnterBossRoom(const APawn* Player)
 {
-	const auto* Entry = BossRoomEntry.Get();
-	const auto* Box = Entry ? Cast<UBoxComponent>(Entry->GetCollisionComponent()) : nullptr;
-	if (!Player || !Box) { return false; }
-
-	const FVector Position = Box->GetComponentTransform().InverseTransformPosition(Player->GetActorLocation()).GetAbs();
-	const FVector Extent = Box->GetUnscaledBoxExtent();
-	if (Position.X > Extent.X || Position.Y > Extent.Y || Position.Z > Extent.Z) { return false; }
+	if (!IsInsideChamberEntry(BossRoomEntry.Get(), Player)) { return false; }
 
 	const AActor* Bounds = FindRoomMarker(TEXT("RoomBounds"));
 	if (!Bounds) { return false; }

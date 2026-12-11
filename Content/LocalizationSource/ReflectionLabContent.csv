@@ -2,6 +2,7 @@ Key,SourceString
 Briefing.EXPLOSION,PARRY A BLUE-LANE BOMB TO BREAK COVER
 Briefing.FINAL TEST,DODGE THE BEAM AND PARRY THE NEXT SHOT
 Briefing.REFLECTION,TRY BANKING A SHOT OFF A BLUE WALL
+Briefing.ReflectionCrossfire,CHANGE LANES TO RETURN SHOTS AROUND COVER
 Briefing.TWIN CORES,PARRY THE + SHOT INTO THE X TARGET
 DA_AccelerationField.display_name,BALLISTIC ACCELERATION
 DA_AlternatingZones.display_name,ALTERNATING SECTORS
@@ -51,6 +52,12 @@ Sign.Lab_ExperimentFloor,RL / 01\nREFLECTION VALIDATION
 Sign.Lab_ObservationLabel,OBSERVATION / 01
 Wave.ANGLE TEST,ANGLE TEST
 Wave.BankShot,BankShot
+Wave.BankCrossfire,Mirror Crossfire
+Wave.CrossReturnPressure,Cross-Return Pressure
+Wave.LaserCrossfire,Laser Crossfire
+Wave.RallyCrossfire,Rally Crossfire
+Wave.ApproachPressure,Under Fire
+Wave.ApproachWarmup,Warm-up
 Wave.BasicParry,BasicParry
 Wave.BlastCover,BlastCover
 Wave.Breather,Breather

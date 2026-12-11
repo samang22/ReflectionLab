@@ -323,7 +323,7 @@ private:
 	FText CurrentWaveDisplayName;
 	float NextWaveStartTimeSeconds = 0.0f;
 	bool bWaveTransitionPending = false;
-	bool bWaitingForChamberBossEntry = false;
+	bool bWaitingForChamberEntry = false;
 	bool bTutorialEnemyMovementLocked = false;
 	bool bTutorialOnlyMode = false;
 	UPROPERTY(Transient)

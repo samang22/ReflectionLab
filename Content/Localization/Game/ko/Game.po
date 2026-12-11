@@ -1699,3 +1699,52 @@ msgstr "계속하기"
 msgctxt "ReflectionLab,CrossfireExperiment"
 msgid "CROSSFIRE / ALTERNATING SHUTTERS"
 msgstr "교차 사격 / 교대 차단벽"
+
+#. Key:	Wave.ApproachPressure
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.ApproachPressure"
+msgid "Under Fire"
+msgstr "집중 사격"
+
+#. Key:	Wave.ApproachWarmup
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.ApproachWarmup"
+msgid "Warm-up"
+msgstr "준비 전투"
+
+#. Key:	Briefing.ReflectionCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.ReflectionCrossfire"
+msgid "CHANGE LANES TO RETURN SHOTS AROUND COVER"
+msgstr "통로를 바꿔 엄폐물 뒤의 적에게 탄환을 돌려보내세요"
+
+#. Key:	Wave.BankCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BankCrossfire"
+msgid "Mirror Crossfire"
+msgstr "반사 교차 사격"
+
+#. Key:	Wave.CrossReturnPressure
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.CrossReturnPressure"
+msgid "Cross-Return Pressure"
+msgstr "교차 반사 공세"
+
+#. Key:	Wave.LaserCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.LaserCrossfire"
+msgid "Laser Crossfire"
+msgstr "레이저 교차 사격"
+
+#. Key:	Wave.RallyCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.RallyCrossfire"
+msgid "Rally Crossfire"
+msgstr "랠리 교차 사격"

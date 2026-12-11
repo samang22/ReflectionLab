@@ -1699,3 +1699,52 @@ msgstr "CONTINUE"
 msgctxt "ReflectionLab,CrossfireExperiment"
 msgid "CROSSFIRE / ALTERNATING SHUTTERS"
 msgstr "CROSSFIRE / ALTERNATING SHUTTERS"
+
+#. Key:	Wave.ApproachPressure
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.ApproachPressure"
+msgid "Under Fire"
+msgstr "Under Fire"
+
+#. Key:	Wave.ApproachWarmup
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.ApproachWarmup"
+msgid "Warm-up"
+msgstr "Warm-up"
+
+#. Key:	Briefing.ReflectionCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.ReflectionCrossfire"
+msgid "CHANGE LANES TO RETURN SHOTS AROUND COVER"
+msgstr "CHANGE LANES TO RETURN SHOTS AROUND COVER"
+
+#. Key:	Wave.BankCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BankCrossfire"
+msgid "Mirror Crossfire"
+msgstr "Mirror Crossfire"
+
+#. Key:	Wave.CrossReturnPressure
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.CrossReturnPressure"
+msgid "Cross-Return Pressure"
+msgstr "Cross-Return Pressure"
+
+#. Key:	Wave.LaserCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.LaserCrossfire"
+msgid "Laser Crossfire"
+msgstr "Laser Crossfire"
+
+#. Key:	Wave.RallyCrossfire
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.RallyCrossfire"
+msgid "Rally Crossfire"
+msgstr "Rally Crossfire"

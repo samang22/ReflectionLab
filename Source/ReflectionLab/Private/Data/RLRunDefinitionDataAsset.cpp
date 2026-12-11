@@ -2,14 +2,19 @@
 #include "Data/RLDifficultyScheduleDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 
+FName FRLChamberApproachDefinition::GetRoomTag(const TCHAR* Suffix) const
+{
+	return FName(RoomTagPrefix.ToString() + Suffix);
+}
+
 FName FRLChamberApproachDefinition::GetSpawnTag(int32 Index) const
 {
 	if (bEnabled && Rule == ERLChamberApproachRule::CrossReturn && Index < 2)
 	{
-		return Index == 0 ? TEXT("ApproachCrossReceiver") : TEXT("ApproachCrossSource");
+		return Index == 0 ? GetRoomTag(TEXT("CrossReceiver")) : GetRoomTag(TEXT("CrossSource"));
 	}
-	if (bEnabled && SpecialEnemyClass && Index == 0) { return TEXT("ApproachRobotSpawn"); }
-	return TEXT("ApproachEnemySpawn");
+	if (bEnabled && SpecialEnemyClass && Index == 0) { return GetRoomTag(TEXT("RobotSpawn")); }
+	return GetRoomTag(TEXT("EnemySpawn"));
 }
 
 float FRLEnemyHealthMix::GetHealthForSpawn(int32 Index, int32 Count) const
