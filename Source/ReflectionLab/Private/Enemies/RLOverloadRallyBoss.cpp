@@ -44,7 +44,11 @@ void ARLOverloadRallyBoss::StopRallyEncounter()
 	ChargeAudio.Reset();
 	FadeOrdinaryRing();
 	Phase = EPhase::Inactive;
+	SetShieldEmitter(false);
+	SetRequiresBatHit(false);
 	OverloadCount = 0;
+	ShieldTintProgress = 0.0f;
+	ShieldComponent->SetPersonalColor(ShieldColor);
 	PendingSpeed = 0.0f;
 	PendingDirection = FVector::ZeroVector;
 }
@@ -140,8 +144,8 @@ void ARLOverloadRallyBoss::BeginOrdinaryCombat(float Delay)
 {
 	Phase = EPhase::Combat;
 	OrdinaryAttackIndex = 0;
-	SetShieldEmitter(false);
-	SetRequiresBatHit(false);
+	SetRequiresBatHit(true);
+	SetShieldEmitter(true);
 	NextActionTime = GetWorld()->GetTimeSeconds() + Delay;
 }
 
@@ -165,17 +169,9 @@ void ARLOverloadRallyBoss::ClearHostileOrdinaryShots()
 	}
 }
 
-float ARLOverloadRallyBoss::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
-	AController* EventInstigator, AActor* DamageCauser)
-{
-	const float CappedDamage = FMath::IsFinite(DamageAmount) && !IsExposed() ? FMath::Min(1.0f, DamageAmount) : DamageAmount;
-	return Super::TakeDamage(CappedDamage, DamageEvent, EventInstigator, DamageCauser);
-}
-
 bool ARLOverloadRallyBoss::CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const
 {
-	if (MeleeAttacker) { return IsExposed(); }
-	return (Phase == EPhase::Combat || IsRallyOpportunity()) && Projectile && Projectile->IsReflected();
+	return MeleeAttacker && IsExposed();
 }
 
 bool ARLOverloadRallyBoss::HasLiveRallyShot() const
@@ -185,10 +181,15 @@ bool ARLOverloadRallyBoss::HasLiveRallyShot() const
 		!Shot->IsFadingOut() && Shot->WasLaunchedBy(this);
 }
 
-void ARLOverloadRallyBoss::RefreshShieldTint()
+void ARLOverloadRallyBoss::UpdateShieldTint(float DeltaSeconds)
 {
-	const float Alpha = static_cast<float>(OverloadCount) / GetRequiredReturns();
-	ShieldComponent->SetPersonalColor(FLinearColor::LerpUsingHSV(ShieldColor, FLinearColor(1, 0.24f, 0.02f), Alpha));
+	const float FullWarningCount = static_cast<float>(FMath::Max(1, GetRequiredReturns() - 1));
+	const float TargetProgress = static_cast<float>(OverloadCount) / FullWarningCount;
+	if (ShieldTintProgress == TargetProgress) { return; }
+	constexpr float SecondsPerReturn = 0.15f;
+	ShieldTintProgress = FMath::FInterpConstantTo(ShieldTintProgress, TargetProgress, DeltaSeconds,
+		1.0f / (FullWarningCount * SecondsPerReturn));
+	ShieldComponent->SetPersonalColor(FLinearColor::LerpUsingHSV(ShieldColor, FLinearColor(1, 0.24f, 0.02f), ShieldTintProgress));
 }
 
 FVector ARLOverloadRallyBoss::ChooseReturnDirection(const APawn& Player, const FVector& ShotLocation) const
@@ -263,6 +264,11 @@ void ARLOverloadRallyBoss::UpdateOrdinaryCombat(APawn& Player, float Now)
 
 bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectile)
 {
+	if (IsShieldEmitterActive() && Projectile.IsGuardProjectile())
+	{
+		Projectile.ReturnToPool();
+		return true;
+	}
 	if ((Phase != EPhase::Rally && Phase != EPhase::OpeningShot) || !IsPoolActive() || IsSpawning() ||
 		&Projectile != RallyShot.Get() || !HasLiveRallyShot()) { return false; }
 	if (PendingSpeed > 0.0f) { return true; }
@@ -271,8 +277,6 @@ bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectil
 		StopDodge();
 		Phase = EPhase::Rally;
 		ClearHostileOrdinaryShots();
-		SetRequiresBatHit(true);
-		SetShieldEmitter(true);
 	}
 	++OverloadCount;
 	if (OverloadCount >= GetRequiredReturns())
@@ -286,7 +290,6 @@ bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectil
 		NextActionTime = GetWorld()->GetTimeSeconds() + ExposedSeconds;
 		return true;
 	}
-	RefreshShieldTint();
 	PendingSpeed = FMath::Min(static_cast<float>(Projectile.GetTravelSpeed()) * FMath::Max(1.0f, ReturnSpeedMultiplier),
 		FMath::Max(OpeningSpeed, MaximumReturnSpeed));
 	const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -301,6 +304,7 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (Phase == EPhase::Inactive || !IsPoolActive() || IsSpawning()) { return; }
+	if (!IsExposed()) { UpdateShieldTint(DeltaSeconds); }
 	const float Now = GetWorld()->GetTimeSeconds();
 	UpdateDodge(DeltaSeconds, Now);
 	if (Now < NextActionTime) { return; }
@@ -308,7 +312,8 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 	{
 		OverloadCount = 0;
 		StaggerPresentation->StopStagger();
-		RefreshShieldTint();
+		ShieldTintProgress = 0.0f;
+		ShieldComponent->SetPersonalColor(ShieldColor);
 		BeginOrdinaryCombat(0.55f);
 		return;
 	}
@@ -348,7 +353,6 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 	PendingSpeed = 0.0f;
 	PendingDirection = FVector::ZeroVector;
 	OverloadCount = FMath::Max(0, OverloadCount - 1);
-	RefreshShieldTint();
 	BeginOrdinaryCombat(0.75f);
 }
 

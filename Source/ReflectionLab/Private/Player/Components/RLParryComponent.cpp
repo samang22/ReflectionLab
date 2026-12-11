@@ -325,6 +325,7 @@ void URLParryComponent::UpdateParry()
 	}
 
 	auto* Mode = World->GetAuthGameMode<ARLGameModeBase>();
+	const auto* ChamberBoss = Mode ? Mode->GetChamberBoss() : nullptr;
 	auto& Player = *CastChecked<ACharacter>(GetOwner());
 	FHitResult BatHit;
 	const bool bHitBoss = Mode && Mode->TryStrikeChamberBoss(&Player, BatHit);
@@ -332,7 +333,8 @@ void URLParryComponent::UpdateParry()
 	{
 		FeedbackComponent->PlayBatHit(BatHit.ImpactPoint);
 	}
-	const bool bHitEnemy = (!Mode || Mode->GetRunState() == ERLRunState::PlayingRound) && TryStrikeNearbyEnemies(Player);
+	const bool bHitEnemy = (!Mode || Mode->GetRunState() == ERLRunState::PlayingRound) &&
+		TryStrikeNearbyEnemies(Player, ChamberBoss);
 	const bool bBossFollowUp = bHitBoss && Mode->IsChamberBossExposed();
 	if (ParriedProjectileCount > 0)
 	{
@@ -359,7 +361,7 @@ void URLParryComponent::UpdateParry()
 	}
 }
 
-bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player) const
+bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, const ARLEnemyCharacter* ChamberBoss) const
 {
 	if (BatStrikeDamage <= 0.0f || !Player.IsPlayerControlled()) { return false; }
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrikeTargets), false, &Player);
@@ -371,7 +373,8 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player) const
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		auto* Enemy = Cast<ARLEnemyCharacter>(Overlap.GetActor());
-		if (IsValid(Enemy) && (!Enemy->RequiresBatHit() || Enemy->IsTutorialShieldPracticeActive()))
+		// Bosses that require a bat hit use the chamber's strike rules and damage limits.
+		if (IsValid(Enemy) && (Enemy != ChamberBoss || !Enemy->RequiresBatHit()))
 		{
 			Targets.AddUnique(Enemy);
 		}

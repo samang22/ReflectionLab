@@ -243,7 +243,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 		bRequiresBatHit = false;
 	}
 	const float PreviousHealth = HealthComponent->GetCurrentHealth();
-	HealthComponent->ApplyDamage(AppliedDamage);
+	ApplyCombatDamage(AppliedDamage);
 	if (bReflectedRally)
 	{
 		UE_LOG(LogTemp, Display, TEXT("[RallyDamage] enemy=%s projectile=%s applied=%.3f health=%.3f->%.3f active=%d"),
@@ -251,6 +251,11 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 			PreviousHealth, HealthComponent->GetCurrentHealth(), bIsPoolActive);
 	}
 	return AppliedDamage;
+}
+
+void ARLEnemyCharacter::ApplyCombatDamage(float DamageAmount)
+{
+	HealthComponent->ApplyDamage(DamageAmount);
 }
 
 void ARLEnemyCharacter::ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyPhase)

@@ -23,8 +23,6 @@ public:
 	int32 GetRequiredReturns() const { return FMath::Max(1, RequiredReturns); }
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile) override;
-	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
-		AController* EventInstigator, AActor* DamageCauser) override;
 
 protected:
 	virtual void Die() override;
@@ -41,7 +39,7 @@ private:
 	void TryStartDodge(float Now);
 	void StopDodge();
 	bool HasLiveRallyShot() const;
-	void RefreshShieldTint();
+	void UpdateShieldTint(float DeltaSeconds);
 	FVector ChooseReturnDirection(const APawn& Player, const FVector& ShotLocation) const;
 
 	UPROPERTY(VisibleAnywhere, Category="Rally")
@@ -78,6 +76,7 @@ private:
 	float DodgeElapsed = 0.0f;
 	float NextDodgeCheckTime = 0.0f;
 	int32 OverloadCount = 0;
+	float ShieldTintProgress = 0.0f;
 	int32 OrdinaryAttackIndex = 0;
 	EPhase Phase = EPhase::Inactive;
 };

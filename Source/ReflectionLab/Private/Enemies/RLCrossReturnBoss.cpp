@@ -52,11 +52,17 @@ bool ARLCrossReturnBoss::TryHandleReflectedProjectile(ARLProjectile& Projectile)
 		!Projectile.GetSpecialComponent()->ExplodesOnEnemyImpact() && Damage > 0.0f)
 	{
 		FeedbackComponent->PlayHitSound();
-		auto* Primary = bPrimaryTwin ? this : Partner;
-		Primary->HealthComponent->ApplyDamage(Damage);
+		ApplyCombatDamage(Damage);
 	}
 	Projectile.ReturnToPool();
 	return true;
+}
+
+void ARLCrossReturnBoss::ApplyCombatDamage(float DamageAmount)
+{
+	auto* Partner = GetLinkedTwin();
+	auto* HealthOwner = !bPrimaryTwin && Partner ? Partner : this;
+	HealthOwner->HealthComponent->ApplyDamage(DamageAmount);
 }
 
 void ARLCrossReturnBoss::Die()

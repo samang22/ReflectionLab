@@ -103,6 +103,7 @@ protected:
 	virtual void Die();
 	virtual bool UsesPersonalBarrier() const { return true; }
 	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const { return true; }
+	virtual void ApplyCombatDamage(float DamageAmount);
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Enemy|Health")
 	float CurrentHealth = 0.0f;

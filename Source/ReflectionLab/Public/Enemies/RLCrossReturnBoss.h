@@ -16,7 +16,8 @@ public:
 
 protected:
 	virtual bool UsesPersonalBarrier() const override { return false; }
-	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const override { return false; }
+	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const override { return MeleeAttacker != nullptr; }
+	virtual void ApplyCombatDamage(float DamageAmount) override;
 	virtual void Die() override;
 
 private:

@@ -19,6 +19,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Player/Components/RLParryComponent.h"
 #include "Player/RLPlayerCharacter.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLChamberPracticeTest, "ReflectionLab.Campaign.ChamberPractice",
@@ -40,7 +41,10 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	World->BeginPlay();
 
 	auto* Controller = World->SpawnActor<APlayerController>();
-	auto* Player = World->SpawnActor<ARLPlayerCharacter>(FVector(-1100, 0, 100), FRotator::ZeroRotator);
+	UClass* PlayerClass = LoadClass<ARLPlayerCharacter>(nullptr,
+		TEXT("/Game/ReflectionLab/Gameplay/Player/BP_RLPlayerCharacter.BP_RLPlayerCharacter_C"));
+	auto* Player = PlayerClass ? World->SpawnActor<ARLPlayerCharacter>(
+		PlayerClass, FVector(-1100, 0, 100), FRotator::ZeroRotator) : nullptr;
 	auto* EnemyPool = World->GetSubsystem<URLEnemyPoolSubsystem>();
 	auto* ProjectilePool = World->GetSubsystem<URLProjectilePoolSubsystem>();
 	if (!TestNotNull(TEXT("Controller"), Controller) || !TestNotNull(TEXT("Player"), Player) ||
@@ -118,7 +122,12 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Counter can be parried"), RallyShot->Reflect(Player, Player, FVector::ForwardVector, {}));
 	RallyShot->GetContactComponent()->ResolveProjectileContact(Rally);
 	TestFalse(TEXT("The second return opens the barrier"), Rally->IsShieldEmitterActive());
-	TestTrue(TEXT("Exposed rally enemy can be finished with a bat strike"), Rally->TakeBatHit(2.0f, Player) > 0.0f);
+	Player->SetActorLocation(Rally->GetActorLocation() - FVector(130, 0, 0));
+	Player->SetActorRotation(FRotator::ZeroRotator);
+	Player->StartParry();
+	TestTrue(TEXT("The normal swing starts"), Player->GetParryComponent()->IsAttemptInProgress());
+	Player->BeginParryWindow();
+	Player->GetParryComponent()->TickComponent(0.016f, LEVELTICK_All, nullptr);
 	TestFalse(TEXT("Rally enemy returns to the existing enemy pool"), Rally->IsPoolActive());
 	TestNull(TEXT("Pooling removes the practice rule"), Rally->FindComponentByClass<URLChamberPracticeComponent>());
 
