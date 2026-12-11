@@ -15,6 +15,7 @@
 #include "Enemies/RLCrossReturnBoss.h"
 #include "Enemies/Components/RLBossLaserComponent.h"
 #include "Enemies/RLFixedTurret.h"
+#include "Framework/RLRoomCameraBounds.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -665,7 +666,7 @@ void URLLinearChamberComponent::ApplyRoomCamera(float Length, const AActor* Boun
 	}
 	TargetArmLength = Length > 0 ? Length : DefaultArmLength;
 	CameraBounds = Bounds
-		? FBox::BuildAABB(Bounds->GetActorLocation(), Bounds->GetActorScale3D().GetAbs() * 100.0)
+		? FBox::BuildAABB(Bounds->GetActorLocation(), Bounds->GetActorScale3D().GetAbs() * ARLRoomCameraBounds::HalfExtentPerScale)
 		: FBox(ForceInit);
 	SetComponentTickEnabled(true);
 }
