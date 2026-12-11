@@ -34,6 +34,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Roll", meta = (ClampMin = "0.0"))
 	float RollCooldown = 1.0f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Roll|Perfect Dodge")
+	TObjectPtr<UNiagaraSystem> PerfectDodgeEffect;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Roll|Perfect Dodge")
+	TObjectPtr<USoundBase> PerfectDodgeSound;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Roll|Perfect Dodge", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float PerfectDodgeSoundVolume = 0.85f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Roll|Feedback")
 	TObjectPtr<USoundBase> RollSound;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Roll|Feedback", meta = (ClampMin = "0.0", ClampMax = "1.0"))

@@ -19,6 +19,7 @@ public:
 	void SetPlayerStats(URLPlayerStatsDataAsset* Stats) { PlayerStatsData = Stats; }
 	bool TryStartRoll(const FVector& Direction);
 	void StopRoll();
+	bool TryRewardPerfectDodge();
 	bool IsRolling() const { return bRolling; }
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -49,6 +50,7 @@ private:
 	void HandleMontageEnded(UAnimMontage* Montage, bool bInterrupted);
 	TWeakObjectPtr<ACharacter> RollingCharacter;
 	double NextRollTime = 0.0;
+	bool bPerfectDodgeRewarded = false;
 	bool bRolling = false;
 	bool bPreviousUseControllerDesiredRotation = false;
 };

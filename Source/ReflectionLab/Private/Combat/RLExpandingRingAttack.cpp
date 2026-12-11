@@ -320,6 +320,7 @@ void ARLExpandingRingAttack::CheckPlayerHit(float PreviousRadius)
 		if (!bPlayerDodged)
 		{
 			bPlayerDodged = true;
+			Player->TryRewardPerfectDodge(ActiveSettings.Damage);
 			OnPlayerDodged.Broadcast(Player);
 		}
 		return;

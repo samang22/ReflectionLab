@@ -55,4 +55,5 @@ private:
 	bool bOpeningPreparationQueued = false;
 	float Remaining = 0.0f;
 	float DamageDelay = 0.0f;
+	bool bPerfectDodgeRewarded = false;
 };

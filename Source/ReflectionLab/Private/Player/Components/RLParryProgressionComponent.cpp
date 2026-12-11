@@ -60,6 +60,14 @@ void URLParryProgressionComponent::RegisterSuccess(const FRLParryResult& Result)
 		bOverdrive ? TEXT("true") : TEXT("false"));
 }
 
+void URLParryProgressionComponent::ExtendChainOnDodge()
+{
+	if (ParryChainCount <= 0) { return; }
+	++ParryChainCount;
+	OnParryChainChanged.Broadcast(ParryChainCount);
+	OnParryComboChanged.Broadcast(ParryChainCount, 0, ParryEnhancementLevel, false, false);
+}
+
 void URLParryProgressionComponent::ResetParryChain()
 {
 	if (ParryChainCount == 0)

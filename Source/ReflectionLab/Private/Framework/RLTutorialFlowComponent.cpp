@@ -517,7 +517,7 @@ void URLTutorialFlowComponent::HandleTutorialParryComboChanged(
 	bool bPerfectParry,
 	bool bCloseRangeParry)
 {
-	(void)MultiParryCount;
+	if (ComboCount > 0 && MultiParryCount == 0) { return; }
 	(void)EnhancementLevel;
 	if (ComboCount > 0 && TutorialStage == ERLTutorialStage::WaitingForExplosiveResolution &&
 		HasActiveTutorialProjectile(ERLProjectileBehavior::Explosive, true))

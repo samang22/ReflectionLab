@@ -10,6 +10,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/RLRollAfterimagePoolSubsystem.h"
 #include "Materials/MaterialInterface.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -56,6 +58,7 @@ bool URLDodgeRollComponent::TryStartRoll(const FVector& Direction)
 	RollingCharacter = Character;
 	ActiveRollMontage = RollMontage;
 	ActiveRollCooldown = Tuning->RollCooldown;
+	bPerfectDodgeRewarded = false;
 	bRolling = true;
 	bPreviousUseControllerDesiredRotation = Movement->bUseControllerDesiredRotation;
 	Movement->bUseControllerDesiredRotation = false;
@@ -97,6 +100,23 @@ void URLDodgeRollComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		// Emit at most one snapshot per frame; don't catch up after a hitch.
 		NextAfterimageTime = GetWorld()->GetTimeSeconds() + ActiveAfterimageInterval;
 	}
+}
+
+bool URLDodgeRollComponent::TryRewardPerfectDodge()
+{
+	if (!bRolling || bPerfectDodgeRewarded) { return false; }
+	bPerfectDodgeRewarded = true;
+	ActiveRollCooldown = 0.0f;
+	if (PlayerStatsData && PlayerStatsData->PerfectDodgeEffect)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, PlayerStatsData->PerfectDodgeEffect,
+			GetOwner()->GetActorLocation(), FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+	}
+	if (PlayerStatsData && PlayerStatsData->PerfectDodgeSound)
+	{
+		UGameplayStatics::PlaySound2D(this, PlayerStatsData->PerfectDodgeSound, PlayerStatsData->PerfectDodgeSoundVolume);
+	}
+	return true;
 }
 
 void URLDodgeRollComponent::StopRoll()

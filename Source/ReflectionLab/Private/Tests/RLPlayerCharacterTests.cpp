@@ -2,6 +2,7 @@
 #include "Player/Components/RLHealthComponent.h"
 #include "Player/Components/RLDodgeRollComponent.h"
 #include "Player/Components/RLParryComponent.h"
+#include "Player/Components/RLParryProgressionComponent.h"
 #include "Data/RLPlayerStatsDataAsset.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
@@ -18,6 +19,9 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Components/BoxComponent.h"
+#include "Combat/RLProjectile.h"
+#include "Combat/RLProjectileContactComponent.h"
+#include "Combat/RLProjectilePoolSubsystem.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 
@@ -190,12 +194,39 @@ bool FRLPlayerRollTest::RunTest(const FString& Parameters)
 		WallCollision->RegisterComponent();
 		Character->StartRoll(FVector::RightVector);
 		TestTrue(TEXT("Roll available after cooldown"), Character->IsRolling());
+		AdvanceWorld(4);
+		TestTrue(TEXT("Roll still grants invulnerability after 0.2 seconds"), Character->IsRolling());
+		TestTrue(TEXT("Late contact during roll invulnerability earns perfect dodge"), Character->TryRewardPerfectDodge(1.0f));
+		TestEqual(TEXT("Dodge alone cannot start a chain"), Character->GetParryComboCount(), 0);
 		AdvanceWorld(30);
 		TestTrue(TEXT("Root motion respects wall collision"),
 			Character->GetActorLocation().Y > WallStart.Y &&
 			Character->GetActorLocation().Y <= WallStart.Y + 130.0f - Character->GetCapsuleComponent()->GetScaledCapsuleRadius() + 1.0f);
 		TestFalse(TEXT("Blocked roll still ends"), Character->IsRolling());
 		Wall->Destroy();
+		TestTrue(TEXT("Perfect dodge has no post-roll cooldown"), RollComponent->NextRollTime <= World->GetTimeSeconds());
+		auto* Progression = Character->FindComponentByClass<URLParryProgressionComponent>();
+		Progression->RegisterSuccess(FRLParryResult{});
+		Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		Character->StartRoll(FVector::ForwardVector);
+		TestFalse(TEXT("Zero damage does not consume the reward"), Character->TryRewardPerfectDodge(0.0f));
+		ARLProjectile* Incoming = World->GetSubsystem<URLProjectilePoolSubsystem>()->AcquireProjectile(
+			ARLProjectile::StaticClass(), FTransform(Character->GetActorLocation() + FVector(500, 0, 0)), nullptr, nullptr);
+		if (TestNotNull(TEXT("Hostile projectile"), Incoming))
+		{
+			const float Health = Character->GetCurrentHealth();
+			Incoming->GetContactComponent()->ResolveProjectileContact(Character);
+			TestEqual(TEXT("Dodged projectile dealt no damage"), Character->GetCurrentHealth(), Health);
+		}
+		TestFalse(TEXT("Second hit during the same roll cannot award again"), Character->TryRewardPerfectDodge(1.0f));
+		TestEqual(TEXT("One added combo"), Character->GetParryComboCount(), 2);
+		Progression->ResetParryChain();
+		RollComponent->StopRoll();
+		Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		Character->StartRoll(FVector::ForwardVector);
+		TestTrue(TEXT("Next roll can begin immediately"), Character->IsRolling());
+		TestTrue(TEXT("New roll can earn another reward at the start"), Character->TryRewardPerfectDodge(1.0f));
+		RollComponent->StopRoll();
 		AdvanceWorld(22);
 		Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 		Character->StartRoll(FVector::RightVector);
@@ -203,6 +234,7 @@ bool FRLPlayerRollTest::RunTest(const FString& Parameters)
 		Character->StopAnimMontage();
 		AdvanceWorld(1);
 		TestFalse(TEXT("Montage interruption ends roll"), Character->IsRolling());
+		TestFalse(TEXT("Contact after interruption cannot earn perfect dodge"), Character->TryRewardPerfectDodge(1.0f));
 		TestTrue(TEXT("Interruption restores movement"), Character->GetCharacterMovement()->MovementMode != MOVE_None);
 		AdvanceWorld(30);
 		Character->SetPlayerState(World->SpawnActor<APlayerState>());

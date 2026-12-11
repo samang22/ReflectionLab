@@ -150,6 +150,7 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 				RLBossCharge::IsWithinSweptContact(Start, ContactEnd, PlayerCharacter->GetActorLocation(), Radius + 1.0f))
 			{
 				bContactAttempted = true;
+				PlayerCharacter->TryRewardPerfectDodge(Settings->ContactDamage);
 				UGameplayStatics::ApplyDamage(PlayerCharacter, FMath::Max(0.0f, Settings->ContactDamage),
 					Enemy->GetController(), Enemy, nullptr);
 				if (!Enemy->IsPoolActive() || Phase != EPhase::Charging) { return; }

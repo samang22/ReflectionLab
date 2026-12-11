@@ -8,6 +8,7 @@
 #include "Components/SphereComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Player/RLPlayerCharacter.h"
 #include "Enemies/RLFixedTurret.h"
 #include "Enemies/Components/RLBossOverloadComponent.h"
 #include "GameFramework/DamageType.h"
@@ -181,6 +182,10 @@ float URLProjectileContactComponent::ApplyDamageToActor(AActor* TargetActor, flo
 {
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	if (!IsValid(TargetActor)) { return 0.0f; }
+	if (!Projectile->IsReflected())
+	{
+		if (auto* Player = Cast<ARLPlayerCharacter>(TargetActor)) { Player->TryRewardPerfectDodge(RequestedDamage); }
+	}
 	const float AppliedDamage = UGameplayStatics::ApplyDamage(
 		TargetActor,
 		FMath::Max(0.0f, RequestedDamage),

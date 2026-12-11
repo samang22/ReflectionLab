@@ -115,6 +115,7 @@ void URLBossLaserComponent::BeginFiring()
 	Remaining = FMath::Max(0.1f, Settings->FiringDuration);
 	UE_LOG(LogTemp, Verbose, TEXT("Laser %s firing after preparation."), *GetNameSafe(GetOwner()));
 	DamageDelay = 0.0f;
+	bPerfectDodgeRewarded = false;
 	UpdateDecalProgress(1.0f);
 	Beam->SetVisibility(true);
 	Decal->SetVisibility(true);
@@ -158,6 +159,7 @@ void URLBossLaserComponent::UpdateBeam(float DeltaTime, bool bApplyDamage)
 	if (FVector::DistSquared2D(PlayerLocation, Closest) <= FMath::Square(Radius))
 	{
 		// Use the player's normal damage gate: rolling/debug invulnerability still apply.
+		if (!bPerfectDodgeRewarded) { bPerfectDodgeRewarded = PlayerCharacter->TryRewardPerfectDodge(Settings->Damage); }
 		const float Applied = UGameplayStatics::ApplyDamage(PlayerCharacter, FMath::Max(0.0f, Settings->Damage),
 			Cast<APawn>(GetOwner())->GetController(), GetOwner(), nullptr);
 		if (Applied > 0.0f) { DamageDelay = FMath::Max(0.1f, Settings->DamageInterval); }

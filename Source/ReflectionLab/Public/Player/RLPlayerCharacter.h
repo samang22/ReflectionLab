@@ -81,6 +81,7 @@ public:
 	void StartParry();
 	void StartRoll(const FVector& Direction);
 	bool IsRolling() const;
+	bool TryRewardPerfectDodge(float IncomingDamage);
 	URLDodgeRollComponent* GetDodgeRollComponent() const { return DodgeRollComponent; }
 
 	UFUNCTION(BlueprintCallable, Category = "Parry|Animation")

@@ -161,6 +161,14 @@ bool ARLPlayerCharacter::IsRolling() const
 	return DodgeRollComponent->IsRolling();
 }
 
+bool ARLPlayerCharacter::TryRewardPerfectDodge(float IncomingDamage)
+{
+	if (!(IncomingDamage > 0.0f) || !FMath::IsFinite(IncomingDamage) || IsDead() || bInvincibilityEnabled ||
+		IsInHitRecovery() || !CanBeDamaged() || !DodgeRollComponent->TryRewardPerfectDodge()) { return false; }
+	ParryProgressionComponent->ExtendChainOnDodge();
+	return true;
+}
+
 float ARLPlayerCharacter::TakeDamage(
 	float DamageAmount,
 	const FDamageEvent& DamageEvent,
