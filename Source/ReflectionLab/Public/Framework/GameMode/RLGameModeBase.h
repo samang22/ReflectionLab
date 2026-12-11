@@ -303,6 +303,7 @@ private:
 	int32 CurrentRoundIndex = INDEX_NONE;
 #if WITH_EDITOR
 	int32 PIEStartingRoundIndex = INDEX_NONE;
+	bool RedirectRetiredRoomPreview();
 	void SetupRoomPreviewActors();
 #endif
 	bool IsRoomPreview() const;

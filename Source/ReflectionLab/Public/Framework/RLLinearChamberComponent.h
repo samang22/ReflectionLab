@@ -31,7 +31,7 @@ public:
 	URLLinearChamberComponent();
 	ERLCampaignRoomLoad LoadRooms(const TArray<FRLRoundDefinition>& Rounds);
 #if WITH_EDITOR
-	void UsePreviewRoom(const TArray<FRLRoundDefinition>& Rounds, int32 Index);
+	void UsePreviewRoom(int32 Index) { PreviewRoomIndex = Index; }
 #endif
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
 	void BeginMirrorDeployment(float CountdownSeconds);
@@ -100,9 +100,7 @@ private:
 	TArray<ERLCampaignRoomState> RoomStates;
 	TArray<float> RoomCameraLengths;
 	int32 ActiveRoomIndex = INDEX_NONE;
-#if WITH_EDITOR
 	int32 PreviewRoomIndex = INDEX_NONE;
-#endif
 	TWeakObjectPtr<USpringArmComponent> CameraBoom;
 	TWeakObjectPtr<ATriggerBox> BossRoomEntry;
 	float DefaultArmLength = 0.0f;

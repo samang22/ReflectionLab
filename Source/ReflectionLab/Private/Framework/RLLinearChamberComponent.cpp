@@ -113,23 +113,34 @@ namespace
 
 ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDefinition>& Rounds)
 {
+	const bool bPreview = Rounds.IsValidIndex(PreviewRoomIndex);
+	const int32 FirstIndex = bPreview ? PreviewRoomIndex : 0;
 	if (RoomLevels.IsEmpty())
 	{
 		UWorld* World = GetWorld();
-		for (int32 Index = 0; Index < Rounds.Num(); ++Index)
+		// The selected PIE map is already present at its authored coordinates.
+		const FVector OffsetOrigin = bPreview ? Rounds[FirstIndex].RoomWorldOffset : FVector::ZeroVector;
+		RoomLevels.SetNum(Rounds.Num());
+		ConnectorLevels.SetNum(Rounds.Num());
+		RoomStates.Init(ERLCampaignRoomState::Inactive, Rounds.Num());
+		RoomCameraLengths.SetNumZeroed(Rounds.Num());
+		for (int32 Index = FirstIndex; Index < Rounds.Num(); ++Index)
 		{
 			const auto& Round = Rounds[Index];
-			bool bRoomLoaded = false;
-			auto* Room = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Round.RoomLevel,
-				Round.RoomWorldOffset, FRotator::ZeroRotator, bRoomLoaded);
-			RoomLevels.Add(Room);
-			RoomStates.Add(ERLCampaignRoomState::Inactive);
-			RoomCameraLengths.Add(Round.RoomCameraArmLength);
+			const FVector Offset = Round.RoomWorldOffset - OffsetOrigin;
+			bool bRoomLoaded = Index == PreviewRoomIndex;
+			if (!bRoomLoaded)
+			{
+				RoomLevels[Index] = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Round.RoomLevel,
+					Offset, FRotator::ZeroRotator, bRoomLoaded);
+			}
+			RoomCameraLengths[Index] = Round.RoomCameraArmLength;
 			bool bConnectorLoaded = Index == Rounds.Num() - 1;
-			ULevelStreamingDynamic* Connector = bConnectorLoaded ? nullptr :
-				ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Round.ExitConnectorLevel,
-					Round.RoomWorldOffset, FRotator::ZeroRotator, bConnectorLoaded);
-			ConnectorLevels.Add(Connector);
+			if (!bConnectorLoaded)
+			{
+				ConnectorLevels[Index] = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World,
+					Round.ExitConnectorLevel, Offset, FRotator::ZeroRotator, bConnectorLoaded);
+			}
 			if (!bRoomLoaded || !bConnectorLoaded)
 			{
 				UE_LOG(LogTemp, Error, TEXT("Cannot load campaign room or connector for round %d."), Index + 1);
@@ -144,23 +155,24 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 		return !Level || Level->GetLevelStreamingState() == ELevelStreamingState::FailedToLoad;
 	};
 	bool bVisible = true;
-	for (int32 Index = 0; Index < RoomLevels.Num(); ++Index)
+	for (int32 Index = FirstIndex; Index < RoomLevels.Num(); ++Index)
 	{
+		const bool bStreamedRoom = Index != PreviewRoomIndex;
 		const bool bHasNext = Index + 1 < RoomLevels.Num();
-		if (IsFailed(RoomLevels[Index]) || (bHasNext && IsFailed(ConnectorLevels[Index])))
+		if ((bStreamedRoom && IsFailed(RoomLevels[Index])) || (bHasNext && IsFailed(ConnectorLevels[Index])))
 		{
 			UE_LOG(LogTemp, Error, TEXT("Campaign streaming failed for round %d."), Index + 1);
 			return ERLCampaignRoomLoad::Failed;
 		}
-		bVisible &= RoomLevels[Index]->IsLevelVisible() &&
+		bVisible &= (!bStreamedRoom || RoomLevels[Index]->IsLevelVisible()) &&
 			(!bHasNext || ConnectorLevels[Index]->IsLevelVisible());
 	}
 	// Actor registration can continue on later frames when rendering is active.
 	if (!bVisible) { return ERLCampaignRoomLoad::Loading; }
 
-	for (int32 Index = 0; Index < RoomLevels.Num(); ++Index)
+	for (int32 Index = FirstIndex; Index < RoomLevels.Num(); ++Index)
 	{
-		const ULevel* Room = RoomLevels[Index]->GetLoadedLevel();
+		const ULevel* Room = GetRoomLevel(Index);
 		const bool bHasNext = Index + 1 < RoomLevels.Num();
 		if (!FindTaggedActor(Room, TEXT("RoomRoot")) || !FindTaggedActor(Room, TEXT("RoomBounds")) ||
 			!FindTaggedActor(Room, TEXT("PlayerSpawnPoint")) || !FindTaggedActor(Room, TEXT("BossSpawnPoint")) ||
@@ -187,21 +199,9 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 	return ERLCampaignRoomLoad::Ready;
 }
 
-#if WITH_EDITOR
-void URLLinearChamberComponent::UsePreviewRoom(const TArray<FRLRoundDefinition>& Rounds, int32 Index)
-{
-	PreviewRoomIndex = Index;
-	RoomStates.Init(ERLCampaignRoomState::Inactive, Rounds.Num());
-	RoomCameraLengths.SetNumZeroed(Rounds.Num());
-	RoomCameraLengths[Index] = Rounds[Index].RoomCameraArmLength;
-}
-#endif
-
 ULevel* URLLinearChamberComponent::GetRoomLevel(int32 Index) const
 {
-#if WITH_EDITOR
 	if (PreviewRoomIndex != INDEX_NONE && Index == PreviewRoomIndex) { return GetWorld()->PersistentLevel; }
-#endif
 	return RoomLevels.IsValidIndex(Index) && RoomLevels[Index] ? RoomLevels[Index]->GetLoadedLevel() : nullptr;
 }
 

@@ -17,7 +17,35 @@ bool ARLGameModeBase::IsRoomPreview() const
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "Framework/RLLinearChamberComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+
+bool ARLGameModeBase::RedirectRetiredRoomPreview()
+{
+	const UWorld* World = GetWorld();
+	if (!World || World->WorldType != EWorldType::PIE || !IsLinearCampaign() || IsRoomPreview()) { return false; }
+
+	const FString PackageName = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	if (PackageName != TEXT("/Game/ReflectionLab/Maps/Campaign/Rooms/Legacy_Cover") &&
+		PackageName != TEXT("/Game/ReflectionLab/Maps/Campaign/Rooms/R02_Cover")) { return false; }
+
+	// Honor the current campaign if this room is restored to the route.
+	const FRLRoundDefinition* MirrorRound = nullptr;
+	for (const FRLRoundDefinition& Round : RunDefinition->Rounds)
+	{
+		if (Round.RoomLevel.ToSoftObjectPath().GetLongPackageName() == PackageName) { return false; }
+		if (Round.ChamberEncounter == ERLChamberEncounter::Mirror && !Round.RoomLevel.IsNull())
+		{
+			MirrorRound = &Round;
+		}
+	}
+	if (!MirrorRound) { return false; }
+
+	UE_LOG(LogTemp, Display, TEXT("PIE room preview: redirecting retired %s to %s"),
+		*PackageName, *MirrorRound->RoomLevel.ToString());
+	UGameplayStatics::OpenLevelBySoftObjectPtr(this, MirrorRound->RoomLevel, true, TEXT("RunMode=Main"));
+	return true;
+}
 
 void ARLGameModeBase::StartRoomPreview()
 {
@@ -32,7 +60,7 @@ void ARLGameModeBase::StartRoomPreview()
 	if (!IsRoomPreview()) { return; }
 
 	SetupRoomPreviewActors();
-	LinearChamber->UsePreviewRoom(RunDefinition->Rounds, PIEStartingRoundIndex);
+	LinearChamber->UsePreviewRoom(PIEStartingRoundIndex);
 	if (!GetWorldTimerManager().TimerExists(CountdownTimerHandle))
 	{
 		CountdownTimerHandle = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::StartRun);

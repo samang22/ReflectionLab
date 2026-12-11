@@ -173,6 +173,9 @@ void ARLGameModeBase::InitGame(
 void ARLGameModeBase::BeginPlay()
 {
 	Super::BeginPlay();
+#if WITH_EDITOR
+	if (RedirectRetiredRoomPreview()) { return; }
+#endif
 	ChamberExit->OnExitReached.AddUObject(this, &ThisClass::EnterNextChamber);
 	CacheEnemySpawners();
 
@@ -221,7 +224,7 @@ void ARLGameModeBase::StartRun()
 	{
 		CleanupRoundActors(*FirstRound);
 	}
-	if (IsLinearCampaign() && !IsRoomPreview())
+	if (IsLinearCampaign())
 	{
 		ContinueCampaignStart(StartingRoundIndex, GetWorld()->GetRealTimeSeconds() + 20.0);
 		return;
@@ -1217,12 +1220,6 @@ void ARLGameModeBase::FinishIntermission()
 	GetWorldTimerManager().ClearTimer(IntermissionTimerHandle);
 	IntermissionEndTimeSeconds = 0.0f;
 	if (RunState != ERLRunState::Intermission) { return; }
-	if (IsRoomPreview())
-	{
-		LinearChamber->MarkCompleted();
-		SetRunState(ERLRunState::RunCompleted);
-		return;
-	}
 	if (IsLinearCampaign() || (RunDefinition && RunDefinition->ChamberTravel.bWalkToExit && !IsCurrentRoundTutorial()))
 	{
 		ArenaExperiment->ResetExperiment();
