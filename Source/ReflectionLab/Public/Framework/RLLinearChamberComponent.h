@@ -6,6 +6,7 @@
 #include "RLLinearChamberComponent.generated.h"
 
 class AStaticMeshActor;
+class UStaticMeshComponent;
 class ADecalActor;
 class ATriggerBox;
 class APawn;
@@ -111,7 +112,17 @@ private:
 	void ApplyProjectileBounds(const AActor& Bounds);
 	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr);
 	void UpdateRoomCamera(float DeltaTime);
-	void SetDoor(int32 Index, FName Tag, bool bOpen);
+	void SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimateClose = false);
+	void UpdateDoorRises(float DeltaTime);
+	void FinishDoorRise(int32 Index);
+	struct FDoorRise
+	{
+		TWeakObjectPtr<UStaticMeshComponent> DoorMesh;
+		TWeakObjectPtr<UStaticMeshComponent> RisingMesh;
+		float Height = 0.0f;
+		float Elapsed = 0.0f;
+	};
+	TArray<FDoorRise, TInlineAllocator<2>> DoorRises;
 	void UpdateMirrorDeployment();
 	void SetMirrorGuidesVisible(bool bVisible);
 	void SetMirrorsDeployed();
