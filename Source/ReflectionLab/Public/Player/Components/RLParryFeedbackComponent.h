@@ -28,7 +28,7 @@ public:
 	void Configure(const URLPlayerStatsDataAsset* Stats);
 	void UpdateView(const FRLParryViewState& State);
 	void InitializeEnhancementLights(UStaticMeshComponent* Bat);
-	void ShowParrySuccessIndicator();
+	void ShowParrySuccessIndicator(bool bPerfectParry = false);
 	void ClearParrySuccessIndicator();
 	void PlayParrySwingSound() const;
 	void PlayParryImpactSound(const FVector& SoundLocation, int32 EnhancementLevel, bool bPerfectParry);
@@ -48,12 +48,18 @@ protected:
 	TObjectPtr<UNiagaraComponent> OverdriveAuraComponent;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Indicator", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMaterialInterface> ParryRangeIndicatorMaterial;
+	UPROPERTY(EditDefaultsOnly, Category = "Parry|Indicator")
+	TObjectPtr<UStaticMesh> IndicatorPlaneMesh;
+	UPROPERTY(EditDefaultsOnly, Category = "Parry|Indicator")
+	TObjectPtr<UMaterialInterface> IndicatorPlaneMaterial;
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> IndicatorPlane;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Indicator", meta = (AllowPrivateAccess = "true"))
 	bool bShowParryRangeIndicator = true;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Indicator", meta = (AllowPrivateAccess = "true"))
-	FLinearColor ParryAvailableIndicatorColor = FLinearColor(0.05f, 1.0f, 0.15f, 1.0f);
+	FLinearColor ParryAvailableIndicatorColor = FLinearColor(0.015f, 0.72f, 1.0f, 1.0f);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Indicator", meta = (AllowPrivateAccess = "true"))
-	FLinearColor PerfectParryAvailableIndicatorColor = FLinearColor(0.05f, 1.0f, 0.45f, 1.0f);
+	FLinearColor PerfectParryAvailableIndicatorColor = FLinearColor(0.08f, 0.92f, 1.0f, 1.0f);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Indicator", meta = (AllowPrivateAccess = "true"))
 	FLinearColor ParryCooldownIndicatorColor = FLinearColor(1.0f, 0.05f, 0.03f, 1.0f);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Indicator", meta = (AllowPrivateAccess = "true"))

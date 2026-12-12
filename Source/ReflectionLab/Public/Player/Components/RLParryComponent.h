@@ -62,7 +62,7 @@ private:
 	void SpawnAdditionalReflectedProjectiles(ARLProjectile* SourceProjectile,
 		const TArray<FVector>& SplitDirections, const FRLProjectileReflectionParams& ReflectionParams,
 		float IncomingExplosiveSpeed);
-	void EndParry(bool bSucceeded, bool bBossFollowUp = false);
+	void EndParry(bool bSucceeded, bool bBossFollowUp = false, bool bPerfectParry = false);
 	void ResetParryCooldown();
 	void ResetParryChain();
 	bool CanUseBossFollowUp() const;

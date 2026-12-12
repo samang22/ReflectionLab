@@ -252,7 +252,7 @@ bool URLParryComponent::TryStartParry()
 	// interrupted notify from leaving parry input permanently locked.
 	GetWorld()->GetTimerManager().SetTimer(
 		ParryAttemptTimerHandle,
-		FTimerDelegate::CreateUObject(this, &ThisClass::EndParry, false, false),
+		FTimerDelegate::CreateUObject(this, &ThisClass::EndParry, false, false, false),
 		FMath::Max(KINDA_SMALL_NUMBER, MontageDuration *
 			(1.0f - StartTime / MontageToPlay->GetPlayLength())) + 0.1f,
 		false);
@@ -343,7 +343,7 @@ void URLParryComponent::UpdateParry()
 		ProgressionComponent->RegisterSuccess(Result);
 		FeedbackComponent->PlayParryImpactSound(ParrySoundLocation, ProgressionComponent->GetEnhancementLevel(), bPerfectParry);
 		FeedbackComponent->TriggerParryHitStop(bPerfectParry, bOverdrive);
-		EndParry(true);
+		EndParry(true, false, bPerfectParry);
 		if (bOverdrive)
 		{
 			ProgressionComponent->ConsumeOverdriveEnhancement();
@@ -574,7 +574,7 @@ void URLParryComponent::SpawnAdditionalReflectedProjectiles(
 	}
 }
 
-void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp)
+void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp, bool bPerfectParry)
 {
 	if (!bParryAttemptInProgress && !bParryActive)
 	{
@@ -608,7 +608,7 @@ void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp)
 		OnStateChanged.Broadcast();
 		if (bSucceeded)
 		{
-			FeedbackComponent->ShowParrySuccessIndicator();
+			FeedbackComponent->ShowParrySuccessIndicator(bPerfectParry);
 		}
 		else
 		{
@@ -621,7 +621,7 @@ void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp)
 	OnStateChanged.Broadcast();
 	if (bSucceeded)
 	{
-		FeedbackComponent->ShowParrySuccessIndicator();
+		FeedbackComponent->ShowParrySuccessIndicator(bPerfectParry);
 	}
 	else
 	{

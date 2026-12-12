@@ -13,6 +13,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraComponent.h"
+#include "CascadeFunctionLibrary.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
@@ -53,7 +54,7 @@ void URLParryFeedbackComponent::PlayBatHit(const FVector& Location) const
 
 	const FVector Forward = Player->GetActorForwardVector().GetSafeNormal2D();
 	constexpr float BurstCleanupDelay = 1.05f;
-	auto* Sparks = UGameplayStatics::SpawnEmitterAtLocation(this, BatHitSparks, Location,
+	auto* Sparks = UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, BatHitSparks, Location,
 		FRotationMatrix::MakeFromZ(Forward).Rotator(), FVector(BatHitSparkScale), true, EPSCPoolMethod::ManualRelease);
 	if (!Sparks) { return; }
 
@@ -99,7 +100,21 @@ void URLParryFeedbackComponent::OnRegister()
 void URLParryFeedbackComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	if (ParryRangeIndicatorMaterial)
+	if (IndicatorPlaneMesh && IndicatorPlaneMaterial)
+	{
+		IndicatorPlane = NewObject<UStaticMeshComponent>(GetOwner());
+		IndicatorPlane->SetupAttachment(this);
+		IndicatorPlane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		IndicatorPlane->SetGenerateOverlapEvents(false);
+		IndicatorPlane->SetCanEverAffectNavigation(false);
+		IndicatorPlane->SetCastShadow(false);
+		IndicatorPlane->SetReceivesDecals(false);
+		IndicatorPlane->SetStaticMesh(IndicatorPlaneMesh);
+		IndicatorPlane->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
+		ParryRangeIndicatorMaterialInstance = IndicatorPlane->CreateDynamicMaterialInstance(0, IndicatorPlaneMaterial);
+		IndicatorPlane->RegisterComponent();
+	}
+	else if (ParryRangeIndicatorMaterial)
 	{
 		ParryRangeIndicator->SetDecalMaterial(ParryRangeIndicatorMaterial);
 		ParryRangeIndicatorMaterialInstance = ParryRangeIndicator->CreateDynamicMaterialInstance();
@@ -328,42 +343,43 @@ void URLParryFeedbackComponent::UpdateParryRangeIndicator()
 		return;
 	}
 
-	ParryRangeIndicator->SetVisibility(bShowParryRangeIndicator, true);
-	const FVector DesiredDecalSize(64.0f, View.Stats.ReflectionRange, View.Stats.ReflectionRange);
-	if (!ParryRangeIndicator->DecalSize.Equals(DesiredDecalSize))
+	if (IndicatorPlane)
 	{
-		ParryRangeIndicator->DecalSize = DesiredDecalSize;
-		// DecalSize is copied into the render proxy; direct assignment alone
-		// leaves its projection unchanged while material radius ratios update.
-		ParryRangeIndicator->MarkRenderStateDirty();
+		ParryRangeIndicator->SetVisibility(false);
+		IndicatorPlane->SetVisibility(bShowParryRangeIndicator);
+		const float Radius = View.Stats.ReflectionRange;
+		const FVector Extent = IndicatorPlaneMesh->GetBounds().BoxExtent;
+		IndicatorPlane->SetRelativeScale3D(FVector(Radius / FMath::Max(Extent.X, 1.0), Radius / FMath::Max(Extent.Y, 1.0), 1.0));
+		IndicatorPlane->SetRelativeLocation(FVector(0, 0, 3.f - Character->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
 	}
-	ParryRangeIndicator->SetRelativeLocation(FVector(
-		0.0f,
-		0.0f,
-		-Character->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() + 30.0f));
-	UMaterialInterface* const IndicatorMaterial = ParryRangeIndicatorMaterialInstance
-		? static_cast<UMaterialInterface*>(ParryRangeIndicatorMaterialInstance)
-		: ParryRangeIndicatorMaterial.Get();
-	if (ParryRangeIndicator->GetDecalMaterial() != IndicatorMaterial)
+	else
 	{
-		ParryRangeIndicator->SetDecalMaterial(IndicatorMaterial);
+		ParryRangeIndicator->SetVisibility(bShowParryRangeIndicator, true);
+		const FVector DesiredDecalSize(64.0f, View.Stats.ReflectionRange, View.Stats.ReflectionRange);
+		if (!ParryRangeIndicator->DecalSize.Equals(DesiredDecalSize))
+		{
+			ParryRangeIndicator->DecalSize = DesiredDecalSize;
+			// DecalSize is copied into the render proxy; direct assignment alone
+			// leaves its projection unchanged while material radius ratios update.
+			ParryRangeIndicator->MarkRenderStateDirty();
+		}
+		ParryRangeIndicator->SetRelativeLocation(FVector(
+			0.0f,
+			0.0f,
+			-Character->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() + 30.0f));
+		UMaterialInterface* const IndicatorMaterial = ParryRangeIndicatorMaterialInstance
+			? static_cast<UMaterialInterface*>(ParryRangeIndicatorMaterialInstance)
+			: ParryRangeIndicatorMaterial.Get();
+		if (ParryRangeIndicator->GetDecalMaterial() != IndicatorMaterial)
+		{
+			ParryRangeIndicator->SetDecalMaterial(IndicatorMaterial);
+		}
 	}
 
 	if (ParryRangeIndicatorMaterialInstance)
 	{
-		// The decal material expects a tangent slope. Its masked UV fan starts
-		// clipping at very steep slopes, so keep the visual value in its valid
-		// range while leaving the gameplay parry angle unrestricted.
-		constexpr float MaxIndicatorHalfAngleDegrees = 58.0f;
-		const float VisualHalfAngleDegrees = FMath::Clamp(
-			View.Stats.ReflectionHalfAngleDegrees,
-			1.0f,
-			MaxIndicatorHalfAngleDegrees);
-		const float ConeSlope = FMath::Tan(
-			FMath::DegreesToRadians(VisualHalfAngleDegrees));
 		ParryRangeIndicatorMaterialInstance->SetScalarParameterValue(
-			TEXT("ConeSlope"),
-			ConeSlope);
+			TEXT("HalfAngleRadians"), FMath::DegreesToRadians(View.Stats.ReflectionHalfAngleDegrees));
 		const float PerfectBandInnerRadiusUv = 0.5f *
 			(1.0f - View.Stats.PerfectParryOuterBandWidth / View.Stats.ReflectionRange);
 		ParryRangeIndicatorMaterialInstance->SetScalarParameterValue(
@@ -403,12 +419,18 @@ void URLParryFeedbackComponent::UpdateParryIndicatorColor()
 		PerfectIndicatorColor);
 	ParryRangeIndicatorMaterialInstance->SetVectorParameterValue(
 		TEXT("CloseIndicatorColor"),
-		(View.bInHitRecovery || View.bOnCooldown)
+		((View.bInHitRecovery || View.bOnCooldown) && !bShowingParrySuccessIndicator)
 			? FLinearColor(0.5f, 0.08f, 0.22f, 1.0f)
 			: (bShowingParrySuccessIndicator
-				? FLinearColor(1.0f, 0.35f, 0.9f, 1.0f)
-				: FLinearColor(0.75f, 0.12f, 1.0f, 1.0f)));
+				? FLinearColor(0.03f, 0.56f, 1.0f, 1.0f)
+				: FLinearColor(0.01f, 0.32f, 1.0f, 1.0f)));
 
+	ParryRangeIndicatorMaterialInstance->SetScalarParameterValue(
+		TEXT("StrikeActive"), View.bActive && !View.bInHitRecovery ? 1.0f : 0.0f);
+	if (!bShowingParrySuccessIndicator || View.bInHitRecovery)
+	{
+		ParryRangeIndicatorMaterialInstance->SetScalarParameterValue(TEXT("SuccessGrade"), 0.0f);
+	}
 	const float IndicatorOpacity = bShowingParrySuccessIndicator
 		? ParryIndicatorSuccessOpacity
 		: ((View.bInHitRecovery || View.bOnCooldown)
@@ -421,10 +443,16 @@ void URLParryFeedbackComponent::UpdateParryIndicatorColor()
 		IndicatorOpacity);
 }
 
-void URLParryFeedbackComponent::ShowParrySuccessIndicator()
+void URLParryFeedbackComponent::ShowParrySuccessIndicator(bool bPerfectParry)
 {
 	if (!GetWorld()) { return; }
 	bShowingParrySuccessIndicator = true;
+	if (ParryRangeIndicatorMaterialInstance)
+	{
+		ParryRangeIndicatorMaterialInstance->SetScalarParameterValue(TEXT("SuccessGrade"), bPerfectParry ? 2.0f : 1.0f);
+		ParryRangeIndicatorMaterialInstance->SetScalarParameterValue(TEXT("PulseStart"), GetWorld()->GetTimeSeconds());
+		ParryRangeIndicatorMaterialInstance->SetScalarParameterValue(TEXT("PulseDuration"), ParrySuccessIndicatorDuration);
+	}
 	UpdateParryIndicatorColor();
 	GetWorld()->GetTimerManager().ClearTimer(ParrySuccessIndicatorTimerHandle);
 
