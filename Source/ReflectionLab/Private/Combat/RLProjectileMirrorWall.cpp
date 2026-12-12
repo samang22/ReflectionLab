@@ -82,7 +82,11 @@ void ARLProjectileMirrorWall::PlayRicochetFeedback(const FHitResult& Hit, const 
 			Mesh->SetupAttachment(Visual);
 			Mesh->SetAbsolute(true, true, true);
 			Mesh->SetStaticMesh(Visual->GetStaticMesh());
-			Mesh->SetMaterial(0, RicochetMaterial);
+			// The scaled flash must not retain the opaque frame of a multi-section mirror.
+			for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+			{
+				Mesh->SetMaterial(Slot, RicochetMaterial);
+			}
 			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Mesh->SetCanEverAffectNavigation(false);
 			Mesh->SetCastShadow(false);

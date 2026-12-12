@@ -53,7 +53,15 @@ namespace
 			const FURL URL(nullptr, TEXT("?game=/Script/Engine.GameModeBase"), TRAVEL_Absolute);
 			World->SetGameMode(URL); World->InitializeActorsForPlay(URL); World->BeginPlay();
 		}
-		~FRevisionWorld() { if (World) { World->DestroyWorld(false); GEngine->DestroyWorldContext(World); } }
+		~FRevisionWorld()
+		{
+			if (World)
+			{
+				World->EndPlay(EEndPlayReason::Quit);
+				World->DestroyWorld(false);
+				GEngine->DestroyWorldContext(World);
+			}
+		}
 	};
 
 	URLArenaExperimentDataAsset* LoadExperiment(const TCHAR* Name)
@@ -384,11 +392,13 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 	auto* Owner = World->SpawnActor<AActor>();
 	auto* Campaign = NewObject<URLLinearChamberComponent>(Owner);
 	Campaign->RegisterComponent();
-	ERLCampaignRoomLoad RoomLoad = Campaign->LoadRooms(Run->Rounds);
+	auto DockedRounds = Run->Rounds;
+	for (int32 Index = 1; Index < DockedRounds.Num(); ++Index) { DockedRounds[Index].RoomWorldOffset = FVector::ZeroVector; }
+	ERLCampaignRoomLoad RoomLoad = Campaign->LoadRooms(DockedRounds);
 	if (RoomLoad == ERLCampaignRoomLoad::Loading)
 	{
 		World->BlockTillLevelStreamingCompleted();
-		RoomLoad = Campaign->LoadRooms(Run->Rounds);
+		RoomLoad = Campaign->LoadRooms(DockedRounds);
 	}
 	if (!TestTrue(TEXT("Stored levels and gates load"), RoomLoad == ERLCampaignRoomLoad::Ready)) { return false; }
 
@@ -418,7 +428,8 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		const FVector PracticeStart = Campaign->GetSpawnTransform(Round.ChamberApproach.GetRoomTag(TEXT("PlayerSpawn"))).GetLocation();
 		TestTrue(TEXT("The projectile play area covers the practice start"), PracticeBounds.IsInside(FVector2D(PracticeStart)));
 		const FVector Origin = Campaign->FindRoomMarker(TEXT("RoomRoot"))->GetActorLocation();
-		TestEqual(TEXT("Room placed at the configured world offset"), Origin, Run->Rounds[Index].RoomWorldOffset);
+		if (Index == 0) { TestEqual(TEXT("First room anchors the campaign"), Origin, Round.RoomWorldOffset); }
+		else { TestFalse(TEXT("Docked room ignores its legacy offset"), Origin.Equals(DockedRounds[Index].RoomWorldOffset)); }
 		TArray<ARLProjectileMirrorWall*> DeployingMirrors;
 		if (ExpectedEncounters[Index] == ERLChamberEncounter::Mirror)
 		{

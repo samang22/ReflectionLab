@@ -150,7 +150,7 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 		{
 			return false;
 		}
-		OpenBarrier();
+		OpenBarrier(Projectile.GetVelocity());
 		Source->SetTutorialInvulnerable(false);
 		Projectile.ReturnToPool();
 		return true;
@@ -160,7 +160,7 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 	if (RallyPhase == ERallyPhase::HeldReturn) { return true; }
 	if (RallyPhase == ERallyPhase::Outgoing)
 	{
-		OpenBarrier();
+		OpenBarrier(Projectile.GetVelocity());
 		Projectile.ReturnToPool();
 		return true;
 	}
@@ -172,12 +172,12 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 	return true;
 }
 
-void URLChamberPracticeComponent::OpenBarrier()
+void URLChamberPracticeComponent::OpenBarrier(const FVector& Incoming)
 {
 	bBarrierLocked = false;
 	SetComponentTickEnabled(false);
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
-	Enemy->SetShieldEmitter(false);
+	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->BreakBarrier(Incoming);
 	UpdateMarker(GetProjectileIcon(), OpenCyan);
 	UE_LOG(LogTemp, Display, TEXT("[ChamberPractice] %s opened the practice barrier on %s."),
 		Role == ERole::Rally ? TEXT("Rally") : TEXT("Cross return"), *Enemy->GetName());

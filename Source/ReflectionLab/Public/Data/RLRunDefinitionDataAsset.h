@@ -139,6 +139,7 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	TSoftObjectPtr<UWorld> RoomLevel;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room")
 	TSoftObjectPtr<UWorld> ExitConnectorLevel;
+	// Only the first room uses this origin. Subsequent rooms dock to the preceding connector.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room")
 	FVector RoomWorldOffset = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Room", meta=(ClampMin="0"))

@@ -114,17 +114,77 @@ namespace
 		const FVector Extent = Box->GetUnscaledBoxExtent();
 		return Position.X <= Extent.X && Position.Y <= Extent.Y && Position.Z <= Extent.Z;
 	}
+
+	// Read authored transforms before streaming registers components in the game world.
+	bool ReadConnectionFrame(const ULevel* Level, FName Tag, bool bDoor, FTransform& Out)
+	{
+		const AActor* Anchor = nullptr;
+		if (!Level) { return false; }
+		for (const AActor* Actor : Level->Actors)
+		{
+			if (!IsValid(Actor) || !Actor->ActorHasTag(Tag)) { continue; }
+			if (Anchor) { UE_LOG(LogTemp, Error, TEXT("Duplicate %s in %s"), *Tag.ToString(), *Level->GetPathName()); return false; }
+			Anchor = Actor;
+		}
+		if (!Anchor || !Anchor->GetRootComponent())
+		{
+			UE_LOG(LogTemp, Error, TEXT("Missing %s in %s"), *Tag.ToString(), *Level->GetPathName());
+			return false;
+		}
+		const USceneComponent* Root = Anchor->GetRootComponent();
+		FTransform Frame = Root->GetRelativeTransform();
+		for (const USceneComponent* Parent = Root->GetAttachParent(); Parent; Parent = Parent->GetAttachParent())
+		{
+			Frame *= Parent->GetRelativeTransform();
+		}
+		FVector Location = Frame.GetLocation();
+		if (bDoor)
+		{
+			const auto* Mesh = Cast<UStaticMeshComponent>(Root);
+			if (!Mesh || !Mesh->GetStaticMesh()) { return false; }
+			const FBox Box = Mesh->GetStaticMesh()->GetBoundingBox();
+			const FVector Center = Box.GetCenter();
+			Location = Frame.TransformPosition(FVector(Center.X, Center.Y, Box.Min.Z));
+		}
+		Out = FTransform(FRotator(0, Frame.Rotator().Yaw, 0), Location);
+		return true;
+	}
+
+#if WITH_EDITOR
+	bool CombatAreasOverlap(const AActor& A, const AActor& B)
+	{
+		const auto RadiusOnAxis = [](const AActor& Bounds, const FVector& Axis)
+		{
+			const FVector Extent = Bounds.GetActorScale3D().GetAbs() * 100;
+			return Extent.X * FMath::Abs(Bounds.GetActorForwardVector().Dot(Axis))
+				+ Extent.Y * FMath::Abs(Bounds.GetActorRightVector().Dot(Axis));
+		};
+		const FVector Delta = A.GetActorLocation() - B.GetActorLocation();
+		for (const FVector& Axis : {A.GetActorForwardVector(), A.GetActorRightVector(),
+			B.GetActorForwardVector(), B.GetActorRightVector()})
+		{
+			if (FMath::Abs(Delta.Dot(Axis)) + 1 >= RadiusOnAxis(A, Axis) + RadiusOnAxis(B, Axis)) { return false; }
+		}
+		return true;
+	}
+#endif
 }
 
 ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDefinition>& Rounds)
 {
+	if (Rounds.IsEmpty()) { return ERLCampaignRoomLoad::Failed; }
 	const bool bPreview = Rounds.IsValidIndex(PreviewRoomIndex);
 	const int32 FirstIndex = bPreview ? PreviewRoomIndex : 0;
 	if (RoomLevels.IsEmpty())
 	{
 		UWorld* World = GetWorld();
-		// The selected PIE map is already present at its authored coordinates.
-		const FVector OffsetOrigin = bPreview ? Rounds[FirstIndex].RoomWorldOffset : FVector::ZeroVector;
+		const auto LoadHidden = [World](const TSoftObjectPtr<UWorld>& Asset, bool& bLoaded)
+		{
+			ULevelStreamingDynamic::FLoadLevelInstanceParams Params(World,
+				Asset.ToSoftObjectPath().GetLongPackageName(), FTransform::Identity);
+			Params.bInitiallyVisible = false;
+			return ULevelStreamingDynamic::LoadLevelInstance(Params, bLoaded);
+		};
 		RoomLevels.SetNum(Rounds.Num());
 		ConnectorLevels.SetNum(Rounds.Num());
 		RoomStates.Init(ERLCampaignRoomState::Inactive, Rounds.Num());
@@ -132,26 +192,44 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 		for (int32 Index = FirstIndex; Index < Rounds.Num(); ++Index)
 		{
 			const auto& Round = Rounds[Index];
-			const FVector Offset = Round.RoomWorldOffset - OffsetOrigin;
 			bool bRoomLoaded = Index == PreviewRoomIndex;
 			if (!bRoomLoaded)
 			{
-				RoomLevels[Index] = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World, Round.RoomLevel,
-					Offset, FRotator::ZeroRotator, bRoomLoaded);
+				RoomLevels[Index] = LoadHidden(Round.RoomLevel, bRoomLoaded);
 			}
 			RoomCameraLengths[Index] = Round.RoomCameraArmLength;
 			bool bConnectorLoaded = Index == Rounds.Num() - 1;
 			if (!bConnectorLoaded)
 			{
-				ConnectorLevels[Index] = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(World,
-					Round.ExitConnectorLevel, Offset, FRotator::ZeroRotator, bConnectorLoaded);
+				ConnectorLevels[Index] = LoadHidden(Round.ExitConnectorLevel, bConnectorLoaded);
 			}
 			if (!bRoomLoaded || !bConnectorLoaded)
 			{
 				UE_LOG(LogTemp, Error, TEXT("Cannot load campaign room or connector for round %d."), Index + 1);
 			}
 		}
-		// The blockout levels are small and physically adjacent. Load them once before the run starts.
+		World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+		FTransform RoomPlacement(bPreview ? FVector::ZeroVector : Rounds[FirstIndex].RoomWorldOffset);
+		for (int32 Index = FirstIndex; Index < Rounds.Num(); ++Index)
+		{
+			const ULevel* Room = GetRoomLevel(Index);
+			if (!Room) { return ERLCampaignRoomLoad::Failed; }
+			if (auto* Stream = RoomLevels[Index].Get()) { Stream->LevelTransform = RoomPlacement; }
+			if (Index + 1 == Rounds.Num()) { break; }
+			auto* Corridor = ConnectorLevels[Index].Get();
+			FTransform Exit, Start, End, Entrance;
+			if (!Corridor || !ReadConnectionFrame(Room, TEXT("CampaignExit"), true, Exit) ||
+				!ReadConnectionFrame(Corridor->GetLoadedLevel(), TEXT("ConnectorStart"), false, Start) ||
+				!ReadConnectionFrame(Corridor->GetLoadedLevel(), TEXT("ConnectorEnd"), false, End) ||
+				!ReadConnectionFrame(GetRoomLevel(Index + 1), TEXT("CampaignEntrance"), true, Entrance))
+			{
+				return ERLCampaignRoomLoad::Failed;
+			}
+			Corridor->LevelTransform = Start.Inverse() * Exit * RoomPlacement;
+			RoomPlacement = Entrance.Inverse() * End * Corridor->LevelTransform;
+		}
+		for (auto& Room : RoomLevels) { if (Room) { Room->SetShouldBeVisible(true); } }
+		for (auto& Connector : ConnectorLevels) { if (Connector) { Connector->SetShouldBeVisible(true); } }
 		World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
 	}
 	if (RoomLevels.Num() != Rounds.Num()) { return ERLCampaignRoomLoad::Failed; }
@@ -175,6 +253,9 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 	// Actor registration can continue on later frames when rendering is active.
 	if (!bVisible) { return ERLCampaignRoomLoad::Loading; }
 
+#if WITH_EDITOR
+	TArray<const AActor*> PreviousCombatAreas;
+#endif
 	for (int32 Index = FirstIndex; Index < RoomLevels.Num(); ++Index)
 	{
 		const ULevel* Room = GetRoomLevel(Index);
@@ -187,6 +268,25 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 			UE_LOG(LogTemp, Error, TEXT("Missing authored room markers, door or connector in campaign round %d."), Index + 1);
 			return ERLCampaignRoomLoad::Failed;
 		}
+#if WITH_EDITOR
+		TArray<const AActor*> Areas{FindTaggedActor(Room, TEXT("RoomBounds"))};
+		for (int32 Stage = 0; Stage < Rounds[Index].GetChamberApproachCount(); ++Stage)
+		{
+			const FName Tag = Rounds[Index].GetChamberApproach(Stage).GetRoomTag(TEXT("Bounds"));
+			if (const AActor* Area = FindTaggedActor(Room, Tag)) { Areas.Add(Area); }
+		}
+		for (const AActor* Area : Areas)
+		{
+			for (const AActor* Other : PreviousCombatAreas)
+			{
+				if (CombatAreasOverlap(*Area, *Other))
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Campaign combat areas overlap: %s and %s"), *Other->GetPathName(), *Area->GetPathName());
+				}
+			}
+		}
+		PreviousCombatAreas.Append(Areas);
+#endif
 		SetDoor(Index, TEXT("EntranceDoor"), false);
 		SetDoor(Index, TEXT("ExitDoor"), false);
 		for (AActor* Actor : Room->Actors)
@@ -868,7 +968,8 @@ FVector URLLinearChamberComponent::GetExitGuideTarget(const FVector& PlayerLocat
 			const FName Tag(*FString::Printf(TEXT("ConnectorWaypoint%d"), Index));
 			const auto* Connector = ConnectorLevels[ActiveRoomIndex].Get();
 			const AActor* Waypoint = FindTaggedActor(Connector ? Connector->GetLoadedLevel() : nullptr, Tag);
-			if (Waypoint && PlayerLocation.X < Waypoint->GetActorLocation().X - 35.0f)
+			if (Waypoint && FVector::DotProduct(Waypoint->GetActorLocation() - PlayerLocation,
+				Connector->LevelTransform.GetUnitAxis(EAxis::X)) > 35.0f)
 			{
 				Target = Waypoint;
 				break;

@@ -36,7 +36,7 @@ private:
 	enum class ERallyPhase : uint8 { Ready, Charging, Incoming, HeldReturn, Outgoing };
 
 	static URLChamberPracticeComponent* Attach(ARLEnemyCharacter& Enemy, ERole Role);
-	void OpenBarrier();
+	void OpenBarrier(const FVector& Incoming);
 	void UpdateMarker(const FText& Icon, const FLinearColor& Color);
 	void UpdateRally(ARLEnemyCharacter& Enemy, APawn& Player, double Now);
 	void PrepareRallyShot(ARLEnemyCharacter& Enemy, APawn& Player, double Now);
