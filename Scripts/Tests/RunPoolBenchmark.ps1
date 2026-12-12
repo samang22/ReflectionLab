@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^(before|after|none)$')][string]$Label,
-    [string]$EngineRoot = 'C:/Program Files/Epic Games/UE_5.8',
+    [string]$EngineRoot = 'C:/Program Files/Epic Games/UE_5.9',
     [ValidateRange(1,100)][int]$Runs = 5
 )
 $ErrorActionPreference = 'Stop'
