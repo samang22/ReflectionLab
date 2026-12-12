@@ -7,6 +7,7 @@
 class ARLProjectile;
 class ARLGameModeBase;
 class URLProjectileDefinitionDataAsset;
+class UBoxComponent;
 class UStaticMeshComponent;
 class USceneComponent;
 enum class ERLRunState : uint8;
@@ -55,6 +56,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Turret")
 	bool bStartsEnabled = true;
+
+	UPROPERTY(VisibleAnywhere, Category = "Turret")
+	TObjectPtr<UBoxComponent> BodyBlocker;
+
+	float GetFootprintScale() const { return BodyBlocker && BodyMesh ? 0.4f : 1.0f; }
 
 private:
 	UFUNCTION()
@@ -117,9 +123,11 @@ UCLASS(Blueprintable)
 class REFLECTIONLAB_API ARLWallTurret : public ARLFixedTurret
 {
 	GENERATED_BODY()
+public:
+	ARLWallTurret();
+
 protected:
 	virtual FVector GetBarrelDirection(int32 Index) const override;
-
 	// Screen directions with the default gameplay camera and zero actor yaw.
 	UPROPERTY(EditAnywhere, Category = "Turret")
 	ERLWallTurretDirection FireDirection = ERLWallTurretDirection::UpperLeft;

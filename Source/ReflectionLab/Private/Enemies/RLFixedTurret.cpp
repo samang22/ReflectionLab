@@ -3,6 +3,7 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/SceneComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Engine/StaticMesh.h"
@@ -74,6 +75,18 @@ ARLFixedTurret::ARLFixedTurret()
 	ProjectileDefinition = Normal.Object;
 }
 
+ARLWallTurret::ARLWallTurret()
+{
+	BodyBlocker = CreateDefaultSubobject<UBoxComponent>(TEXT("BodyBlocker"));
+	BodyBlocker->SetupAttachment(GetRootComponent());
+	BodyBlocker->SetCollisionObjectType(ECC_WorldDynamic);
+	BodyBlocker->SetCollisionResponseToAllChannels(ECR_Ignore);
+	BodyBlocker->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	BodyBlocker->SetGenerateOverlapEvents(false);
+	BodyBlocker->SetCanEverAffectNavigation(false);
+	BodyBlocker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
 void ARLFixedTurret::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -82,13 +95,29 @@ void ARLFixedTurret::OnConstruction(const FTransform& Transform)
 
 void ARLFixedTurret::ApplyPresentation()
 {
+	const float Scale = GetFootprintScale();
+	// Keep the muzzle on the combat plane and the mounting frame grounded.
+	const FVector Footprint(Scale, Scale, 1.0f);
 	Mount->SetStaticMesh(MountMesh);
+	Mount->SetRelativeScale3D(Footprint);
+	if (BodyBlocker)
+	{
+		BodyBlocker->SetCollisionEnabled(BodyMesh ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+		if (BodyMesh)
+		{
+			FBox Bounds = BodyMesh->GetBoundingBox().ShiftBy(FVector(0, 0, MuzzleHeight));
+			if (MountMesh) { Bounds += MountMesh->GetBoundingBox(); }
+			const FRotator Facing = GetBarrelDirection(0).Rotation();
+			BodyBlocker->SetBoxExtent(Bounds.GetExtent() * Footprint);
+			BodyBlocker->SetRelativeLocationAndRotation(Facing.RotateVector(Bounds.GetCenter() * Footprint), Facing);
+		}
+	}
 	Mount->SetRelativeRotation(GetBarrelDirection(0).Rotation());
 	if (BodyMesh)
 	{
 		Housing->SetStaticMesh(BodyMesh);
 		Housing->EmptyOverrideMaterials();
-		Housing->SetRelativeScale3D(FVector::OneVector);
+		Housing->SetRelativeScale3D(Footprint);
 		Housing->SetRelativeRotation(GetBarrelDirection(0).Rotation());
 	}
 	Housing->SetRelativeLocation(FVector(0, 0, BodyMesh ? MuzzleHeight : MuzzleHeight - 23.0f));
@@ -157,7 +186,7 @@ void ARLFixedTurret::BuildLaneGuide()
 		LaneGuide->RegisterComponent();
 	}
 	const FVector Direction = GetBarrelDirection(0);
-	LaneGuide->SetRelativeLocation(Direction * 320.0f + FVector(0, 0, 2.5f));
+	LaneGuide->SetRelativeLocation(Direction * (320.0f - BarrelTipDistance * (1.0f - GetFootprintScale())) + FVector(0, 0, 2.5f));
 	LaneGuide->SetRelativeRotation(Direction.Rotation());
 	LaneGuide->SetRelativeScale3D(FVector(4.4f, 0.10f, 0.02f));
 	LaneGuide->SetMaterial(0, BarrelMaterial);
@@ -206,7 +235,7 @@ void ARLFixedTurret::RefreshActivation()
 void ARLFixedTurret::SetDeploymentHeight(float Height)
 {
 	DeploymentHeight = Height;
-	Assembly->SetRelativeLocation(GetBarrelDirection(0) * Slide + FVector(0, 0, Height));
+	Assembly->SetRelativeLocation(GetBarrelDirection(0) * (Slide * GetFootprintScale()) + FVector(0, 0, Height));
 }
 
 void ARLFixedTurret::Tick(float DeltaSeconds)
@@ -245,7 +274,7 @@ bool ARLFixedTurret::TryGetMuzzleTransform(FTransform& OutTransform, int32 Barre
 	const FVector Direction = GetActorTransform().TransformVectorNoScale(LocalDirection).GetSafeNormal2D();
 	if (Direction.IsNearlyZero()) { return false; }
 	const FVector Location = GetActorTransform().TransformPosition(
-		LocalDirection * BarrelTipDistance + FVector(0, 0, MuzzleHeight));
+		LocalDirection * ((BarrelTipDistance + Slide) * GetFootprintScale()) + FVector(0, 0, MuzzleHeight));
 	OutTransform = FTransform(Direction.Rotation(), Location);
 	return true;
 }

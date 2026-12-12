@@ -2,6 +2,7 @@
 #include "Misc/AutomationTest.h"
 #include "Combat/RLProjectile.h"
 #include "Enemies/RLFixedTurret.h"
+#include "Components/BoxComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -56,6 +57,15 @@ bool FRLFixedTurretTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(TEXT("Wall turret is invulnerable"), Wall->CanBeDamaged());
 		TestFalse(TEXT("Floor turret is invulnerable"), Floor->CanBeDamaged());
+		FTransform Tip;
+		TestTrue(TEXT("Wall muzzle available"), Wall->TryGetMuzzleTransform(Tip));
+		TestTrue(TEXT("Wall muzzle follows scaled retracted barrel"), FMath::IsNearlyEqual(
+			FVector::Dist2D(Tip.GetLocation(), Wall->GetActorLocation()), 29.6, 0.01));
+		const auto* Blocker = Wall->FindComponentByClass<UBoxComponent>();
+		TestTrue(TEXT("Scaled wall turret blocks pawns only"), Blocker &&
+			Blocker->IsQueryCollisionEnabled() && Blocker->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block &&
+			Blocker->GetCollisionResponseToChannel(ECC_WorldDynamic) == ECR_Ignore &&
+			FMath::IsNearlyEqual(Blocker->GetScaledBoxExtent().Y, 41.2, 0.1));
 		Advance(16);
 		const TArray<FVector> WallShots = CollectDirections(Wall);
 		TestEqual(TEXT("Wall turret fires one shot"), WallShots.Num(), 1);
