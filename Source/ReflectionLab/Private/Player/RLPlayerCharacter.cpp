@@ -132,6 +132,7 @@ void ARLPlayerCharacter::ApplyPlayerStats()
 	}
 	ParryProgressionComponent->Configure(PlayerStatsData);
 	ParryFeedbackComponent->Configure(PlayerStatsData);
+	ParryFeedbackComponent->InitializeEnhancementLights(BatMesh);
 	ParryComponent->Configure(PlayerStatsData);
 	RefreshParryFeedback();
 }
@@ -326,6 +327,7 @@ void ARLPlayerCharacter::HandleParryComboChanged(int32 ComboCount, int32 MultiPa
 void ARLPlayerCharacter::RefreshParryFeedback()
 {
 	FRLParryViewState State = ParryComponent->GetViewState();
+	State.ComboCount = GetParryChainCount();
 	State.bInHitRecovery = IsInHitRecovery();
 	ParryFeedbackComponent->UpdateView(State);
 }

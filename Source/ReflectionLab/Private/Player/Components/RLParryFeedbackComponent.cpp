@@ -3,6 +3,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Data/RLPlayerStatsDataAsset.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -17,7 +20,8 @@
 
 URLParryFeedbackComponent::URLParryFeedbackComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 	static ConstructorHelpers::FObjectFinder<USoundBase> ImpactSound(
 		TEXT("/Game/ReflectionLab/Audio/SFX/Combat/Parry/SC_ParryImpact.SC_ParryImpact"));
 	ParryImpactSound = ImpactSound.Object;
@@ -38,6 +42,7 @@ URLParryFeedbackComponent::URLParryFeedbackComponent()
 	OverdriveAuraComponent->SetupAttachment(this);
 	OverdriveAuraComponent->SetAutoActivate(false);
 	OverdriveAuraComponent->SetAutoDestroy(false);
+	OverdriveAuraComponent->SetHiddenInGame(true);
 }
 
 void URLParryFeedbackComponent::PlayBatHit(const FVector& Location) const
@@ -100,7 +105,7 @@ void URLParryFeedbackComponent::BeginPlay()
 		ParryRangeIndicatorMaterialInstance = ParryRangeIndicator->CreateDynamicMaterialInstance();
 	}
 	UpdateParryRangeIndicator();
-	UpdateOverdriveAura();
+	UpdateEnhancementLights();
 }
 
 void URLParryFeedbackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -111,8 +116,127 @@ void URLParryFeedbackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 	if (IsValid(PowerLevelUpAudioComponent)) { PowerLevelUpAudioComponent->Stop(); }
 	PowerLevelUpAudioComponent = nullptr;
 	RestoreTimeDilation();
-	OverdriveAuraComponent->Deactivate();
+	SetComponentTickEnabled(false);
 	Super::EndPlay(EndPlayReason);
+}
+
+void URLParryFeedbackComponent::InitializeEnhancementLights(UStaticMeshComponent* Bat)
+{
+	if (BatLight || !EnhancementLightMesh || !EnhancementLightMaterial || !Bat || !Bat->GetStaticMesh()) { return; }
+	const auto CreateLight = [this](USceneComponent* Parent)
+	{
+		auto* Light = NewObject<UStaticMeshComponent>(GetOwner());
+		Light->SetupAttachment(Parent);
+		Light->SetStaticMesh(EnhancementLightMesh);
+		Light->SetMaterial(0, EnhancementLightMaterial);
+		Light->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Light->SetCanEverAffectNavigation(false);
+		Light->SetCastShadow(false);
+		Light->SetReceivesDecals(false);
+		Light->SetVisibility(false);
+		Light->RegisterComponent();
+		return Light;
+	};
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		auto* Light = CreateLight(this);
+		Light->SetRelativeLocation(FVector(-20, (Index - 1.5f) * 5.5f, 65));
+		Light->SetRelativeScale3D(FVector(0.065f, 0.04f, 0.018f));
+		EnhancementLights.Add(Light);
+	}
+	const FBox BatBounds = Bat->GetStaticMesh()->GetBoundingBox();
+	const FVector Center = BatBounds.GetCenter();
+	const FVector Extent = BatBounds.GetExtent();
+	BatLightStart = FVector(Center.X, Center.Y, BatBounds.Min.Z + Extent.Z * 0.16);
+	BatLightEnd = FVector(Center.X, Center.Y, BatBounds.Max.Z - Extent.Z * 0.08);
+	BatLight = CreateLight(Bat);
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		auto* Segment = CreateLight(this);
+		Segment->SetAbsolute(true, true, true);
+		SwingTrail.Add(Segment);
+	}
+	BatIdleLightScale = FVector(Extent.X * 0.023, Extent.Y * 0.023, Extent.Z * 0.0008);
+	BatLight->SetRelativeScale3D(BatIdleLightScale);
+	BatPulseLight = NewObject<UPointLightComponent>(GetOwner());
+	BatPulseLight->SetupAttachment(BatLight);
+	BatPulseLight->SetMobility(EComponentMobility::Movable);
+	BatPulseLight->SetCastShadows(false);
+	BatPulseLight->SetLightColor(FLinearColor(0.12f, 0.85f, 1.0f));
+	BatPulseLight->SetAttenuationRadius(190.0f);
+	BatPulseLight->SetVisibility(false);
+	BatPulseLight->RegisterComponent();
+	UpdateEnhancementLights();
+}
+
+void URLParryFeedbackComponent::TickComponent(float DeltaTime, ELevelTick TickType,
+	FActorComponentTickFunction* TickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, TickFunction);
+	if (!BatLight) { SetComponentTickEnabled(false); return; }
+	UpdateSwingTrail(DeltaTime);
+	if (!BatPulseLight->IsVisible())
+	{
+		SetComponentTickEnabled(View.bAttemptInProgress && View.ComboCount > 0);
+		return;
+	}
+	constexpr float SweepDuration = 0.13f;
+	constexpr float BurstDuration = 0.24f;
+	PulseElapsed += DeltaTime;
+	const float Sweep = FMath::Clamp(PulseElapsed / SweepDuration, 0.0f, 1.0f);
+	const float Burst = 1.0f - FMath::Clamp((PulseElapsed - SweepDuration) / BurstDuration, 0.0f, 1.0f);
+	const float Strength = 1.0f + 0.35f * FMath::Clamp(View.EnhancementLevel - 2, 0, 2);
+	BatLight->SetRelativeLocation(FMath::Lerp(BatLightStart, BatLightEnd, Sweep));
+	BatLight->SetRelativeScale3D(GetChargedBatScale() *
+		FMath::Lerp(FVector::OneVector, FVector(2.3f, 2.3f, 2.0f) * Strength, Burst));
+	BatPulseLight->SetIntensity(210.0f * Strength * FMath::Square(Burst) * (0.25f + 0.75f * Sweep));
+	if (Burst <= 0.0f)
+	{
+		BatPulseLight->SetVisibility(false);
+		UpdateEnhancementLights();
+	}
+}
+
+FVector URLParryFeedbackComponent::GetChargedBatScale() const
+{
+	const float Charge = FMath::Clamp(View.ComboCount / 12.0f, 0.0f, 1.0f);
+	return BatIdleLightScale * FVector(1.0f + Charge, 1.0f + Charge, 1.0f + 5.0f * Charge);
+}
+
+void URLParryFeedbackComponent::UpdateSwingTrail(float DeltaTime)
+{
+	if (!View.bAttemptInProgress || View.ComboCount <= 0)
+	{
+		SwingSamples.Reset();
+		for (UStaticMeshComponent* Segment : SwingTrail) { Segment->SetVisibility(false); }
+		return;
+	}
+	const FTransform BatPose = BatLight->GetAttachParent()->GetComponentTransform();
+	FTransform TipPose = BatPose;
+	TipPose.SetLocation(BatPose.TransformPosition(BatLightEnd));
+	for (auto& Sample : SwingSamples) { Sample.Age += DeltaTime; }
+	const int32 SegmentCount = FMath::Clamp(1 + View.ComboCount / 4, 1, SwingTrail.Num());
+	constexpr float SampleInterval = 0.025f;
+	constexpr float FadeTime = 0.09f;
+	for (int32 Index = 0; Index < SwingTrail.Num(); ++Index)
+	{
+		auto* Segment = SwingTrail[Index].Get();
+		const bool bShowSample = Index < SegmentCount && SwingSamples.IsValidIndex(Index) &&
+			SwingSamples[Index].Age < FadeTime &&
+			FVector::DistSquared(TipPose.GetLocation(), SwingSamples[Index].Transform.GetLocation()) > 9.0f;
+		Segment->SetVisibility(bShowSample);
+		if (!bShowSample) { continue; }
+		const auto& Sample = SwingSamples[Index];
+		FTransform Transform = Sample.Transform;
+		const float Fade = 1.0f - Sample.Age / FadeTime;
+		Transform.SetScale3D(Transform.GetScale3D() * GetChargedBatScale() * Fade);
+		Segment->SetWorldTransform(Transform);
+	}
+	if (SwingSamples.IsEmpty() || SwingSamples[0].Age >= SampleInterval)
+	{
+		if (SwingSamples.Num() == SwingTrail.Num()) { SwingSamples.Pop(); }
+		SwingSamples.Insert(FBatTrailSample{TipPose, 0.0f}, 0);
+	}
 }
 
 void URLParryFeedbackComponent::Configure(const URLPlayerStatsDataAsset* PlayerStatsData)
@@ -142,26 +266,13 @@ void URLParryFeedbackComponent::Configure(const URLPlayerStatsDataAsset* PlayerS
 	ParryComboImpactSounds = PlayerStatsData->ComboImpactSounds;
 	ParryHitStopDuration = FMath::Max(0.0f, PlayerStatsData->HitStopDuration);
 	ParryHitStopTimeDilation = FMath::Clamp(PlayerStatsData->HitStopTimeDilation, 0.01f, 1.0f);
-	OverdriveAuraBaseScale = FMath::Clamp(PlayerStatsData->OverdriveAuraScale, 0.1f, 5.0f);
-	EnhancementAuraStage2ScaleMultiplier = FMath::Clamp(
-		PlayerStatsData->EnhancementAuraStage2ScaleMultiplier,
-		0.1f,
-		4.0f);
-	EnhancementAuraStage3ScaleMultiplier = FMath::Clamp(
-		PlayerStatsData->EnhancementAuraStage3ScaleMultiplier,
-		EnhancementAuraStage2ScaleMultiplier,
-		4.0f);
-	EnhancementAuraStage4ScaleMultiplier = FMath::Clamp(
-		PlayerStatsData->EnhancementAuraStage4ScaleMultiplier,
-		EnhancementAuraStage3ScaleMultiplier,
-		4.0f);
 	ParryComboImpactSoundVolumes.Reset(PlayerStatsData->ComboImpactSoundVolumes.Num());
 	for (const float Volume : PlayerStatsData->ComboImpactSoundVolumes)
 	{
 		ParryComboImpactSoundVolumes.Add(FMath::Clamp(Volume, 0.0f, 2.0f));
 	}
 
-	OverdriveAuraComponent->SetAsset(PlayerStatsData->OverdriveAuraVFX);
+
 }
 
 void URLParryFeedbackComponent::UpdateView(const FRLParryViewState& State)
@@ -171,53 +282,43 @@ void URLParryFeedbackComponent::UpdateView(const FRLParryViewState& State)
 	const bool bLevelIncreased = bHasViewState && State.EnhancementLevel > View.EnhancementLevel;
 	View = State;
 	bHasViewState = true;
+	if (bLevelIncreased && BatLight)
+	{
+		PulseElapsed = 0.0f;
+		BatLight->SetRelativeLocation(BatLightStart);
+		BatLight->SetVisibility(true);
+		BatPulseLight->SetIntensity(52.5f);
+		BatPulseLight->SetVisibility(true);
+		SetComponentTickEnabled(true);
+	}
 	if (bLevelIncreased && PowerLevelUpSound && PowerLevelUpSoundVolume > 0.0f && GetWorld())
 	{
 		if (IsValid(PowerLevelUpAudioComponent)) { PowerLevelUpAudioComponent->Stop(); }
 		PowerLevelUpAudioComponent = UGameplayStatics::SpawnSound2D(this, PowerLevelUpSound, PowerLevelUpSoundVolume);
 	}
 	UpdateParryRangeIndicator();
-	UpdateOverdriveAura();
+	UpdateEnhancementLights();
 }
 
-void URLParryFeedbackComponent::UpdateOverdriveAura()
+void URLParryFeedbackComponent::UpdateEnhancementLights()
 {
-	if (!OverdriveAuraComponent)
+	for (int32 Index = 0; Index < EnhancementLights.Num(); ++Index)
 	{
-		return;
+		EnhancementLights[Index]->SetVisibility(Index < View.EnhancementLevel);
 	}
-
-	float AuraScaleMultiplier = 0.0f;
-	switch (View.EnhancementLevel)
+	if (BatLight && !BatPulseLight->IsVisible())
 	{
-	case 4:
-		AuraScaleMultiplier = EnhancementAuraStage4ScaleMultiplier;
-		break;
-	case 3:
-		AuraScaleMultiplier = EnhancementAuraStage3ScaleMultiplier;
-		break;
-	case 2:
-		AuraScaleMultiplier = EnhancementAuraStage2ScaleMultiplier;
-		break;
-	default:
-		break;
+		BatLight->SetRelativeLocation(BatLightEnd);
+		BatLight->SetRelativeScale3D(GetChargedBatScale());
+		BatLight->SetVisibility(View.ComboCount > 0 || View.EnhancementLevel >= 4);
 	}
-
-	if (AuraScaleMultiplier > 0.0f && OverdriveAuraComponent->GetAsset())
+	if (BatLight)
 	{
-		const float AuraScale = OverdriveAuraBaseScale * AuraScaleMultiplier;
-		const bool bScaleChanged = !OverdriveAuraComponent->GetRelativeScale3D().Equals(FVector(AuraScale));
-		OverdriveAuraComponent->SetRelativeScale3D(FVector(AuraScale));
-		if (!OverdriveAuraComponent->IsActive() || bScaleChanged)
-		{
-			OverdriveAuraComponent->Activate(true);
-		}
-	}
-	else
-	{
-		OverdriveAuraComponent->Deactivate();
+		if (!View.bAttemptInProgress || View.ComboCount <= 0) { UpdateSwingTrail(0.0f); }
+		SetComponentTickEnabled(BatPulseLight->IsVisible() || (View.bAttemptInProgress && View.ComboCount > 0));
 	}
 }
+
 
 void URLParryFeedbackComponent::UpdateParryRangeIndicator()
 {

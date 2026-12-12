@@ -82,8 +82,15 @@ void URLParryComboWidget::HandleParryComboChanged(
 	if (EnhancementText)
 	{
 		EnhancementText->SetVisibility(ESlateVisibility::HitTestInvisible);
-		EnhancementText->SetText(FText::Format(NSLOCTEXT("ReflectionLabCombo", "PowerLevel", "POWER LEVEL {0}"),
-			FMath::Clamp(EnhancementLevel, 1, 4)));
+		const int32 Level = FMath::Clamp(EnhancementLevel, 1, 4);
+		FString Cells;
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			Cells += Index < Level ? TEXT(" \u25A0") : TEXT(" \u25A1");
+		}
+		EnhancementText->SetText(FText::Format(FText::FromString(TEXT("{0}   {1}")),
+			FText::Format(NSLOCTEXT("ReflectionLabCombo", "PowerLevel", "POWER LEVEL {0}"), Level),
+			FText::AsCultureInvariant(Cells)));
 		EnhancementText->SetColorAndOpacity(
 			EnhancementLevel >= 4
 				? FLinearColor(1.0f, 0.55f, 0.05f)

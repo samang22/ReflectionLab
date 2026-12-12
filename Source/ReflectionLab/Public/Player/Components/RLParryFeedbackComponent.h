@@ -7,6 +7,9 @@
 #include "RLParryFeedbackComponent.generated.h"
 
 class UDecalComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UPointLightComponent;
 class UNiagaraComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
@@ -24,6 +27,7 @@ public:
 	URLParryFeedbackComponent();
 	void Configure(const URLPlayerStatsDataAsset* Stats);
 	void UpdateView(const FRLParryViewState& State);
+	void InitializeEnhancementLights(UStaticMeshComponent* Bat);
 	void ShowParrySuccessIndicator();
 	void ClearParrySuccessIndicator();
 	void PlayParrySwingSound() const;
@@ -37,6 +41,7 @@ protected:
 	virtual void OnRegister() override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parry|Indicator", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDecalComponent> ParryRangeIndicator;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parry|Overdrive|VFX", meta = (AllowPrivateAccess = "true"))
@@ -71,7 +76,31 @@ private:
 
 	void UpdateParryRangeIndicator();
 	void UpdateParryIndicatorColor();
-	void UpdateOverdriveAura();
+	void UpdateEnhancementLights();
+	void UpdateSwingTrail(float DeltaTime);
+	FVector GetChargedBatScale() const;
+	UPROPERTY(EditDefaultsOnly, Category = "Parry|Enhancement")
+	TObjectPtr<UStaticMesh> EnhancementLightMesh;
+	UPROPERTY(EditDefaultsOnly, Category = "Parry|Enhancement")
+	TObjectPtr<UMaterialInterface> EnhancementLightMaterial;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> EnhancementLights;
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> BatLight;
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> BatPulseLight;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> SwingTrail;
+	struct FBatTrailSample
+	{
+		FTransform Transform;
+		float Age = 0.0f;
+	};
+	TArray<FBatTrailSample, TInlineAllocator<3>> SwingSamples;
+	FVector BatIdleLightScale = FVector::OneVector;
+	FVector BatLightStart = FVector::ZeroVector;
+	FVector BatLightEnd = FVector::ZeroVector;
+	float PulseElapsed = 0.0f;
 	FRLParryViewState View;
 	float PerfectHitStopDurationMultiplier = 1.75f;
 	float OverdriveHitStopDurationMultiplier = 2.5f;
@@ -100,10 +129,6 @@ private:
 	TArray<float> ParryComboImpactSoundVolumes;
 	float ParryHitStopDuration = 0.04f;
 	float ParryHitStopTimeDilation = 0.1f;
-	float OverdriveAuraBaseScale = 1.0f;
-	float EnhancementAuraStage2ScaleMultiplier = 0.1f;
-	float EnhancementAuraStage3ScaleMultiplier = 0.3f;
-	float EnhancementAuraStage4ScaleMultiplier = 0.7f;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ParryRangeIndicatorMaterialInstance;
 	FTimerHandle ParrySuccessIndicatorTimerHandle;

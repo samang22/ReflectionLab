@@ -50,6 +50,7 @@ struct REFLECTIONLAB_API FRLParryViewState
 {
 	FRLParryStats Stats;
 	int32 EnhancementLevel = 1;
+	int32 ComboCount = 0;
 	bool bAttemptInProgress = false;
 	bool bActive = false;
 	bool bOnCooldown = false;
