@@ -40,7 +40,7 @@ namespace
 	constexpr float RhythmSpeed = 1500.0f;
 	constexpr float NormalSourceX = 850.0f;
 	constexpr float DangerSourceY = -640.0f;
-	constexpr float DoorRiseDuration = 0.4f;
+	constexpr float DoorMotionDuration = 0.4f;
 	const FName DeployableMirrorTag(TEXT("DeployableMirror"));
 	const FName EarlyMirrorTag(TEXT("DeployableMirrorEarly"));
 	const FName ExitMirrorTag(TEXT("DeployableMirrorExit"));
@@ -528,12 +528,12 @@ bool URLLinearChamberComponent::HasIntactApproachBarrier(const FRLChamberApproac
 void URLLinearChamberComponent::OpenApproachRoute(const FRLChamberApproachDefinition& Approach, bool bNextIsBoss)
 {
 	StopCrossfire();
-	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("ExitDoor")), true);
-	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("CorridorEndDoor")), true);
+	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("ExitDoor")), true, true);
+	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("CorridorEndDoor")), true, true);
 	if (bNextIsBoss)
 	{
 		const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
-		SetDoor(ActiveRoomIndex, Door, true);
+		SetDoor(ActiveRoomIndex, Door, true, true);
 	}
 	ApplyRoomCamera(0.0f);
 }
@@ -599,7 +599,7 @@ void URLLinearChamberComponent::OpenRoomExit()
 {
 	if (RoomStates.IsValidIndex(ActiveRoomIndex) && RoomStates[ActiveRoomIndex] == ERLCampaignRoomState::Cleared)
 	{
-		SetDoor(ActiveRoomIndex, TEXT("ExitDoor"), true);
+		SetDoor(ActiveRoomIndex, TEXT("ExitDoor"), true, true);
 	}
 }
 
@@ -758,69 +758,80 @@ bool URLLinearChamberComponent::BeginConnector(int32 NextIndex)
 	return true;
 }
 
-void URLLinearChamberComponent::SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimateClose)
+void URLLinearChamberComponent::SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimate)
 {
 	auto* Door = FindTaggedActor(GetRoomLevel(Index), Tag);
 	if (!Door) { return; }
 	auto* MeshDoor = Cast<AStaticMeshActor>(Door);
 	auto* Mesh = MeshDoor ? MeshDoor->GetStaticMeshComponent() : nullptr;
-	const int32 ExistingRise = Mesh ? DoorRises.IndexOfByPredicate([Mesh](const FDoorRise& Rise)
+	const int32 ExistingMotion = Mesh ? DoorMotions.IndexOfByPredicate([Mesh](const FDoorMotion& Motion)
 	{
-		return Rise.DoorMesh.Get() == Mesh;
+		return Motion.DoorMesh.Get() == Mesh;
 	}) : INDEX_NONE;
-	const bool bRise = !bOpen && bAnimateClose;
-	if (ExistingRise != INDEX_NONE)
+	if (ExistingMotion != INDEX_NONE)
 	{
-		if (bRise) { return; }
-		FinishDoorRise(ExistingRise);
+		if (bAnimate && DoorMotions[ExistingMotion].bOpening == bOpen) { return; }
+		FinishDoorMotion(ExistingMotion);
 	}
 
 	const bool bWasOpen = !Door->GetActorEnableCollision();
+	if (Mesh)
+	{
+		Mesh->ComponentTags.AddUnique(TEXT("RLChamberDoor"));
+		Mesh->SetCollisionObjectType(ECC_WorldStatic);
+		Mesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+		if (!Mesh->IsQueryCollisionEnabled()) { Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly); }
+	}
 	Door->SetActorHiddenInGame(bOpen);
 	Door->SetActorEnableCollision(!bOpen);
-	if (!bRise || !bWasOpen || !Mesh || !Mesh->GetStaticMesh()) { return; }
+	if (!bAnimate || bWasOpen == bOpen || !Mesh || !Mesh->GetStaticMesh()) { return; }
 
 	const float Height = Mesh->Bounds.BoxExtent.Z * 2.0f;
 	if (Height <= KINDA_SMALL_NUMBER) { return; }
-	// Keep the door blocker in place while only the visible panel moves.
-	auto* RisingMesh = NewObject<UStaticMeshComponent>(Door, NAME_None, RF_Transient, Mesh);
-	RisingMesh->SetMobility(EComponentMobility::Movable);
-	RisingMesh->SetCollisionProfileName(TEXT("NoCollision"));
-	RisingMesh->SetGenerateOverlapEvents(false);
-	RisingMesh->SetCanEverAffectNavigation(false);
-	RisingMesh->SetupAttachment(Mesh);
-	RisingMesh->SetRelativeTransform(FTransform::Identity);
-	RisingMesh->RegisterComponent();
-	RisingMesh->SetWorldLocation(Mesh->GetComponentLocation() - FVector(0, 0, Height));
+	// Collision switches immediately. Only the transient panel moves.
+	Door->SetActorHiddenInGame(false);
+	auto* Panel = NewObject<UStaticMeshComponent>(Door, NAME_None, RF_Transient, Mesh);
+	Panel->SetMobility(EComponentMobility::Movable);
+	Panel->SetCollisionProfileName(TEXT("NoCollision"));
+	Panel->SetGenerateOverlapEvents(false);
+	Panel->SetCanEverAffectNavigation(false);
+	Panel->SetupAttachment(Mesh);
+	Panel->SetRelativeTransform(FTransform::Identity);
+	Panel->RegisterComponent();
+	Panel->SetWorldLocation(Mesh->GetComponentLocation() - FVector(0, 0, bOpen ? 0.0f : Height));
 	Mesh->SetVisibility(false);
-	DoorRises.Add({Mesh, RisingMesh, Height});
+	DoorMotions.Add({Mesh, Panel, Height, bOpen});
 	SetComponentTickEnabled(true);
 }
 
-void URLLinearChamberComponent::UpdateDoorRises(float DeltaTime)
+void URLLinearChamberComponent::UpdateDoorMotions(float DeltaTime)
 {
-	for (int32 Index = DoorRises.Num() - 1; Index >= 0; --Index)
+	for (int32 Index = DoorMotions.Num() - 1; Index >= 0; --Index)
 	{
-		auto& Rise = DoorRises[Index];
-		auto* Mesh = Rise.DoorMesh.Get();
-		auto* Visual = Rise.RisingMesh.Get();
-		Rise.Elapsed += DeltaTime;
-		if (!Mesh || !Visual || Rise.Elapsed >= DoorRiseDuration)
+		auto& Motion = DoorMotions[Index];
+		auto* Mesh = Motion.DoorMesh.Get();
+		auto* Visual = Motion.Panel.Get();
+		Motion.Elapsed += DeltaTime;
+		if (!Mesh || !Visual || Motion.Elapsed >= DoorMotionDuration)
 		{
-			FinishDoorRise(Index);
+			FinishDoorMotion(Index);
 			continue;
 		}
-		const float Alpha = FMath::SmoothStep(0.0f, 1.0f, Rise.Elapsed / DoorRiseDuration);
-		Visual->SetWorldLocation(Mesh->GetComponentLocation() - FVector(0, 0, Rise.Height * (1.0f - Alpha)));
+		const float Alpha = FMath::SmoothStep(0.0f, 1.0f, Motion.Elapsed / DoorMotionDuration);
+		Visual->SetWorldLocation(Mesh->GetComponentLocation() - FVector(0, 0, Motion.Height * (Motion.bOpening ? Alpha : 1.0f - Alpha)));
 	}
 }
 
-void URLLinearChamberComponent::FinishDoorRise(int32 Index)
+void URLLinearChamberComponent::FinishDoorMotion(int32 Index)
 {
-	const auto& Rise = DoorRises[Index];
-	if (auto* Mesh = Rise.DoorMesh.Get()) { Mesh->SetVisibility(true); }
-	if (auto* Visual = Rise.RisingMesh.Get()) { Visual->DestroyComponent(); }
-	DoorRises.RemoveAtSwap(Index);
+	const auto& Motion = DoorMotions[Index];
+	if (auto* Mesh = Motion.DoorMesh.Get())
+	{
+		if (auto* Door = Mesh->GetOwner()) { Door->SetActorHiddenInGame(Motion.bOpening); }
+		Mesh->SetVisibility(true);
+	}
+	if (auto* Visual = Motion.Panel.Get()) { Visual->DestroyComponent(); }
+	DoorMotions.RemoveAtSwap(Index);
 }
 
 void URLLinearChamberComponent::ApplyRoomCamera(float Length, const AActor* Bounds, float DistanceMultiplier, const AActor* Frame)
@@ -909,7 +920,7 @@ void URLLinearChamberComponent::UpdateRoomCamera(float DeltaTime)
 
 void URLLinearChamberComponent::ResetRoomCamera()
 {
-	while (!DoorRises.IsEmpty()) { FinishDoorRise(DoorRises.Num() - 1); }
+	while (!DoorMotions.IsEmpty()) { FinishDoorMotion(DoorMotions.Num() - 1); }
 	if (auto* Boom = CameraBoom.Get())
 	{
 		Boom->TargetArmLength = DefaultArmLength;
@@ -1021,7 +1032,7 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 void URLLinearChamberComponent::ClearEncounter()
 {
 	UpdateMirrorPossession(nullptr);
-	SetComponentTickEnabled(CameraBoom.IsValid() || MirrorLowerEndTime > 0 || !DoorRises.IsEmpty());
+	SetComponentTickEnabled(CameraBoom.IsValid() || MirrorLowerEndTime > 0 || !DoorMotions.IsEmpty());
 	StopCrossfire();
 	ClearExplosiveBoss();
 	RightTwin.Reset();
@@ -1106,7 +1117,7 @@ void URLLinearChamberComponent::FireRhythmBeat(int32 Beat, int32 Cycle)
 void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Function)
 {
 	Super::TickComponent(DeltaTime, TickType, Function);
-	UpdateDoorRises(DeltaTime);
+	UpdateDoorMotions(DeltaTime);
 	UpdateMirrorDeployment();
 	UpdateRoomCamera(DeltaTime);
 	UpdateCrossfire();

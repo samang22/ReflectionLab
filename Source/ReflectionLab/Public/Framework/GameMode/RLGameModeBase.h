@@ -67,6 +67,10 @@ class REFLECTIONLAB_API ARLGameModeBase : public AGameModeBase
 
 public:
 	ARLGameModeBase();
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
+	TObjectPtr<class UMaterialInterface> ShockwaveMaterial;
+
 	ARLEnemyCharacter* GetChamberBoss() const;
 	bool TryStrikeChamberBoss(APawn* Player, FHitResult& OutHit);
 	bool IsChamberBossExposed() const;

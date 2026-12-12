@@ -123,17 +123,18 @@ private:
 	void ApplyProjectileBounds(const AActor& Bounds);
 	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr, float DistanceMultiplier = 1.0f, const AActor* Frame = nullptr);
 	void UpdateRoomCamera(float DeltaTime);
-	void SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimateClose = false);
-	void UpdateDoorRises(float DeltaTime);
-	void FinishDoorRise(int32 Index);
-	struct FDoorRise
+	void SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimate = false);
+	void UpdateDoorMotions(float DeltaTime);
+	void FinishDoorMotion(int32 Index);
+	struct FDoorMotion
 	{
 		TWeakObjectPtr<UStaticMeshComponent> DoorMesh;
-		TWeakObjectPtr<UStaticMeshComponent> RisingMesh;
+		TWeakObjectPtr<UStaticMeshComponent> Panel;
 		float Height = 0.0f;
+		bool bOpening = false;
 		float Elapsed = 0.0f;
 	};
-	TArray<FDoorRise, TInlineAllocator<2>> DoorRises;
+	TArray<FDoorMotion, TInlineAllocator<2>> DoorMotions;
 	void UpdateMirrorDeployment();
 	void UpdateMirrorPossession(APawn* Boss);
 	void TriggerPracticePossession(ARLProjectileMirrorWall& Wall, APawn& Target);
