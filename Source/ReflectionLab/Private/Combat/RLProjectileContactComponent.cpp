@@ -5,7 +5,6 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileSpecialComponent.h"
 #include "Combat/RLProjectileRallyComponent.h"
-#include "Components/SphereComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Player/RLPlayerCharacter.h"
@@ -59,8 +58,6 @@ void URLProjectileContactComponent::ResolveProjectileContact(AActor* OtherActor)
 		return;
 	}
 
-	if (TryStopReflectedExplosiveOnContact(OtherActor)) { return; }
-
 	if (Projectile->GetSpecialComponent()->IsExplosive())
 	{
 		Projectile->GetSpecialComponent()->Explode();
@@ -85,16 +82,6 @@ bool URLProjectileContactComponent::TryDetonateOnPlayerContact(AActor* OtherActo
 	}
 
 	return Projectile->GetSpecialComponent()->Detonate();
-}
-
-bool URLProjectileContactComponent::TryStopReflectedExplosiveOnContact(AActor* OtherActor)
-{
-	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
-	if (!Projectile->GetSpecialComponent()->IsExplosive() || !Projectile->IsReflected() || !IsValid(OtherActor)) { return false; }
-	// Explosive targets are handled first. Other walls keep the restarted fuse running.
-	Projectile->PauseMotion();
-	Projectile->GetCollisionSphere()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	return true;
 }
 
 bool URLProjectileContactComponent::TryExplodeOnTargetContact(AActor* OtherActor)

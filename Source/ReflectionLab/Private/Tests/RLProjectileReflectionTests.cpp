@@ -1,4 +1,5 @@
 #include "Combat/RLProjectile.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Combat/RLExplosionVisual.h"
 
@@ -18,6 +19,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -94,6 +96,31 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 		Definition->HostileMaterial = UMaterial::GetDefaultMaterial(MD_Surface);
 		Definition->ReflectedMaterial = Definition->HostileMaterial;
 		const FTransform Origin(FRotator::ZeroRotator, FVector(0.0f, 0.0f, 100.0f));
+		UClass* PulseClass = LoadClass<ARLProjectile>(nullptr,
+			TEXT("/Game/ReflectionLab/Gameplay/Projectiles/BP_RLProjectile.BP_RLProjectile_C"));
+		if (TestNotNull(TEXT("Pulse blueprint"), PulseClass))
+		{
+			auto* Pulse = World->SpawnActor<ARLProjectile>(PulseClass, Origin, Spawn);
+			if (TestNotNull(TEXT("Energy projectile"), Pulse))
+			{
+				Pulse->ActivateProjectile(Origin, NearEnemy, NearEnemy);
+				Pulse->InitializeFromDefinition(Definition, Player);
+				auto* Mesh = Pulse->GetVisualMesh();
+				TestEqual(TEXT("Capsule mesh"), GetNameSafe(Mesh->GetStaticMesh()), FString(TEXT("SM_LabCapsule")));
+				TestTrue(TEXT("Capsule parry"), Pulse->Reflect(Player, Player, FVector::ForwardVector, FRLProjectileReflectionParams{}));
+				auto* Returned = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0));
+				if (TestNotNull(TEXT("Reflected capsule material"), Returned))
+				{
+					const FLinearColor Color = Returned->K2_GetVectorParameterValue(TEXT("ProjectileColor"));
+					TestTrue(TEXT("Returned capsule is cyan"), Color.G > Color.R && Color.B > Color.R);
+				}
+				Pulse->DeactivateForPool();
+				Pulse->ActivateProjectile(Origin, NearEnemy, NearEnemy);
+				TestEqual(TEXT("Reused core"), GetNameSafe(Mesh->GetStaticMesh()), FString(TEXT("SM_LabPulse")));
+				TestEqual(TEXT("Reused hostile material"), GetNameSafe(Mesh->GetMaterial(0)), FString(TEXT("M_LabPulse")));
+				Pulse->Destroy();
+			}
+		}
 		const FGuid CreatingSwing = FGuid::NewGuid();
 		Projectile->ExcludeParryAttempt(CreatingSwing);
 		TestTrue(TEXT("Split fragment excludes its creating swing"), Projectile->IsExcludedFromParryAttempt(CreatingSwing));
@@ -157,6 +184,14 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 		Projectile->Reflect(Player, Player, FVector::ForwardVector, Reflection);
 		Projectile->Tick(1.01f);
 		TestEqual(TEXT("Fuse still detonates if no enemy is hit"), EnemyHealth->GetCurrentHealth(), 8.0f);
+
+		Projectile->ActivateProjectile(Origin, NearEnemy, NearEnemy);
+		Projectile->InitializeFromDefinition(Definition, Player);
+		Projectile->Reflect(Player, Player, FVector::ForwardVector, Reflection);
+		AActor* Wall = Projectile->GetWorld()->SpawnActor<AActor>();
+		Collision->OnComponentHit.Broadcast(Collision, Wall, nullptr, FVector::ZeroVector, FHitResult());
+		TestEqual(TEXT("Wall impact immediately detonates a reflected bomb"), EnemyHealth->GetCurrentHealth(), 7.0f);
+		Wall->Destroy();
 
 		// Reuse the same actor: no stopped collision, fuse, or target may leak.
 		Movement->SetUpdatedComponent(nullptr); // A blocking wall hit clears this in ProjectileMovement.

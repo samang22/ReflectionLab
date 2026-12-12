@@ -43,6 +43,17 @@ private:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Visual", meta = (AllowPrivateAccess = "true"))
 	FRLProjectileVisualSettings Settings;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Energy")
+	TObjectPtr<UStaticMesh> CoreMesh;
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Energy")
+	TObjectPtr<UStaticMesh> CapsuleMesh;
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Energy")
+	TObjectPtr<UMaterialInterface> HostileCore;
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Energy")
+	TObjectPtr<UMaterialInterface> ReturnedCore;
+
+	bool UsesEnergyVisuals() const { return CoreMesh && CapsuleMesh && HostileCore && ReturnedCore; }
+
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> ReflectedAfterimageMeshes;
 	TArray<FTransform> ReflectedAfterimageHistory;

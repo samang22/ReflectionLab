@@ -47,6 +47,11 @@ void ARLExpandingRingAttack::BeginPlay()
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorRotation(FRotator::ZeroRotator);
 	SetActorScale3D(FVector::OneVector);
+	if (const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>(); Mode && Mode->ShockwaveMaterial)
+	{
+		RingVisual->SetMaterial(0, Mode->ShockwaveMaterial);
+		bRadialSurface = true;
+	}
 	RingMaterial = RingVisual->CreateDynamicMaterialInstance(0);
 	if (RingMaterial)
 	{
@@ -104,9 +109,10 @@ bool ARLExpandingRingAttack::StartAttack()
 	TrackedPlayer = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (TrackedPlayer.IsValid()) { PreviousPlayerLocation = TrackedPlayer->GetActorLocation(); }
 	RingVisual->ClearInstances();
-	for (int32 Index = 0; Index < SegmentCount; ++Index)
+	for (int32 Index = 0; Index < (bRadialSurface ? 1 : SegmentCount); ++Index)
 	{
 		RingVisual->AddInstance(FTransform::Identity);
+
 	}
 	RingVisual->SetVisibility(true);
 	UpdateVisual();
@@ -223,10 +229,20 @@ void ARLExpandingRingAttack::UpdateVisual()
 	const float HalfThickness = ActiveSettings.RingThickness * 0.5f;
 	const float InnerRadius = FMath::Max(0.0f, CurrentRadius - HalfThickness);
 	const float OuterRadius = CurrentRadius + HalfThickness;
+	if (bRadialSurface && RingMaterial)
+	{
+		// One thin surface, with the luminous edge at the actual outer hit radius.
+		const float Extent = OuterRadius + HalfThickness * 0.5f;
+		RingMaterial->SetScalarParameterValue(TEXT("BandWidth"), (OuterRadius - InnerRadius) / Extent);
+		RingMaterial->SetScalarParameterValue(TEXT("EdgeRadius"), OuterRadius / Extent);
+		const FTransform Surface(FQuat::Identity, FVector(0, 0, 3.0), FVector(Extent / 50.0f, Extent / 50.0f, 0.01f));
+		RingVisual->UpdateInstanceTransform(0, Surface, false, true, true);
+		return;
+	}
 	const float VisualRadius = (InnerRadius + OuterRadius) * 0.5f;
 	const float HalfAngle = PI / SegmentCount;
 	const float TangentLength = 2.0f * OuterRadius * FMath::Tan(HalfAngle);
-	for (int32 Index = 0; Index < SegmentCount; ++Index)
+	for (int32 Index = 0; Index < (bRadialSurface ? 1 : SegmentCount); ++Index)
 	{
 		const float Angle = 2.0f * PI * Index / SegmentCount;
 		const FVector Location(VisualRadius * FMath::Cos(Angle), VisualRadius * FMath::Sin(Angle),

@@ -706,8 +706,14 @@ bool FRLExplosiveBossPartsTest::RunTest(const FString& Parameters)
 	auto* Owner = World->SpawnActor<AActor>();
 	auto* Chamber = NewObject<URLLinearChamberComponent>(Owner);
 	Chamber->RegisterComponent();
+	ERLCampaignRoomLoad LoadResult = Chamber->LoadRooms(Run->Rounds);
+	if (LoadResult == ERLCampaignRoomLoad::Loading)
+	{
+		World->BlockTillLevelStreamingCompleted();
+		LoadResult = Chamber->LoadRooms(Run->Rounds);
+	}
 	if (!TestTrue(TEXT("Explosive room loaded"),
-		Chamber->LoadRooms(Run->Rounds) == ERLCampaignRoomLoad::Ready && Chamber->PrepareRoom(0, false))) { return false; }
+		LoadResult == ERLCampaignRoomLoad::Ready && Chamber->PrepareRoom(0, false))) { return false; }
 	TestEqual(TEXT("The encounter spawns only the boss"), Run->Rounds[0].EnemyCountOverride, 1);
 	if (!TestNotNull(TEXT("The encounter has a dedicated boss blueprint class"), Run->Rounds[0].EnemyClass.Get()))
 	{

@@ -1,4 +1,5 @@
 #include "Combat/RLProjectileExplosionComponent.h"
+#include "Combat/RLProjectileFeedbackComponent.h"
 #include "Combat/RLBreakableWall.h"
 #include "Enemies/RLExplosiveBossPart.h"
 #include "Engine/OverlapResult.h"
@@ -95,6 +96,7 @@ void URLProjectileExplosionComponent::ConfigureAsExplosive()
 
 	Projectile->SetParryEnabled(true);
 	bIsExplosive = true;
+	Projectile->GetVisualComponent()->UpdateProjectileMaterial();
 	bIsDelayedExplosive = false;
 	Projectile->GetRallyComponent()->DisableRally(true);
 	ExplosiveElapsedTime = 0.0f;
@@ -108,7 +110,6 @@ void URLProjectileExplosionComponent::ConfigureAsExplosive()
 	Projectile->GetCollisionSphere()->SetSphereRadius(
 		Projectile->GetDefaultCollisionRadius() * FMath::Sqrt(FMath::Max(1.0f, Settings.ExplosiveVisualScale)),
 		false);
-	ExplosiveMaterialInstance = Projectile->GetVisualMesh()->CreateDynamicMaterialInstance(0);
 	ApplyExplosiveBlinkColor(false);
 	Projectile->SetProjectileSpeed(
 		Projectile->GetBaseSpeed() * FMath::Clamp(Settings.ExplosiveSpeedMultiplier, 0.1f, 1.0f),
@@ -169,6 +170,14 @@ void URLProjectileExplosionComponent::UpdateExplosive(float DeltaTime)
 		FMath::Max(0.01f, Settings.ExplosiveBlinkEndInterval),
 		FuseAlpha * FuseAlpha);
 	ExplosiveNextBlinkTime = ExplosiveElapsedTime + BlinkInterval;
+}
+
+void URLProjectileExplosionComponent::RefreshExplosiveMaterial()
+{
+	if (!bIsExplosive) { return; }
+	auto* Projectile = CastChecked<ARLProjectile>(GetOwner());
+	ExplosiveMaterialInstance = Projectile->GetVisualMesh()->CreateDynamicMaterialInstance(0);
+	ApplyExplosiveBlinkColor(bExplosiveBlinkWarning);
 }
 
 void URLProjectileExplosionComponent::ApplyExplosiveBlinkColor(bool bUseWarningColor)
@@ -414,7 +423,7 @@ void URLProjectileExplosionComponent::SpawnExplosionVisual(
 		? Projectile->GetVisualComponent()->GetReflectedMaterial()
 		: Projectile->GetVisualMesh()->GetMaterial(0);
 	ExplosionVisual->Initialize(
-		Projectile->GetVisualMesh()->GetStaticMesh(),
+		Projectile->FindComponentByClass<URLProjectileFeedbackComponent>()->GetShardMesh(),
 		ShardMaterial,
 		Projectile->GetDefaultVisualScale(),
 		BlastRadius,
@@ -451,7 +460,6 @@ void URLProjectileExplosionComponent::RestartReflectedFuse()
 	{
 		return;
 	}
-	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	// Delayed variants must not resume toward the old player target after a parry.
 	bIsDelayedExplosive = false;
 	bDelayedExplosivePaused = false;
@@ -461,7 +469,6 @@ void URLProjectileExplosionComponent::RestartReflectedFuse()
 	ExplosiveElapsedTime = 0.0f;
 	ExplosiveNextBlinkTime = FMath::Max(0.01f, Settings.ExplosiveBlinkStartInterval);
 	bExplosiveBlinkWarning = false;
-	ExplosiveMaterialInstance = Projectile->GetVisualMesh()->CreateDynamicMaterialInstance(0);
 	ApplyExplosiveBlinkColor(false);
 }
 void URLProjectileExplosionComponent::ResetRuntimeState()

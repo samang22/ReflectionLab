@@ -40,7 +40,7 @@ void URLProjectileFeedbackComponent::PlayPoolReturnEffect(UStaticMeshComponent* 
 	if (!Visual || !Visual->GetStaticMesh() || !ShardMesh) { return; }
 	UMaterialInterface* SourceMaterial = Visual->GetMaterial(0);
 	if (!SourceMaterial) { return; }
-	const FVector Center = Visual->GetComponentTransform().TransformPosition(Visual->GetStaticMesh()->GetBounds().Origin);
+	const FVector Center = Visual->GetComponentLocation();
 	auto* Pool = World->GetSubsystem<URLProjectileEffectPoolSubsystem>();
 	if (!Pool || !Pool->PlayEffect(Center - FVector(0.0f, 0.0f, 18.0f), ShardMesh, SourceMaterial)) { return; }
 	UE_LOG(LogTemp, Display, TEXT("[ProjectilePoolReturnEffect] %s at %s"), *GetNameSafe(GetOwner()), *Center.ToCompactString());

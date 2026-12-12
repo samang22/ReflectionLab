@@ -29,6 +29,7 @@ public:
 	float GetFuseRemainingSeconds() const;
 	float CalculateReturnSpeed(float RequestedMultiplier, float DefaultMultiplier) const;
 	void CalculateReturnScales(float RequestedScale, float& VisualScale, float& CollisionScale) const;
+	void RefreshExplosiveMaterial();
 	void ConfigureAsExplosive();
 	void ConfigureAsDelayedExplosive(AActor* TargetActor);
 	bool Detonate();

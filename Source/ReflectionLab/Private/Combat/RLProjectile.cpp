@@ -729,7 +729,10 @@ void ARLProjectile::HandleProjectileHit(
 		return;
 	}
 	ProjectileMovement->bShouldBounce = false;
+	const bool bDoor = OtherComponent && OtherComponent->ComponentHasTag(TEXT("RLChamberDoor"));
 	ContactComponent->ResolveProjectileContact(OtherActor);
+	// Resolve explosive damage first, then skip the remaining fade at a closed door.
+	if (bDoor && bIsActive && bIsFadingOut) { CompleteReturnToPool(); }
 }
 
 void ARLProjectile::HandleProjectileOverlap(

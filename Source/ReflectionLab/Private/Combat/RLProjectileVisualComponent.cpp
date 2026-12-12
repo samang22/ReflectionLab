@@ -1,4 +1,5 @@
 #include "Combat/RLProjectileVisualComponent.h"
+#include "Combat/RLProjectileExplosionComponent.h"
 #include "Combat/RLProjectileFieldResponseComponent.h"
 
 #include "Combat/RLProjectile.h"
@@ -30,7 +31,7 @@ void URLProjectileVisualComponent::ApplyDefinitionSettings(const URLProjectileDe
 	Settings.FadeOutDuration = FMath::Max(0.0f, Definition.FadeOutDuration);
 	Settings.HostileMaterial = Definition.HostileMaterial;
 	Settings.ReflectedMaterial = Definition.ReflectedMaterial;
-	ReflectedTrailVFX = Definition.ReflectedTrailVFX;
+	ReflectedTrailVFX = UsesEnergyVisuals() ? nullptr : Definition.ReflectedTrailVFX.Get();
 	ReflectedTrailScale = FMath::Clamp(Definition.ReflectedTrailScale, 0.1f, 5.0f);
 }
 
@@ -50,6 +51,7 @@ void URLProjectileVisualComponent::CreateReflectedAfterimages()
 {
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	ReflectedAfterimageMeshes.Reset();
+	if (UsesEnergyVisuals()) { return; }
 	const int32 AfterimageCount = FMath::Clamp(Settings.ReflectedAfterimageCount, 1, 8);
 	for (int32 AfterimageIndex = 0; AfterimageIndex < AfterimageCount; ++AfterimageIndex)
 	{
@@ -163,6 +165,14 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 		? Settings.ReflectedMaterial.Get()
 		: Settings.HostileMaterial.Get();
 
+	if (UsesEnergyVisuals() && Projectile->GetVisualMesh())
+	{
+		// Both meshes carry a tapered tail along local -X. Movement already follows velocity.
+		auto* Mesh = Projectile->GetVisualMesh();
+		Mesh->SetStaticMesh(Projectile->IsExplosive() ? CapsuleMesh.Get() : CoreMesh.Get());
+		Mesh->SetCastShadow(false);
+		Material = Projectile->IsReflected() ? ReturnedCore.Get() : HostileCore.Get();
+	}
 	if (Projectile->GetVisualMesh() && Material)
 	{
 		Projectile->GetVisualMesh()->SetMaterial(0, Material);
@@ -174,7 +184,7 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 	float SpecialOpacity;
 	if (Projectile->IsBossRallyShot())
 	{
-		ApplySpecialColor(FLinearColor(0.62f, 0.07f, 1.0f), 6.0f);
+		ApplySpecialColor(Projectile->IsReflected() ? FLinearColor(0.015f, 0.8f, 1.0f) : FLinearColor(0.62f, 0.07f, 1.0f), 6.0f);
 	}
 	else if (Projectile->GetLaunchOriginPresentation(SpecialColor, OriginIcon))
 	{
@@ -190,6 +200,7 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 		// afterimages use amber (hostile) or cyan (returned) to signal the speed change.
 		ApplySpecialColor(Projectile->IsReflected() ? FLinearColor(0.1f,0.8f,1.0f) : FLinearColor(1.0f,0.35f,0.02f), 12.0f);
 	}
+	Projectile->GetExplosionComponent()->RefreshExplosiveMaterial();
 	UpdateOriginMarker(OriginIcon, OriginIcon.IsEmpty() ? FLinearColor::White : SpecialColor);
 
 	for (UStaticMeshComponent* AfterimageMesh : ReflectedAfterimageMeshes)

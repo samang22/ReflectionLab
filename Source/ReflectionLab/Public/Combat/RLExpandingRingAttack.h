@@ -66,5 +66,6 @@ private:
 	bool bPlayerDodged = false;
 	FVector PreviousPlayerLocation = FVector::ZeroVector;
 	TWeakObjectPtr<ARLPlayerCharacter> TrackedPlayer;
+	bool bRadialSurface = false;
 	static constexpr int32 SegmentCount = 96;
 };
