@@ -48,8 +48,17 @@ C++ 재빌드나 에디터 종료가 필요하지 않다
 서버가 꺼져 있으면 에디터를 `-ModelContextProtocolStartServer` 인자로 시작할 수 있다
 이 구현은 서버의 공개 범위나 인증 설정을 변경하지 않는다
 
-연결 후 도구 목록에서 다음 도구를 확인한다
+UE 5.9에서 `tools/list`가 공통 도구 4개를 반환하면 `list_toolsets`로
+`rl_asset_toolset.RLAssetToolset`을 찾는다. `describe_toolsets`에
+`include_schemas=true`를 전달하면 각 입력 형식을 확인할 수 있다.
+`call_tool` 호출 시 `toolset_name`은 위 이름, `tool_name`은 아래 함수명,
+`arguments`는 해당 함수의 인자 객체다. HTTP 응답의 `returnValue`는 JSON 문자열이다.
 
+현재 편집값만 조회할 때는 `read_property`에 `asset`과 `property_path`를 전달한다.
+이 호출은 변경 계획을 생성하지 않으며 저장 전 편집값도 읽을 수 있다.
+기존과 같이 허용된 경로와 에디터 유휴 상태를 검사한다.
+
+- `rl_asset_toolset.RLAssetToolset.read_property(asset, property_path)`
 - `rl_asset_toolset.RLAssetToolset.preview(request_json)`
 - `rl_asset_toolset.RLAssetToolset.apply(plan_id)`
 - `rl_asset_toolset.RLAssetToolset.verify(plan_id)`

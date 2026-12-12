@@ -95,6 +95,11 @@ class AssetChangeService:
             raise AssetChangeError('Asset is outside configured allowed roots: ' + asset)
         property_parts(prop)
 
+    def read_property(self, asset, prop):
+        self.backend.ensure_editor_idle()
+        self._validate_target({'asset': asset, 'property': prop})
+        return self.backend.read(asset, prop)
+
     def preview(self, request):
         self.backend.ensure_editor_idle()
         changes = request.get('changes', [])

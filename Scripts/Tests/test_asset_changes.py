@@ -61,6 +61,13 @@ class AssetChangeTests(unittest.TestCase):
     def preview(self,value=3.0):
         return self.service.preview({'changes':[{'asset':'/Game/ReflectionLab/A','property':'speed','value':value}]})
 
+    def test_read_property_without_plan(self):
+        self.assertEqual(self.service.read_property('/Game/ReflectionLab/A', 'speed'), 1.0)
+        self.assertFalse(self.backend.saves)
+        self.assertFalse(list(Path(self.temp.name).rglob('*.json')))
+        with self.assertRaises(AssetChangeError):
+            self.service.read_property('/Game/Other/A', 'speed')
+
     def test_preview_is_read_only(self):
         plan = self.preview()
         self.assertEqual(self.backend.read('/Game/ReflectionLab/A','speed'),1.0)

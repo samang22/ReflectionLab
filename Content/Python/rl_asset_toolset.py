@@ -11,6 +11,17 @@ class RLAssetToolset(unreal.ToolsetDefinition):
 
     @toolset_registry.tool_call
     @staticmethod
+    def read_property(asset: str, property_path: str) -> str:
+        """Read the current editor value without creating a plan or saving an asset.
+
+        Args:
+            asset: Canonical /Game/... DataAsset package path.
+            property_path: Editor property name or nested struct.leaf path.
+        """
+        return json.dumps(editor_service().read_property(asset, property_path), ensure_ascii=False)
+
+    @toolset_registry.tool_call
+    @staticmethod
     def preview(request_json: str) -> str:
         """Read-only asset preview. Saves a reviewed change plan, but never saves assets.
 
