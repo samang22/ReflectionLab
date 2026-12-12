@@ -74,7 +74,7 @@ public:
 
 	ARLExpandingRingAttack* PrepareScriptedRingAttack();
 
-	bool TryAbsorbReflectedProjectile();
+	bool TryAbsorbReflectedProjectile(const FVector& Incoming = FVector::ZeroVector);
 	void SetRequiresBatHit(bool bRequired) { bRequiresBatHit = bRequired; }
 	bool RequiresBatHit() const { return bRequiresBatHit; }
 	static constexpr float BatStrikeRange = 240.0f;
@@ -146,6 +146,12 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Feedback|Death")
 	TObjectPtr<UStaticMesh> DeathEffectShardMesh;
+
+	// Each piece has its pivot at the matching bone, in reference mesh axes.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Feedback|Death")
+	TMap<FName, TObjectPtr<UStaticMesh>> DeathParts;
+
+	FVector DeathDirection = FVector::ZeroVector;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Feedback|Death")
 	TObjectPtr<UMaterialInterface> DeathEffectShardMaterial;

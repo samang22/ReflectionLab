@@ -26,7 +26,8 @@ public:
 		UNiagaraSystem* System,
 		const FVector& Location,
 		const FRotator& Rotation = FRotator::ZeroRotator,
-		const FVector& Scale = FVector::OneVector);
+		const FVector& Scale = FVector::OneVector,
+		TFunction<void(UNiagaraComponent&)> BeforeActivate = {});
 
 	void ReleaseSystem(UNiagaraComponent* Component);
 

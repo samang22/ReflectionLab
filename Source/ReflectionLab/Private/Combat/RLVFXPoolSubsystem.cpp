@@ -9,7 +9,8 @@ UNiagaraComponent* URLVFXPoolSubsystem::PlaySystemAtLocation(
 	UNiagaraSystem* System,
 	const FVector& Location,
 	const FRotator& Rotation,
-	const FVector& Scale)
+	const FVector& Scale,
+	TFunction<void(UNiagaraComponent&)> BeforeActivate)
 {
 	UWorld* World = GetWorld();
 	if (!World || World->bIsTearingDown || !IsValid(System))
@@ -47,6 +48,7 @@ UNiagaraComponent* URLVFXPoolSubsystem::PlaySystemAtLocation(
 	Component->SetVisibility(true, true);
 	Leases.Acquire(Component);
 	URLPoolDiagnosticsSubsystem::Acquired(Component, TEXT("Niagara"), bReused);
+	if (BeforeActivate) { BeforeActivate(*Component); }
 	Component->Activate(true);
 	return Component;
 }

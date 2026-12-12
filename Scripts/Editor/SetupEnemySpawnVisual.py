@@ -107,17 +107,55 @@ if not isinstance(material, unreal.Material):
 if not unreal.EditorAssetLibrary.save_loaded_asset(material):
     raise RuntimeError("Could not save spawn material")
 
+def spawn_material_for(asset):
+    mesh = unreal.get_default_object(asset.generated_class()).get_editor_property("mesh")
+    model = mesh.get_editor_property("skeletal_mesh_asset")
+    root = "/Game/ReflectionLab/Art/Enemies/ImpactDummy/"
+    if not model or model.get_path_name() != root + "SK_Dummy.SK_Dummy":
+        return material
+
+    # Keep the existing reveal mask, but show the dummy's painted panels and lights throughout.
+    assets = unreal.EditorAssetLibrary
+    target = root + "M_DummySpawn"
+    if assets.does_asset_exist(target):
+        return unreal.load_asset(target)
+    reveal = assets.duplicate_asset(PATH, target)
+    if not reveal:
+        raise RuntimeError("Could not duplicate the spawn material")
+    props = unreal.MaterialProperty
+    band = lib.get_material_property_input_node(reveal, props.MP_EMISSIVE_COLOR)
+    tint = lib.get_material_property_input_node(reveal, props.MP_BASE_COLOR)
+    tint.set_editor_property("default_value", unreal.LinearColor(1.0, 0.24, 0.015, 1.0))
+    paint = lib.create_material_expression(reveal, unreal.MaterialExpressionVertexColor, -980, 450)
+    light = lib.create_material_expression(reveal, unreal.MaterialExpressionConstant3Vector, -980, 700)
+    light.set_editor_property("constant", unreal.LinearColor(3.0, 0.32, 0.01, 1.0))
+    leds = lib.create_material_expression(reveal, unreal.MaterialExpressionMultiply, -670, 550)
+    glow = lib.create_material_expression(reveal, unreal.MaterialExpressionAdd, -370, 400)
+    connect(paint, leds, "A", "A")
+    connect(light, leds, "B")
+    connect(band, glow, "A")
+    connect(leds, glow, "B")
+    if not (lib.connect_material_property(paint, "", props.MP_BASE_COLOR)
+            and lib.connect_material_property(glow, "", props.MP_EMISSIVE_COLOR)):
+        raise RuntimeError("Could not connect dummy paint")
+    lib.recompile_material(reveal)
+    if not assets.save_loaded_asset(reveal, False):
+        raise RuntimeError("Could not save dummy spawn material")
+    return reveal
+
+
 subsystem = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
 for path in ENEMIES:
     asset = unreal.load_asset(path)
     if not isinstance(asset, unreal.Blueprint):
         raise RuntimeError("Enemy Blueprint missing: " + path)
+    presentation = spawn_material_for(asset)
     assigned = False
     for handle in subsystem.k2_gather_subobject_data_for_blueprint(asset):
         data = unreal.SubobjectDataBlueprintFunctionLibrary.get_data(handle)
         component = unreal.SubobjectDataBlueprintFunctionLibrary.get_object_for_blueprint(data, asset)
         if isinstance(component, spawn_class):
-            component.set_editor_property("spawn_material", material)
+            component.set_editor_property("spawn_material", presentation)
             assigned = True
     if not assigned:
         raise RuntimeError("Spawn component missing; rebuild and restart editor: " + path)

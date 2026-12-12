@@ -2,6 +2,12 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
+#include "Combat/RLVFXPoolSubsystem.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "Sound/SoundBase.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/Components/RLHealthComponent.h"
@@ -53,16 +59,41 @@ void URLEnemyShieldComponent::SetFadeInSeconds(float Seconds)
 	FadeInSeconds = FMath::IsFinite(Seconds) ? FMath::Max(0.0f, Seconds) : 0.0f;
 }
 
-bool URLEnemyShieldComponent::TryAbsorbReflectedProjectile()
+bool URLEnemyShieldComponent::TryAbsorbReflectedProjectile(const FVector& Incoming)
 {
 	if (IsSupportProtected()) { return true; }
 	if (IsEmitterActive())
 	{
-		SetEmitter(false);
+		BreakBarrier(Incoming);
 		UE_LOG(LogTemp, Display, TEXT("Shield broken on %s."), *GetOwner()->GetName());
 		return true;
 	}
 	return false;
+}
+
+void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming)
+{
+	// Silent shutdown (pool return, cleanup, boss scripts) still uses SetEmitter directly.
+	const bool bShatter = IsEmitterActive() && Visual && Visual->IsVisible() && !IsSupportProtected();
+	SetEmitter(false);
+	if (!bShatter || GetNetMode() == NM_DedicatedServer) { return; }
+
+	const FVector Center = Visual->GetComponentLocation();
+	if (ShatterSound && ShatterVolume > 0.0f)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ShatterSound, Center, ShatterVolume, FMath::FRandRange(0.96f, 1.08f));
+	}
+	if (!ShatterSystem || !ShardMaterial) { return; }
+	auto* Pool = GetWorld()->GetSubsystem<URLVFXPoolSubsystem>();
+	if (!Pool) { return; }
+	if (!ShardInstance) { ShardInstance = UMaterialInstanceDynamic::Create(ShardMaterial, this); }
+	if (!ShardInstance) { return; }
+	const FVector Direction = Incoming.GetSafeNormal2D();
+	ShardInstance->SetVectorParameterValue(TEXT("GlassTint"), PersonalColor);
+	ShardInstance->SetVectorParameterValue(TEXT("Impact"), FLinearColor(Direction.X, Direction.Y, VisualRadius, 1.0f));
+	ShardInstance->SetScalarParameterValue(TEXT("ShatterStart"), GetWorld()->GetTimeSeconds());
+	Pool->PlaySystemAtLocation(ShatterSystem, Center, FRotator::ZeroRotator, FVector::OneVector,
+		[this](UNiagaraComponent& Burst) { Burst.SetVariableMaterial(TEXT("User.Glass"), ShardInstance); });
 }
 
 void URLEnemyShieldComponent::UpdateVisual()

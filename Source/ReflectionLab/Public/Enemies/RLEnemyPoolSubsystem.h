@@ -6,6 +6,7 @@
 #include "RLEnemyPoolSubsystem.generated.h"
 
 class ARLEnemyCharacter;
+class ARLDummyDebris;
 
 USTRUCT()
 struct FRLEnemyPoolBucket
@@ -34,6 +35,8 @@ public:
 	void ReleaseEnemy(ARLEnemyCharacter* Enemy);
 	bool IsAcquired(const ARLEnemyCharacter* Enemy) const;
 	bool AdoptActiveEnemy(ARLEnemyCharacter* Enemy);
+	bool ScatterParts(USkeletalMeshComponent& Pose, const TMap<FName, TObjectPtr<UStaticMesh>>& Parts,
+		const FVector& Direction);
 #if WITH_DEV_AUTOMATION_TESTS
 	// Lifecycle-only benchmark access: no subsystem instance, bucket, lease or reuse.
 	static ARLEnemyCharacter* CreateUnpooledForBenchmark(UWorld* World, const FTransform& Transform);
@@ -42,6 +45,11 @@ public:
 
 private:
 	FRLPoolLeases Leases;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ARLDummyDebris>> DebrisPool;
+
+	int32 NextDebris = 0;
 	ARLEnemyCharacter* SpawnEnemy(TSubclassOf<ARLEnemyCharacter> EnemyClass);
 
 	UPROPERTY()

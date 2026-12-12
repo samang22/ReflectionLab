@@ -1,9 +1,28 @@
 #include "Enemies/RLEnemyPoolSubsystem.h"
 
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLDummyDebris.h"
 #include "Engine/World.h"
 #include "Framework/RLPoolDiagnosticsSubsystem.h"
 #include "Kismet/GameplayStatics.h"
+
+bool URLEnemyPoolSubsystem::ScatterParts(USkeletalMeshComponent& Pose,
+	const TMap<FName, TObjectPtr<UStaticMesh>>& Parts, const FVector& Direction)
+{
+	// Recycle the oldest burst when multiple enemies die together.
+	constexpr int32 MaxBursts = 4;
+	if (!DebrisPool.IsValidIndex(NextDebris)) { DebrisPool.Add(nullptr); }
+	auto& Burst = DebrisPool[NextDebris];
+	if (!IsValid(Burst))
+	{
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transient;
+		Params.OverrideLevel = GetWorld()->PersistentLevel;
+		Burst = GetWorld()->SpawnActor<ARLDummyDebris>(Params);
+	}
+	NextDebris = (NextDebris + 1) % MaxBursts;
+	return Burst && Burst->Scatter(Pose, Parts, Direction);
+}
 
 #if WITH_DEV_AUTOMATION_TESTS
 ARLEnemyCharacter* URLEnemyPoolSubsystem::CreateUnpooledForBenchmark(UWorld* World, const FTransform& Transform)

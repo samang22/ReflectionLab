@@ -217,7 +217,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (IsSpawning()) { return RejectDamage(TEXT("SpawningEnemy")); }
 	if (bTutorialInvulnerable)
 	{
-		if (bTutorialShieldPractice && Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(); }
+		if (bTutorialShieldPractice && Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(Projectile->GetVelocity()); }
 		return RejectDamage(TEXT("TutorialInvulnerability"));
 	}
 	if (bRequiresBatHit && !bBatHit) { return RejectDamage(TEXT("RequiresBatHit")); }
@@ -228,7 +228,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (Projectile) { Projectile->NotifyPracticeRicochetHit(*this); }
 	if (ShieldComponent->IsEmitterActive())
 	{
-		if (Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(); }
+		if (Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(Projectile->GetVelocity()); }
 		return RejectDamage(TEXT("Shield"));
 	}
 
@@ -244,6 +244,11 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 		bRequiresBatHit = false;
 	}
 	const float PreviousHealth = HealthComponent->GetCurrentHealth();
+	DeathDirection = Projectile ? Projectile->GetVelocity().GetSafeNormal2D() : FVector::ZeroVector;
+	if (DeathDirection.IsNearlyZero() && DamageCauser)
+	{
+		DeathDirection = (GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal2D();
+	}
 	ApplyCombatDamage(AppliedDamage);
 	if (bReflectedRally)
 	{
@@ -325,14 +330,14 @@ bool ARLEnemyCharacter::IsShieldEmitterActive() const
 	return ShieldComponent->IsEmitterActive();
 }
 
-bool ARLEnemyCharacter::TryAbsorbReflectedProjectile()
+bool ARLEnemyCharacter::TryAbsorbReflectedProjectile(const FVector& Incoming)
 {
 	if (IsSpawning() || (bTutorialInvulnerable && !bTutorialShieldPractice)) { return false; }
 	if (const auto* Practice = FindComponentByClass<URLChamberPracticeComponent>(); Practice && Practice->IsBarrierLocked())
 	{
 		return true;
 	}
-	return ShieldComponent->TryAbsorbReflectedProjectile();
+	return ShieldComponent->TryAbsorbReflectedProjectile(Incoming);
 }
 
 bool ARLEnemyCharacter::TryHandleReflectedProjectile(ARLProjectile& Projectile)
@@ -355,7 +360,11 @@ FText ARLEnemyCharacter::GetProjectileOriginIcon() const
 
 void ARLEnemyCharacter::Die()
 {
-	FeedbackComponent->SpawnDeathEffect();
+	URLEnemyPoolSubsystem* Pool = GetWorld()->GetSubsystem<URLEnemyPoolSubsystem>();
+	if (DeathParts.IsEmpty() || !Pool || !Pool->ScatterParts(*GetMesh(), DeathParts, DeathDirection))
+	{
+		FeedbackComponent->SpawnDeathEffect();
+	}
 	ReturnToPool();
 }
 
@@ -383,6 +392,7 @@ void ARLEnemyCharacter::ReturnToPool()
 void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
 {
 	++PoolActivationSerial;
+	DeathDirection = FVector::ZeroVector;
 	if (auto* Burn = FindComponentByClass<URLPaperBurnComponent>()) { Burn->Cancel(); }
 	if (auto* Summon = FindComponentByClass<URLBossSummonComponent>()) { Summon->Reset(); }
 	if (auto* Charge = FindComponentByClass<URLBossChargeComponent>()) { Charge->Cancel(); }

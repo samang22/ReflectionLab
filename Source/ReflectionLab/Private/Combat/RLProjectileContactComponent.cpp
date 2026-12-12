@@ -161,7 +161,7 @@ void URLProjectileContactComponent::ApplyDamageAndReturn(AActor* OtherActor)
 	{
 		// Guard rounds break shields without dealing health damage. All damaging
 		// rounds resolve protection once, inside the enemy's TakeDamage path.
-		HitEnemy->TryAbsorbReflectedProjectile();
+		HitEnemy->TryAbsorbReflectedProjectile(Projectile->GetVelocity());
 		Projectile->ReturnToPool();
 		return;
 	}
