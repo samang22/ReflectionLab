@@ -31,6 +31,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Turret")
 	void SetTurretEnabled(bool bEnabled);
 	void ConfigureTelegraphedFire(float Interval, float Delay);
+	void SetManualWarning(bool bWarning);
 	bool FireManualVolley(URLProjectileDefinitionDataAsset* Definition, float LaunchSpeed = 0);
 	bool TryGetMuzzleTransform(FTransform& OutTransform, int32 BarrelIndex = 0) const;
 
@@ -65,6 +66,17 @@ private:
 	bool SpawnVolley(URLProjectileDefinitionDataAsset* Definition, bool bConfigureBehavior, float LaunchSpeed = 0);
 	void WarnBeforeVolley();
 	void ClearWarning();
+	void ApplyPresentation();
+	void SetIndicator(bool bOn, bool bFlash);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Turret|Presentation")
+	TObjectPtr<UStaticMesh> BodyMesh;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Turret|Presentation")
+	TObjectPtr<UStaticMesh> MountMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Turret")
+	TObjectPtr<UStaticMeshComponent> Mount;
 
 	UPROPERTY(VisibleAnywhere, Category = "Turret")
 	TObjectPtr<USceneComponent> Assembly;
@@ -95,6 +107,9 @@ private:
 	FTimerHandle WarningTimer;
 	bool bEnabledByLevel = false;
 	bool bFiringAllowed = false;
+	bool bFlashing = false;
+	float FlashAge = 0.0f;
+	float Slide = 0.0f;
 	float DeploymentHeight = 0.0f;
 };
 

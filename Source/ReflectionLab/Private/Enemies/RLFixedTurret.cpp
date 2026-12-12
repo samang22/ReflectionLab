@@ -33,6 +33,10 @@ ARLFixedTurret::ARLFixedTurret()
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	Assembly = CreateDefaultSubobject<USceneComponent>(TEXT("Assembly"));
 	Assembly->SetupAttachment(GetRootComponent());
+	Mount = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mount"));
+	Mount->SetupAttachment(GetRootComponent());
+	Mount->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mount->SetCanEverAffectNavigation(false);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Panel(
@@ -73,11 +77,25 @@ ARLFixedTurret::ARLFixedTurret()
 void ARLFixedTurret::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	Housing->SetRelativeLocation(FVector(0, 0, MuzzleHeight - 23.0f));
+	ApplyPresentation();
+}
+
+void ARLFixedTurret::ApplyPresentation()
+{
+	Mount->SetStaticMesh(MountMesh);
+	Mount->SetRelativeRotation(GetBarrelDirection(0).Rotation());
+	if (BodyMesh)
+	{
+		Housing->SetStaticMesh(BodyMesh);
+		Housing->EmptyOverrideMaterials();
+		Housing->SetRelativeScale3D(FVector::OneVector);
+		Housing->SetRelativeRotation(GetBarrelDirection(0).Rotation());
+	}
+	Housing->SetRelativeLocation(FVector(0, 0, BodyMesh ? MuzzleHeight : MuzzleHeight - 23.0f));
 	for (int32 Index = 0; Index < Barrels.Num(); ++Index)
 	{
 		auto* Barrel = Barrels[Index].Get();
-		const bool bUsed = Index < GetBarrelCount();
+		const bool bUsed = !BodyMesh && Index < GetBarrelCount();
 		Barrel->SetVisibility(bUsed);
 		Barrel->SetHiddenInGame(!bUsed);
 		if (bUsed)
@@ -92,6 +110,9 @@ void ARLFixedTurret::OnConstruction(const FTransform& Transform)
 void ARLFixedTurret::BeginPlay()
 {
 	Super::BeginPlay();
+	ApplyPresentation();
+	if (BodyMesh && GetDeploymentDepth() == 0) { Slide = -24.0f; }
+	SetIndicator(false, false);
 	bEnabledByLevel = bStartsEnabled;
 	SetDeploymentHeight(-GetDeploymentDepth());
 	if (bShowLaneGuide) { BuildLaneGuide(); }
@@ -129,7 +150,7 @@ void ARLFixedTurret::BuildLaneGuide()
 	{
 		LaneGuide = NewObject<UStaticMeshComponent>(this);
 		LaneGuide->SetupAttachment(GetRootComponent());
-		LaneGuide->SetStaticMesh(Housing->GetStaticMesh());
+		LaneGuide->SetStaticMesh(Barrels[0]->GetStaticMesh());
 		LaneGuide->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		LaneGuide->SetCanEverAffectNavigation(false);
 		LaneGuide->SetCastShadow(false);
@@ -174,10 +195,10 @@ void ARLFixedTurret::RefreshActivation()
 		const float FirstFire = FMath::Max(0.01f, FirstShotDelay + TimeToRise);
 		GetWorldTimerManager().SetTimer(FireTimer, this, &ThisClass::FireVolley,
 			FMath::Max(0.1f, ShotInterval), true, FirstFire);
-		if (LaneGuide)
+		if (LaneGuide || BodyMesh)
 		{
 			GetWorldTimerManager().SetTimer(WarningTimer, this, &ThisClass::WarnBeforeVolley,
-				ShotInterval, true, FMath::Max(0.001f, FirstFire - 0.2f));
+				ShotInterval, true, FMath::Max(0.001f, FirstFire - FMath::Min(0.2f, ShotInterval * 0.8f)));
 		}
 	}
 }
@@ -185,7 +206,7 @@ void ARLFixedTurret::RefreshActivation()
 void ARLFixedTurret::SetDeploymentHeight(float Height)
 {
 	DeploymentHeight = Height;
-	Assembly->SetRelativeLocation(FVector(0, 0, Height));
+	Assembly->SetRelativeLocation(GetBarrelDirection(0) * Slide + FVector(0, 0, Height));
 }
 
 void ARLFixedTurret::Tick(float DeltaSeconds)
@@ -193,8 +214,15 @@ void ARLFixedTurret::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Depth = GetDeploymentDepth();
 	const float TargetHeight = bFiringAllowed ? 0.0f : -Depth;
+	const float TargetSlide = BodyMesh && Depth == 0 && !bFiringAllowed && !bFlashing ? -24.0f : 0.0f;
+	Slide = FMath::FInterpConstantTo(Slide, TargetSlide, DeltaSeconds, 160.0f);
+	if (bFlashing)
+	{
+		FlashAge += DeltaSeconds;
+		Housing->SetCustomPrimitiveDataFloat(0, 2.5f + 2.0f * FMath::Cos(FlashAge * 20.0f * PI));
+	}
 	SetDeploymentHeight(FMath::FInterpConstantTo(DeploymentHeight, TargetHeight, DeltaSeconds, Depth / DeploymentSeconds));
-	if (DeploymentHeight == TargetHeight) { SetActorTickEnabled(false); }
+	if (DeploymentHeight == TargetHeight && Slide == TargetSlide && !bFlashing) { SetActorTickEnabled(false); }
 }
 
 void ARLFixedTurret::FireVolley()
@@ -205,6 +233,7 @@ void ARLFixedTurret::FireVolley()
 
 bool ARLFixedTurret::FireManualVolley(URLProjectileDefinitionDataAsset* Definition, float LaunchSpeed)
 {
+	SetManualWarning(false);
 	return !bEnabledByLevel && RunMode.IsValid() &&
 		RunMode->GetRunState() == ERLRunState::PlayingRound && SpawnVolley(Definition, true, LaunchSpeed);
 }
@@ -251,7 +280,8 @@ bool ARLFixedTurret::SpawnVolley(URLProjectileDefinitionDataAsset* Definition, b
 
 void ARLFixedTurret::WarnBeforeVolley()
 {
-	if (bFiringAllowed && WarningMaterial)
+	if (bFiringAllowed && BodyMesh) { SetIndicator(true, true); }
+	else if (bFiringAllowed && WarningMaterial)
 	{
 		Barrels[0]->SetMaterial(0, WarningMaterial);
 	}
@@ -259,7 +289,22 @@ void ARLFixedTurret::WarnBeforeVolley()
 
 void ARLFixedTurret::ClearWarning()
 {
-	if (LaneGuide) { Barrels[0]->SetMaterial(0, BarrelMaterial); }
+	if (BodyMesh) { SetIndicator(bFiringAllowed, false); }
+	else if (LaneGuide) { Barrels[0]->SetMaterial(0, BarrelMaterial); }
+}
+
+void ARLFixedTurret::SetManualWarning(bool bWarning)
+{
+	if (!bFiringAllowed && bWarning != bFlashing) { SetIndicator(bWarning, bWarning); }
+}
+
+void ARLFixedTurret::SetIndicator(bool bOn, bool bFlash)
+{
+	if (!BodyMesh) { return; }
+	bFlashing = bFlash;
+	FlashAge = 0.0f;
+	Housing->SetCustomPrimitiveDataFloat(0, bFlash ? 4.5f : (bOn ? 1.0f : 0.0f));
+	SetActorTickEnabled(true);
 }
 
 FVector ARLWallTurret::GetBarrelDirection(int32 Index) const

@@ -909,7 +909,8 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 	if (Encounter == ERLChamberEncounter::FinalBoss)
 	{
 		const FTransform TurretSpawn = GetSpawnTransform(TEXT("TurretSpawnPoint"));
-		EncounterTurret = GetWorld()->SpawnActor<ARLWallTurret>(ARLWallTurret::StaticClass(), TurretSpawn);
+		EncounterTurret = GetWorld()->SpawnActor<ARLWallTurret>(
+			WallTurretClass ? WallTurretClass.Get() : ARLWallTurret::StaticClass(), TurretSpawn);
 		if (EncounterTurret) { EncounterTurret->ConfigureTelegraphedFire(1.8f, 1.0f); }
 	}
 	SetComponentTickEnabled(CameraBoom.IsValid() ||

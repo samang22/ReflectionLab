@@ -155,6 +155,9 @@ private:
 	double MirrorLockTime = -1;
 	FVector MirrorCameraKick = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<AStaticMeshActor> Cue;
+	UPROPERTY(EditDefaultsOnly, Category = "Chamber|Presentation")
+	TSubclassOf<ARLWallTurret> WallTurretClass;
+
 	UPROPERTY(Transient) TObjectPtr<ARLWallTurret> EncounterTurret;
 	UPROPERTY(Transient) TArray<TObjectPtr<ARLExplosiveBossPart>> ExplosiveParts;
 	struct FDestroyedPart

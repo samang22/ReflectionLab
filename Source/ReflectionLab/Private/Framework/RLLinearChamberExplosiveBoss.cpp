@@ -50,7 +50,8 @@ void URLLinearChamberComponent::SetupExplosiveBoss()
 	if (const AActor* Source = FindRoomMarker(TEXT("TurretSpawnPoint")))
 	{
 		const FTransform Transform(Source->GetActorRotation(), Source->GetActorLocation());
-		EncounterTurret = GetWorld()->SpawnActor<ARLWallTurret>(ARLWallTurret::StaticClass(), Transform);
+		EncounterTurret = GetWorld()->SpawnActor<ARLWallTurret>(
+			WallTurretClass ? WallTurretClass.Get() : ARLWallTurret::StaticClass(), Transform);
 		if (EncounterTurret) { EncounterTurret->SetTurretEnabled(false); }
 	}
 
@@ -95,6 +96,7 @@ void URLLinearChamberComponent::SetExplosiveBossExposed(bool bExposed)
 {
 	if (bExplosiveBossExposed == bExposed) { return; }
 	bExplosiveBossExposed = bExposed;
+	if (EncounterTurret) { EncounterTurret->SetManualWarning(false); }
 	ExplosiveBossDamageRemaining = 0.0f;
 	if (auto* Boss = ActiveBoss.Get())
 	{
@@ -222,6 +224,7 @@ void URLLinearChamberComponent::UpdateExplosiveBoss()
 		if (auto* Ring = ActiveBoss->PrepareScriptedRingAttack()) { Ring->StartAttack(); }
 		NextExplosiveBossRing = Elapsed + BossRingInterval;
 	}
+	if (EncounterTurret && Elapsed >= NextExplosiveVolley - 0.2f) { EncounterTurret->SetManualWarning(true); }
 	if (Elapsed >= NextExplosiveVolley)
 	{
 		if (EncounterTurret) { EncounterTurret->FireManualVolley(ExplosiveShot, BombLaneSpeed); }
