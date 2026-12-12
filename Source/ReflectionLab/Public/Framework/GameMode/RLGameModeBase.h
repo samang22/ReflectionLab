@@ -232,6 +232,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Run|Experiments")
 	TObjectPtr<URLArenaExperimentComponent> ArenaExperiment;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Run")
 	TObjectPtr<URLRunDefinitionDataAsset> RunDefinition;
@@ -256,6 +257,12 @@ protected:
 private:
 	UFUNCTION()
 	void HandleParryChainChanged(int32 ParryChainCount);
+
+	UFUNCTION()
+	void RecordParry(int32 Combo, int32 MultiCount, int32 Enhancement, bool bPerfect, bool bClose);
+
+	void SaveRoundStats();
+	int32 CampaignClearsThisRun = 0;
 
 	void BeginRoundCountdown(int32 RoundIndex);
 	void ResetPlayerToArenaCenter();

@@ -1,4 +1,7 @@
 #include "Framework/RLGameInstance.h"
+#include "Framework/RLPlayerSaveGame.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/PlatformMisc.h"
@@ -27,10 +30,43 @@ void URLGameInstance::Init()
 
 void URLGameInstance::Shutdown()
 {
+	if (bRetrySave) { SavePlayerRecord(); }
 #if WITH_EDITOR
 	if (GIsEditor) { FTextLocalizationManager::Get().DisableGameLocalizationPreview(); }
 #endif
 	Super::Shutdown();
+}
+
+URLPlayerSaveGame* URLGameInstance::GetPlayerRecord()
+{
+	if (PlayerRecord || !GetWorld()) { return PlayerRecord; }
+	const bool bPIE = GetWorld()->WorldType == EWorldType::PIE;
+	RecordSlot = bPIE ? TEXT("PlayerRecord_PIE") : TEXT("PlayerRecord");
+	if (UGameplayStatics::DoesSaveGameExist(RecordSlot, 0))
+	{
+		PlayerRecord = Cast<URLPlayerSaveGame>(UGameplayStatics::LoadGameFromSlot(RecordSlot, 0));
+		if (PlayerRecord) { return PlayerRecord; }
+		UE_LOG(LogTemp, Error, TEXT("Cannot read %s. Preserving file and using session-only records."), *RecordSlot);
+		RecordSlot.Reset();
+	}
+
+	PlayerRecord = NewObject<URLPlayerSaveGame>(this);
+	// Legacy numbers started at 0001. Once a slot exists it is the sole source of truth.
+	int32 Number = 1;
+	const TCHAR* Section = bPIE ? TEXT("ReflectionLab.Subject.PIE") : TEXT("ReflectionLab.Subject");
+	if (GConfig && GConfig->GetInt(Section, TEXT("Number"), Number, GGameUserSettingsIni))
+	{
+		PlayerRecord->TotalDeaths = FMath::Clamp(Number, 1, 9999) - 1;
+		SavePlayerRecord();
+	}
+	return PlayerRecord;
+}
+
+void URLGameInstance::SavePlayerRecord()
+{
+	if (!PlayerRecord || RecordSlot.IsEmpty()) { return; }
+	bRetrySave = !UGameplayStatics::SaveGameToSlot(PlayerRecord, RecordSlot, 0);
+	if (bRetrySave) { UE_LOG(LogTemp, Warning, TEXT("Failed to save %s. Will retry."), *RecordSlot); }
 }
 
 bool URLGameInstance::SetGameLanguage(const FString& Language)

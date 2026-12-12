@@ -7,6 +7,8 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Data/RLPlayerStatsDataAsset.h"
 #include "Engine/World.h"
+#include "Framework/RLGameInstance.h"
+#include "Framework/RLPlayerSaveGame.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -17,6 +19,18 @@
 #include "Player/Components/RLParryFeedbackComponent.h"
 #include "Player/Components/RLParryProgressionComponent.h"
 #include "Player/Components/RLRunRewardComponent.h"
+
+namespace
+{
+	constexpr int32 SubjectNumberDataIndex = 0; // M_TestSubject, four-digit back panel.
+
+	void UpdateSubjectNumber(ARLPlayerCharacter& Player)
+	{
+		auto* Instance = Cast<URLGameInstance>(Player.GetGameInstance());
+		const auto* Record = Instance ? Instance->GetPlayerRecord() : nullptr;
+		Player.GetMesh()->SetCustomPrimitiveDataFloat(SubjectNumberDataIndex, Record ? Record->GetSubjectNumber() : 1);
+	}
+}
 
 ARLPlayerCharacter::ARLPlayerCharacter()
 {
@@ -70,6 +84,7 @@ ARLPlayerCharacter::ARLPlayerCharacter()
 void ARLPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	UpdateSubjectNumber(*this);
 	HealthComponent->OnHealthChanged.AddUniqueDynamic(this, &ThisClass::HandleHealthChanged);
 	HealthComponent->OnDeath.AddUniqueDynamic(this, &ThisClass::HandleDeath);
 	HitRecoveryComponent->OnRecoveryStarted.AddUObject(this, &ThisClass::HandleHitRecoveryStarted);
@@ -148,6 +163,18 @@ void ARLPlayerCharacter::HandleHealthChanged(float CurrentHealth, float MaxHealt
 
 void ARLPlayerCharacter::HandleDeath()
 {
+	if (IsPlayerControlled())
+	{
+		auto* Instance = Cast<URLGameInstance>(GetGameInstance());
+		if (auto* Record = Instance ? Instance->GetPlayerRecord() : nullptr)
+		{
+			++Record->TotalDeaths;
+			UpdateSubjectNumber(*this);
+			const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+			// Active rounds flush the record with combat time and boss stats on GameOver.
+			if (!Mode || Mode->GetRunState() != ERLRunState::PlayingRound) { Instance->SavePlayerRecord(); }
+		}
+	}
 	Die();
 }
 

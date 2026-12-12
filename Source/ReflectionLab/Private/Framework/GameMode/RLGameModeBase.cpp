@@ -1,4 +1,6 @@
 #include "Framework/GameMode/RLGameModeBase.h"
+#include "Framework/RLGameInstance.h"
+#include "Framework/RLPlayerSaveGame.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/RLCrossReturnBoss.h"
@@ -186,6 +188,12 @@ void ARLGameModeBase::BeginPlay()
 	}
 }
 
+void ARLGameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (RunState == ERLRunState::PlayingRound) { SaveRoundStats(); }
+	Super::EndPlay(EndPlayReason);
+}
+
 void ARLGameModeBase::StartRun()
 {
 	bAwaitingChamberEntry = false;
@@ -352,6 +360,14 @@ void ARLGameModeBase::NotifyPlayerDied()
 	StopEnemySpawners();
 	if (const FRLRoundDefinition* RoundDefinition = GetCurrentRoundDefinition())
 	{
+		if (IsLinearCampaign() && !RoundDefinition->bIsTutorial &&
+			CurrentWaveIndex == RoundDefinition->GetChamberApproachCount())
+		{
+			if (auto* Instance = Cast<URLGameInstance>(GetGameInstance()))
+			{
+				++Instance->GetPlayerRecord()->BossDeaths.FindOrAdd(GetCurrentRoundNumber());
+			}
+		}
 		CleanupRoundActors(*RoundDefinition);
 	}
 	SetRunState(ERLRunState::GameOver);
@@ -1071,6 +1087,16 @@ void ARLGameModeBase::FinishRound()
 	if (!RoundDefinition->bIsTutorial)
 	{
 		RoundsCleared = FMath::Max(RoundsCleared, GetCurrentRoundNumber());
+		if (IsLinearCampaign() && !IsEndlessRun())
+		{
+			const int32 Round = GetCurrentRoundNumber();
+			if (Round == CampaignClearsThisRun + 1) { ++CampaignClearsThisRun; }
+			if (auto* Instance = Cast<URLGameInstance>(GetGameInstance()))
+			{
+				const bool bFullRun = CampaignClearsThisRun == GetRoundCount();
+				Instance->GetPlayerRecord()->RecordClear(Round, bFullRun ? GetTotalRunElapsedSeconds() : 0.0);
+			}
+		}
 		if (ARLPlayerCharacter* Player = Cast<ARLPlayerCharacter>(
 			UGameplayStatics::GetPlayerCharacter(this, 0)))
 		{
@@ -1589,6 +1615,7 @@ void ARLGameModeBase::BindPlayerStats()
 	PlayerCharacter->OnParryChainChanged.AddUniqueDynamic(
 		this,
 		&ThisClass::HandleParryChainChanged);
+	PlayerCharacter->OnParryComboChanged.AddUniqueDynamic(this, &ThisClass::RecordParry);
 	BestParryCombo = FMath::Max(
 		BestParryCombo,
 		PlayerCharacter->GetParryComboCount());
@@ -1599,8 +1626,34 @@ void ARLGameModeBase::HandleParryChainChanged(int32 ParryChainCount)
 	BestParryCombo = FMath::Max(BestParryCombo, ParryChainCount);
 }
 
+void ARLGameModeBase::RecordParry(int32 Combo, int32 MultiCount, int32 Enhancement, bool bPerfect, bool bClose)
+{
+	// Combo resets, level changes and perfect rolls also broadcast, with no parried shots.
+	if (RunState != ERLRunState::PlayingRound || MultiCount <= 0) { return; }
+	if (auto* Instance = Cast<URLGameInstance>(GetGameInstance()))
+	{
+		auto* Record = Instance->GetPlayerRecord();
+		++Record->SuccessfulParries;
+		if (bPerfect) { ++Record->PerfectParries; }
+	}
+}
+
+void ARLGameModeBase::SaveRoundStats()
+{
+	if (auto* Instance = Cast<URLGameInstance>(GetGameInstance()))
+	{
+		if (auto* Record = Instance->GetPlayerRecord())
+		{
+			Record->PlaySeconds += FMath::Max(0.0, GetWorld()->GetTimeSeconds() - RoundStartTimeSeconds);
+			Record->BestCombo = FMath::Max(Record->BestCombo, BestParryCombo);
+			Instance->SavePlayerRecord();
+		}
+	}
+}
+
 void ARLGameModeBase::ResetRunRecord()
 {
+	CampaignClearsThisRun = 0;
 	RunStartTimeSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
 	RunEndTimeSeconds = 0.0f;
 	RoundsCleared = 0;
@@ -1614,6 +1667,7 @@ void ARLGameModeBase::SetRunState(ERLRunState NewState)
 		return;
 	}
 
+	if (RunState == ERLRunState::PlayingRound) { SaveRoundStats(); }
 	RunState = NewState;
 	if (RunState != ERLRunState::PlayingRound) { bWaitingForChamberEntry = false; }
 	if (RunState != ERLRunState::AwaitingExit) { ChamberExit->CloseExit(); }
