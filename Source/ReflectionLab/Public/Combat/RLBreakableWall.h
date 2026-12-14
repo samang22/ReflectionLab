@@ -18,7 +18,7 @@ class REFLECTIONLAB_API ARLBreakableWall : public AActor
 public:
 	ARLBreakableWall();
 	void HitByNormalProjectile(const FVector& ImpactLocation);
-	void HitByExplosion(const FVector& ExplosionLocation);
+	virtual void HitByExplosion(const FVector& ExplosionLocation);
 	void RestoreHealth();
 	int32 GetRemainingHealth() const { return RemainingHealth; }
 	UStaticMeshComponent* GetWallMesh() const { return WallMesh; }

@@ -23,6 +23,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Ring Attack")
 	bool StartAttack();
+	bool StartAttackAtSpeed(float SpeedMultiplier);
 	void ActivateFromPool(const FTransform& Transform, AActor* NewOwner, APawn* NewInstigator,
 		URLRingAttackDataAsset* Data, bool bStartAutomatically);
 	void DeactivateForPool();

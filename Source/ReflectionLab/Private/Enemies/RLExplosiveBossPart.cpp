@@ -1,4 +1,5 @@
 #include "Enemies/RLExplosiveBossPart.h"
+#include "Enemies/RLEnemyCharacter.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -29,6 +30,15 @@ void ARLExplosiveBossPart::BeginPlay()
 UPrimitiveComponent* ARLExplosiveBossPart::GetCollisionComponent() const
 {
 	return PartCollision;
+}
+
+void ARLExplosiveBossPart::HitByExplosion(const FVector& ExplosionLocation)
+{
+	const auto* Boss = Cast<ARLEnemyCharacter>(GetOwner());
+	if (bEncounterActive && Boss && Boss->IsShieldEmitterActive())
+	{
+		Super::HitByExplosion(ExplosionLocation);
+	}
 }
 
 void ARLExplosiveBossPart::SetEncounterActive(bool bActive)

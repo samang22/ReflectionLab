@@ -717,8 +717,8 @@ msgstr "코어 노출 / 다가가 방망이로 공격하세요"
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(133)
 #: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(133)
 msgctxt "ReflectionLab,ExplosiveChamber"
-msgid "EXPLOSION  /  PARRY THE BLUE-LANE BOMBS"
-msgstr "폭발 / 파란 통로의 폭발탄을 패리하세요"
+msgid "EXPLOSION  /  PARRY THE BOSS'S BOMBS INTO ITS PARTS"
+msgstr "폭발 / 보스의 폭발탄을 패리해 부품을 파괴하세요"
 
 #. Key:	RhythmChamber
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(135)

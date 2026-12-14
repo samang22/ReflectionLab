@@ -14,6 +14,7 @@ public:
 	ARLExplosiveBossPart();
 	virtual UPrimitiveComponent* GetCollisionComponent() const override;
 	void SetEncounterActive(bool bActive);
+	virtual void HitByExplosion(const FVector& ExplosionLocation) override;
 
 protected:
 	virtual void BeginPlay() override;

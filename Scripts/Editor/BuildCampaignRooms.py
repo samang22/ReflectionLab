@@ -185,8 +185,6 @@ def author_room(index, room):
     if index == 0:
         for side in (-1, 1):
             box("BlastWing", (-550, 690 * side, 70), (680, 50, 140), yaw=side * 22)
-        marker("TurretSpawnPoint", 1120, 460, yaw=180)
-        floor_guide("ExplosiveShotLane", -310, 950, 460)
     elif index == 1:
         box("CentralCover", (530, 0, 90), (100, 1000, 180), tags=("Obstacle",))
         for side in (-1, 1):

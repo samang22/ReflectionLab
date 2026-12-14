@@ -71,8 +71,14 @@ bool ARLExpandingRingAttack::IsCombatActive() const
 
 bool ARLExpandingRingAttack::StartAttack()
 {
+	return StartAttackAtSpeed(1.f);
+}
+
+bool ARLExpandingRingAttack::StartAttackAtSpeed(float SpeedMultiplier)
+{
 	if ((bPoolManaged && !bPoolActive) || bActive || bFadingOut || !HasActorBegunPlay() || !IsCombatActive()) { return false; }
 	ActiveSettings = AttackData ? AttackData->Settings : FRLRingAttackSettings();
+	ActiveSettings.ExpansionSpeed *= SpeedMultiplier;
 	if (!FMath::IsFinite(ActiveSettings.StartRadius) ||
 		!FMath::IsFinite(ActiveSettings.ExpansionSpeed) || !FMath::IsFinite(ActiveSettings.RingThickness) ||
 		!FMath::IsFinite(ActiveSettings.AttackHeight) || !FMath::IsFinite(ActiveSettings.Damage) ||

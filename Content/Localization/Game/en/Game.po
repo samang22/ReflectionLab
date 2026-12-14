@@ -717,8 +717,8 @@ msgstr "CORE EXPOSED  /  GET CLOSE AND SWING"
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(133)
 #: Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(133)
 msgctxt "ReflectionLab,ExplosiveChamber"
-msgid "EXPLOSION  /  PARRY THE BLUE-LANE BOMBS"
-msgstr "EXPLOSION  /  PARRY THE BLUE-LANE BOMBS"
+msgid "EXPLOSION  /  PARRY THE BOSS'S BOMBS INTO ITS PARTS"
+msgstr "EXPLOSION  /  PARRY THE BOSS'S BOMBS INTO ITS PARTS"
 
 #. Key:	RhythmChamber
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp(135)
