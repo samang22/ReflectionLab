@@ -255,6 +255,24 @@ bool FRLPlayerRollTest::RunTest(const FString& Parameters)
 			Character->GetParryComponent()->TickComponent(0.016f, LEVELTICK_All, nullptr);
 			TestTrue(TEXT("The normal swing overlap damages the tutorial bat target"), PracticeHealth->GetCurrentHealth() < 20.0f);
 			TestFalse(TEXT("A real bat hit completes the practice"), PracticeEnemy->RequiresBatHit());
+			auto* BatParry = Character->GetParryComponent();
+			TestTrue(TEXT("Non-boss bat hit enables a fast swing"), BatParry->CanUseBatFollowUp());
+			TestFalse(TEXT("Bat hit skips cooldown"), BatParry->IsOnCooldown());
+			const float AfterFirstSwing = PracticeHealth->GetCurrentHealth();
+			Character->StartParry();
+			// The hit-stop timer finishes after the input tick. Sample the reserved swing at 60 Hz.
+			for (int32 Frame = 0; Frame < 8 && !BatParry->bBatFollowUpInProgress; ++Frame)
+			{
+				++GFrameCounter;
+				World->Tick(LEVELTICK_All, 1.f / 60.f);
+			}
+			TestTrue(TEXT("Immediate or buffered swing uses faster montage"), BatParry->bBatFollowUpInProgress);
+			BatParry->BeginParryWindow();
+			BatParry->TickComponent(0.016f, LEVELTICK_All, nullptr);
+			TestTrue(TEXT("Second bat strike deals damage"), PracticeHealth->GetCurrentHealth() < AfterFirstSwing);
+			TestTrue(TEXT("Second contact renews follow-up"), BatParry->CanUseBatFollowUp());
+			AdvanceWorld(14);
+			TestFalse(TEXT("Idle follow-up expires"), BatParry->CanUseBatFollowUp());
 			PracticeEnemy->ReturnToPool();
 		}
 		Character->SetPlayerState(nullptr);

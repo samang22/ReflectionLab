@@ -31,10 +31,14 @@ public:
 		URLParryFeedbackComponent* Feedback);
 	void Configure(const URLPlayerStatsDataAsset* PlayerStatsData);
 	bool TryStartParry();
+	void BeginAimInput();
+	void ReleaseAimInput();
+	const TArray<FVector>& GetAimPath() const { return AimPath; }
 	void BeginParryWindow();
 	void EndParryWindow();
 	void CancelParry(bool bDowngradeEnhancement);
-	bool IsAttemptInProgress() const { return bParryAttemptInProgress; }
+	void ResetForRetry();
+	bool IsAttemptInProgress() const { return bParryAttemptInProgress || !HeldShots.IsEmpty(); }
 	bool IsActive() const { return bParryActive; }
 	bool IsOnCooldown() const { return bParryOnCooldown; }
 	FRLParryViewState GetViewState() const;
@@ -51,22 +55,41 @@ protected:
 	TObjectPtr<UAnimMontage> MirroredParryMontage;
 
 private:
+	friend class FRLTutorialRewardTest;
+	friend class FRLPlayerRollTest;
+	struct FHeldShot
+	{
+		TWeakObjectPtr<ARLProjectile> Shot;
+		uint64 Serial;
+		FVector Direction;
+		float Speed;
+		float Offset;
+	};
+	TArray<FHeldShot> HeldShots;
+	TArray<FVector> AimPath;
+	double PressedAt = -1.;
+	float PreviousDilation = 1.f;
+	bool bAiming = false;
+	void HoldReturn(ARLProjectile* Shot, const FVector& Direction);
+	void UpdateAim();
+	void BuildAimPath(const FVector& Start, const FVector& Direction, float Radius);
+	void FinishAim(bool bDiscard);
 	FGuid ParryAttemptId;
 	float ParryAnimationStartTime = 0.08f;
 	bool CanParry() const;
 	void UpdateParry();
 	bool IsProjectileWithinParryArc(const ARLProjectile* Projectile) const;
-	bool TryStrikeNearbyEnemies(APawn& Player, const ARLEnemyCharacter* ChamberBoss) const;
+	bool TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss) const;
 	bool TryParryProjectile(ARLProjectile* Projectile, int32 ResultingCombo,
 		bool& bOutPerfectParry, bool& bOutCloseRangeParry);
 	void SpawnAdditionalReflectedProjectiles(ARLProjectile* SourceProjectile,
 		const TArray<FVector>& SplitDirections, const FRLProjectileReflectionParams& ReflectionParams,
 		float IncomingExplosiveSpeed);
-	void EndParry(bool bSucceeded, bool bBossFollowUp = false, bool bPerfectParry = false);
+	void EndParry(bool bSucceeded, bool bBatFollowUp = false, bool bPerfectParry = false);
 	void ResetParryCooldown();
 	void ResetParryChain();
-	bool CanUseBossFollowUp() const;
-	void ClearBossFollowUp();
+	bool CanUseBatFollowUp() const;
+	void ClearBatFollowUp();
 	UPROPERTY(Transient)
 	TObjectPtr<URLParryProgressionComponent> ProgressionComponent;
 	UPROPERTY(Transient)
@@ -81,8 +104,8 @@ private:
 	bool bParryActive = false;
 	bool bParryOnCooldown = false;
 	bool bPlayMirroredParryNext = false;
-	bool bBossFollowUpReady = false;
-	bool bBossFollowUpInProgress = false;
-	double BufferedBossSwingUntil = -1.0;
+	double BatFollowUpUntil = -1.0;
+	bool bBatFollowUpInProgress = false;
+	double BufferedBatSwingUntil = -1.0;
 };
 

@@ -19,6 +19,7 @@ public:
 	void Configure(const URLPlayerStatsDataAsset* Stats);
 	void RegisterSuccess(const FRLParryResult& Result);
 	void ResetParryChain();
+	void ResetForRetry();
 	void ExtendChainOnDodge();
 	void ConsumeOverdriveEnhancement();
 	void DowngradeParryEnhancement();

@@ -19,6 +19,7 @@ public:
 	void SetPlayerStats(URLPlayerStatsDataAsset* Stats) { PlayerStatsData = Stats; }
 	bool TryStartRoll(const FVector& Direction);
 	void StopRoll();
+	void ResetCooldown() { NextRollTime = 0.0; }
 	bool TryRewardPerfectDodge();
 	bool IsRolling() const { return bRolling; }
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;

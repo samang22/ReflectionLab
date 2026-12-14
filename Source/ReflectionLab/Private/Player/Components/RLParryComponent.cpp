@@ -19,9 +19,10 @@
 
 namespace
 {
-	constexpr float BossFollowUpPlayRate = 1.3f;
-	constexpr float BossFollowUpBlendTime = 0.04f;
-	constexpr double BossFollowUpBufferSeconds = 0.1;
+	constexpr float BatFollowUpPlayRate = 1.3f;
+	constexpr float BatFollowUpBlendTime = 0.04f;
+	constexpr double BatFollowUpWindowSeconds = 0.6;
+	constexpr double BatFollowUpBufferSeconds = 0.1;
 }
 
 URLParryComponent::URLParryComponent()
@@ -124,32 +125,34 @@ void URLParryComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!HeldShots.IsEmpty()) { UpdateAim(); return; }
 	if (bParryActive && CanParry())
 	{
 		UpdateParry();
 		return;
 	}
-	if (!bBossFollowUpReady) { return; }
-	if (!CanParry() || !CanUseBossFollowUp())
+	if (BatFollowUpUntil < 0.0) { return; }
+	if (!CanParry() || !CanUseBatFollowUp())
 	{
-		ClearBossFollowUp();
+		ClearBatFollowUp();
 		return;
 	}
-	if (BufferedBossSwingUntil < 0.0) { return; }
-	if (GetWorld()->GetRealTimeSeconds() > BufferedBossSwingUntil)
+	if (BufferedBatSwingUntil < 0.0) { return; }
+	if (GetWorld()->GetRealTimeSeconds() > BufferedBatSwingUntil)
 	{
-		BufferedBossSwingUntil = -1.0;
+		BufferedBatSwingUntil = -1.0;
 		return;
 	}
 	if (!FeedbackComponent->IsHitStopActive() && !bParryOnCooldown)
 	{
-		BufferedBossSwingUntil = -1.0;
+		BufferedBatSwingUntil = -1.0;
 		TryStartParry();
 	}
 }
 
 void URLParryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	FinishAim(true);
 	SetComponentTickEnabled(false);
 	if (UWorld* World = GetWorld())
 	{
@@ -163,9 +166,17 @@ void URLParryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void URLParryComponent::ResetForRetry()
+{
+	CancelParry(false);
+	GetWorld()->GetTimerManager().ClearTimer(ParryCooldownTimerHandle);
+	ResetParryCooldown();
+}
+
 void URLParryComponent::CancelParry(bool bDowngradeEnhancement)
 {
-	ClearBossFollowUp();
+	FinishAim(true);
+	ClearBatFollowUp();
 	if (bParryAttemptInProgress || bParryActive)
 	{
 		EndParry(false);
@@ -183,32 +194,31 @@ void URLParryComponent::ResetParryChain()
 	ProgressionComponent->ResetParryChain();
 }
 
-bool URLParryComponent::CanUseBossFollowUp() const
+bool URLParryComponent::CanUseBatFollowUp() const
 {
-	const auto* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ARLGameModeBase>() : nullptr;
-	return bBossFollowUpReady && Mode && Mode->IsChamberBossExposed();
+	return GetWorld() && GetWorld()->GetRealTimeSeconds() <= BatFollowUpUntil;
 }
 
-void URLParryComponent::ClearBossFollowUp()
+void URLParryComponent::ClearBatFollowUp()
 {
-	if (bBossFollowUpReady && !bParryActive) { SetComponentTickEnabled(false); }
-	bBossFollowUpReady = false;
-	BufferedBossSwingUntil = -1.0;
+	if (BatFollowUpUntil >= 0.0 && !bParryActive && HeldShots.IsEmpty()) { SetComponentTickEnabled(false); }
+	BatFollowUpUntil = -1.0;
+	BufferedBatSwingUntil = -1.0;
 }
 
 bool URLParryComponent::TryStartParry()
 {
-	if (!CanParry() || bParryAttemptInProgress || !GetWorld())
+	if (!CanParry() || IsAttemptInProgress() || !GetWorld())
 	{
 		return false;
 	}
-	const bool bFastFollowUp = CanUseBossFollowUp();
-	if (!bFastFollowUp) { ClearBossFollowUp(); }
+	const bool bFastFollowUp = CanUseBatFollowUp();
+	if (!bFastFollowUp) { ClearBatFollowUp(); }
 	if (bParryOnCooldown || (bFastFollowUp && FeedbackComponent->IsHitStopActive()))
 	{
 		if (bFastFollowUp)
 		{
-			BufferedBossSwingUntil = GetWorld()->GetRealTimeSeconds() + BossFollowUpBufferSeconds;
+			BufferedBatSwingUntil = GetWorld()->GetRealTimeSeconds() + BatFollowUpBufferSeconds;
 		}
 		return false;
 	}
@@ -232,8 +242,8 @@ bool URLParryComponent::TryStartParry()
 	const float StartTime = FMath::Clamp(ParryAnimationStartTime, 0.0f,
 		FMath::Max(0.0f, MontageToPlay->GetPlayLength() - KINDA_SMALL_NUMBER));
 	const float MontageDuration = bFastFollowUp
-		? AnimInstance->Montage_PlayWithBlendIn(MontageToPlay, FAlphaBlendArgs(BossFollowUpBlendTime),
-			BossFollowUpPlayRate, EMontagePlayReturnType::Duration, StartTime)
+		? AnimInstance->Montage_PlayWithBlendIn(MontageToPlay, FAlphaBlendArgs(BatFollowUpBlendTime),
+			BatFollowUpPlayRate, EMontagePlayReturnType::Duration, StartTime)
 		: AnimInstance->Montage_Play(MontageToPlay, 1.0f, EMontagePlayReturnType::Duration, StartTime);
 	if (MontageDuration <= 0.0f)
 	{
@@ -241,9 +251,9 @@ bool URLParryComponent::TryStartParry()
 		return false;
 	}
 
-	ClearBossFollowUp();
+	ClearBatFollowUp();
 	bParryAttemptInProgress = true;
-	bBossFollowUpInProgress = bFastFollowUp;
+	bBatFollowUpInProgress = bFastFollowUp;
 	ParryAttemptId = FGuid::NewGuid();
 	FeedbackComponent->PlayParrySwingSound();
 	OnStateChanged.Broadcast();
@@ -278,7 +288,7 @@ void URLParryComponent::EndParryWindow()
 		return;
 	}
 	// The outgoing montage can end its notify after the next montage has started.
-	if (bBossFollowUpInProgress && !bParryActive) { return; }
+	if (bBatFollowUpInProgress && !bParryActive) { return; }
 
 	EndParry(false);
 }
@@ -325,7 +335,7 @@ void URLParryComponent::UpdateParry()
 	}
 
 	auto* Mode = World->GetAuthGameMode<ARLGameModeBase>();
-	const auto* ChamberBoss = Mode ? Mode->GetChamberBoss() : nullptr;
+	auto* ChamberBoss = Mode ? Mode->GetChamberBoss() : nullptr;
 	auto& Player = *CastChecked<ACharacter>(GetOwner());
 	FHitResult BatHit;
 	const bool bHitBoss = Mode && Mode->TryStrikeChamberBoss(&Player, BatHit);
@@ -335,7 +345,11 @@ void URLParryComponent::UpdateParry()
 	}
 	const bool bHitEnemy = (!Mode || Mode->GetRunState() == ERLRunState::PlayingRound) &&
 		TryStrikeNearbyEnemies(Player, ChamberBoss);
-	const bool bBossFollowUp = bHitBoss && Mode->IsChamberBossExposed();
+	const bool bBatHit = bHitBoss || bHitEnemy;
+	if (bBatHit)
+	{
+		FeedbackComponent->PlayBatImpactSound();
+	}
 	if (ParriedProjectileCount > 0)
 	{
 		const FRLParryResult Result{ParriedProjectileCount, bPerfectParry, bCloseRangeParry, bOverdrive};
@@ -343,25 +357,20 @@ void URLParryComponent::UpdateParry()
 		ProgressionComponent->RegisterSuccess(Result);
 		FeedbackComponent->PlayParryImpactSound(ParrySoundLocation, ProgressionComponent->GetEnhancementLevel(), bPerfectParry);
 		FeedbackComponent->TriggerParryHitStop(bPerfectParry, bOverdrive);
-		EndParry(true, false, bPerfectParry);
+		EndParry(true, bBatHit, bPerfectParry);
 		if (bOverdrive)
 		{
 			ProgressionComponent->ConsumeOverdriveEnhancement();
 		}
 	}
-	else if (bHitBoss || bHitEnemy)
+	else if (bBatHit)
 	{
 		FeedbackComponent->TriggerParryHitStop(false, false);
-		EndParry(true, bBossFollowUp);
-	}
-	if (bBossFollowUp)
-	{
-		bBossFollowUpReady = true;
-		SetComponentTickEnabled(true);
+		EndParry(true, true);
 	}
 }
 
-bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, const ARLEnemyCharacter* ChamberBoss) const
+bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss) const
 {
 	if (BatStrikeDamage <= 0.0f || !Player.IsPlayerControlled()) { return false; }
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrikeTargets), false, &Player);
@@ -370,6 +379,11 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, const ARLEnemyChar
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ARLEnemyCharacter::BatStrikeRange), Query);
 
 	TArray<ARLEnemyCharacter*, TInlineAllocator<8>> Targets;
+	// The exposed R01 optic is WorldDynamic, so a pawn-only overlap misses its outer edge.
+	if (IsValid(ChamberBoss) && !ChamberBoss->RequiresBatHit() && ChamberBoss->GetBatTargetRadius() > 0.f)
+	{
+		Targets.Add(ChamberBoss);
+	}
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		auto* Enemy = Cast<ARLEnemyCharacter>(Overlap.GetActor());
@@ -515,6 +529,7 @@ bool URLParryComponent::TryParryProjectile(
 		return false;
 	}
 	SpawnAdditionalReflectedProjectiles(Projectile, SplitDirections, ReflectionParams, IncomingExplosiveSpeed);
+	HoldReturn(Projectile, SplitDirections[0]);
 	bOutPerfectParry = bPerfectParry;
 	bOutCloseRangeParry = bCloseRangeParry;
 
@@ -571,10 +586,11 @@ void URLParryComponent::SpawnAdditionalReflectedProjectiles(
 				SplitProjectile->ReturnToPool();
 			}
 		}
+		else { HoldReturn(SplitProjectile, SplitDirection); }
 	}
 }
 
-void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp, bool bPerfectParry)
+void URLParryComponent::EndParry(bool bSucceeded, bool bBatFollowUp, bool bPerfectParry)
 {
 	if (!bParryAttemptInProgress && !bParryActive)
 	{
@@ -583,8 +599,8 @@ void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp, bool bPerf
 
 	bParryAttemptInProgress = false;
 	bParryActive = false;
-	bBossFollowUpInProgress = false;
-	SetComponentTickEnabled(false);
+	bBatFollowUpInProgress = false;
+	SetComponentTickEnabled(!HeldShots.IsEmpty());
 	GetWorld()->GetTimerManager().ClearTimer(ParryAttemptTimerHandle);
 
 	if (!bSucceeded)
@@ -597,7 +613,13 @@ void URLParryComponent::EndParry(bool bSucceeded, bool bBossFollowUp, bool bPerf
 		bPlayMirroredParryNext = !bPlayMirroredParryNext;
 	}
 
-	const float CooldownDuration = bBossFollowUp ? 0.0f : bSucceeded
+	// A damaging bat contact earns one fast swing, even if the same swing also parried a shot.
+	if (bBatFollowUp)
+	{
+		BatFollowUpUntil = GetWorld()->GetRealTimeSeconds() + BatFollowUpWindowSeconds;
+		SetComponentTickEnabled(true);
+	}
+	const float CooldownDuration = bBatFollowUp ? 0.0f : bSucceeded
 		? Stats.SuccessfulParryCooldown
 		: Stats.ReflectionCooldown;
 

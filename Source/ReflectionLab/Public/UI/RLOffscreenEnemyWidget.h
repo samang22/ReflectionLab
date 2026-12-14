@@ -40,5 +40,6 @@ private:
 		bool bExit;
 	};
 
+	TArray<FVector2D> AimPath;
 	TArray<FDirectionIndicator> Indicators;
 };

@@ -32,7 +32,8 @@ public:
 	void ClearParrySuccessIndicator();
 	void PlayParrySwingSound() const;
 	void PlayParryImpactSound(const FVector& SoundLocation, int32 EnhancementLevel, bool bPerfectParry);
-	void PlayBatHit(const FVector& Location) const;
+	void PlayBatHit(const FVector& Location);
+	void PlayBatImpactSound() const;
 	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive);
 	bool IsHitStopActive() const { return bParryHitStopActive; }
 	void RestoreTimeDilation();
@@ -74,6 +75,20 @@ protected:
 	TObjectPtr<USoundBase> ParryImpactSound;
 
 private:
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit")
+	TObjectPtr<USoundBase> BatImpactSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit", meta = (ClampMin = "0.0"))
+	float BatImpactVolume = 0.85f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit")
+	TObjectPtr<UMaterialInterface> BatImpactMaterial;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> BatFlashes;
+
+	void ShowBatFlash(const FVector& Location);
+
 	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit")
 	TObjectPtr<UParticleSystem> BatHitSparks;
 

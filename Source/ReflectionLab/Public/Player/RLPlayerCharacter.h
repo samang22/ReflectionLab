@@ -68,6 +68,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Player|Health")
 	bool IsDead() const;
+	bool ReviveAtCheckpoint(const FTransform& Entry, float Health);
+	bool ReviveAtBossEntry(const FTransform& Entry, float Health) { return ReviveAtCheckpoint(Entry, Health); }
 	bool IsInvincibilityEnabled() const { return bInvincibilityEnabled; }
 	void ToggleInvincibility() { bInvincibilityEnabled = !bInvincibilityEnabled; }
 

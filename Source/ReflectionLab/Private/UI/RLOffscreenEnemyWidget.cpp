@@ -9,6 +9,8 @@
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Rendering/DrawElementTypes.h"
+#include "Player/RLPlayerCharacter.h"
+#include "Player/Components/RLParryComponent.h"
 #include "Widgets/SWidget.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -51,6 +53,7 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	Indicators.Reset();
+	AimPath.Reset();
 	// Positions change as the camera moves, even when the widget layout is cached.
 	if (const TSharedPtr<SWidget> SlateWidget = GetCachedWidget())
 	{
@@ -79,6 +82,15 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	}
 
 	const FVector2D PixelToLocal(Size.X / ViewportWidth, Size.Y / ViewportHeight);
+	if (const auto* Player = Cast<ARLPlayerCharacter>(PlayerController->GetPawn()))
+	{
+		for (const FVector& Point : Player->GetParryComponent()->GetAimPath())
+		{
+			FVector2D Screen;
+			if (!PlayerController->ProjectWorldLocationToScreen(Point, Screen, true)) { break; }
+			AimPath.Add(Screen * PixelToLocal);
+		}
+	}
 	const float Margin = FMath::Max(EdgeMargin, ArrowSize + 4.0f);
 	auto AddIndicator = [&](const FVector& Target, bool bExit)
 	{
@@ -158,6 +170,18 @@ int32 URLOffscreenEnemyWidget::NativePaint(
 		FSlateDrawElement::MakeLines(OutDrawElements, BaseLayer + 1,
 			AllottedGeometry.ToPaintGeometry(), ArrowPoints,
 			ESlateDrawEffect::None, Color, true, ArrowThickness);
+	}
+	if (AimPath.Num() >= 2)
+	{
+		for (int32 i = 1; i < AimPath.Num(); ++i)
+		{
+			const TArray<FVector2D> Segment = {AimPath[i - 1], AimPath[i]};
+			FSlateDrawElement::MakeLines(OutDrawElements, BaseLayer + 2, AllottedGeometry.ToPaintGeometry(),
+				Segment, ESlateDrawEffect::None, FLinearColor(0.f, 0.03f, 0.06f, 0.75f), true, 5.f);
+			FSlateDrawElement::MakeLines(OutDrawElements, BaseLayer + 3, AllottedGeometry.ToPaintGeometry(),
+				Segment, ESlateDrawEffect::None, i == 1 ? FLinearColor::White : FLinearColor(0.04f, 1.f, 0.88f), true, 2.f);
+		}
+		return BaseLayer + 3;
 	}
 	return Indicators.IsEmpty() ? BaseLayer : BaseLayer + 1;
 }

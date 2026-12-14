@@ -257,6 +257,21 @@ void ARLPlayerCharacter::Die_Implementation()
 	UE_LOG(LogTemp, Display, TEXT("Player died."));
 }
 
+bool ARLPlayerCharacter::ReviveAtCheckpoint(const FTransform& Entry, float Health)
+{
+	if (!IsDead() || Health <= 0.f) { return false; }
+	auto* Movement = GetCharacterMovement();
+	Movement->StopMovementImmediately();
+	if (!TeleportTo(Entry.GetLocation(), Entry.Rotator(), false, true)) { return false; }
+	DodgeRollComponent->ResetCooldown();
+	ParryComponent->ResetForRetry();
+	ParryProgressionComponent->ResetForRetry();
+	HealthComponent->InitializeHealth(GetMaxHealth(), Health);
+	SetActorEnableCollision(true);
+	Movement->SetMovementMode(MOVE_Walking);
+	return true;
+}
+
 void ARLPlayerCharacter::StartRoll(const FVector& Direction)
 {
 	if (IsDead() || IsInHitRecovery() || ParryComponent->IsAttemptInProgress() || IsParryActive())

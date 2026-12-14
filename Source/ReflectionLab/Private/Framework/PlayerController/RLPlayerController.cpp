@@ -19,6 +19,7 @@
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/RLPlayerCharacter.h"
+#include "Player/Components/RLParryComponent.h"
 #include "UI/RLParryComboWidget.h"
 #include "UI/RLPlayerHealthWidget.h"
 #include "UI/RLRunStatusWidget.h"
@@ -157,6 +158,7 @@ void ARLPlayerController::OpenPauseMenu()
 		UE_LOG(LogTemp, Warning, TEXT("Could not pause the game."));
 		return;
 	}
+	ReleaseParry();
 	bPauseMenuVisible = true;
 	if (!PauseMenuWidget->IsInViewport()) { PauseMenuWidget->AddToViewport(200); }
 	PauseMenuWidget->ShowMenu(GameMode->CanReturnToMainMenu());
@@ -398,6 +400,8 @@ void ARLPlayerController::SetupInputComponent()
 			ETriggerEvent::Started,
 			this,
 			&ThisClass::ActivateParry);
+		EnhancedInputComponent->BindAction(ReflectAction, ETriggerEvent::Completed, this, &ThisClass::ReleaseParry);
+		EnhancedInputComponent->BindAction(ReflectAction, ETriggerEvent::Canceled, this, &ThisClass::ReleaseParry);
 	}
 }
 
@@ -498,7 +502,13 @@ void ARLPlayerController::ActivateParry()
 	if (ARLPlayerCharacter* PlayerCharacter = Cast<ARLPlayerCharacter>(GetPawn()))
 	{
 		PlayerCharacter->StartParry();
+		PlayerCharacter->GetParryComponent()->BeginAimInput();
 	}
+}
+
+void ARLPlayerController::ReleaseParry()
+{
+	if (auto* CharacterOwner = Cast<ARLPlayerCharacter>(GetPawn())) { CharacterOwner->GetParryComponent()->ReleaseAimInput(); }
 }
 
 void ARLPlayerController::UpdateAimRotation()

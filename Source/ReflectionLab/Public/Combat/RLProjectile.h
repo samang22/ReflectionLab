@@ -124,7 +124,9 @@ public:
 	float GetBaseSpeed() const { return ProjectileSpeed; }
 	float GetTravelSpeed() const;
 	float GetLifetimeSeconds() const { return LifeSeconds; }
-	float GetMirrorGrowthMultiplier() const { return 1.0f + 0.1f * MirrorRicochets; }
+	int32 GetPlayerRicochets() const;
+	UProjectileMovementComponent* GetProjectileMovement() const { return ProjectileMovement; }
+	float GetMirrorGrowthMultiplier() const;
 	void NotifyPracticeRicochetHit(APawn& Target) const;
 	float GetDamageAmount() const { return DamageAmount * GetReflectionDamageMultiplier() * GetMirrorGrowthMultiplier(); }
 	float GetReflectionDamageMultiplier() const { return bIsReflected ? ReflectionState.DamageMultiplier : 1.0f; }
@@ -145,7 +147,12 @@ public:
 		return AttemptId.IsValid() && ReflectionState.BlockedParryAttemptId == AttemptId;
 	}
 	void SetProjectileOwnerAndIgnore(AActor* NewOwner);
+	DECLARE_DELEGATE_RetVal_TwoParams(bool, FMirrorSeed, ARLProjectileMirrorWall&, const FHitResult&);
+	FMirrorSeed OnMirrorSeed;
+	DECLARE_DELEGATE_OneParam(FFanCounter, APawn&);
+	void SetFanCounter(const TSharedPtr<FFanCounter>& Counter) { FanCounter = Counter; }
 	void SetProjectileSpeed(float NewSpeed, const FVector& Direction);
+	void SetAimHeld(bool bHeld);
 	void CopyLaunchOrigin(const ARLProjectile& Source);
 	bool WasLaunchedBy(const AActor* Shooter) const;
 	bool GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const;
@@ -241,8 +248,7 @@ private:
 	TWeakObjectPtr<AActor> LaunchOrigin;
 	uint64 LaunchOriginSerial = 0;
 	uint64 LaunchSerial = 0;
-	int32 MirrorRicochets = 0;
-	TWeakObjectPtr<ARLProjectileMirrorWall> LastPlayerMirror;
+	TSharedPtr<FFanCounter> FanCounter;
 	bool bBossRallyShot = false;
 	FGuid LastPlayerParryAttempt;
 	UPROPERTY(VisibleAnywhere, Category="Projectile|Components")

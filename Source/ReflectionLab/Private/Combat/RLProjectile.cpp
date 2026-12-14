@@ -173,8 +173,8 @@ void ARLProjectile::ActivateProjectile(
 	APawn* NewInstigator)
 {
 	++LaunchSerial;
-	MirrorRicochets = 0;
-	LastPlayerMirror.Reset();
+	OnMirrorSeed.Unbind();
+	FanCounter.Reset();
 	LaunchOrigin = NewOwner;
 	const auto* EnemyOrigin = Cast<ARLEnemyCharacter>(NewOwner);
 	LaunchOriginSerial = EnemyOrigin ? EnemyOrigin->GetPoolActivationSerial() : 0;
@@ -187,7 +187,7 @@ void ARLProjectile::ActivateProjectile(
 	bIsReflected = false;
 	bIsFadingOut = false;
 	bCanBeReflected = true;
-	FieldResponse->ResetForActivation(SpawnTransform.GetLocation());
+	FieldResponse->BeginLaunch(SpawnTransform.GetLocation());
 	SpecialComponent->ResetRuntimeState();
 	RallyComponent->ResetRuntimeState(ProjectileSpeed);
 	VisualComponent->ResetRuntimeState();
@@ -331,7 +331,7 @@ bool ARLProjectile::Reflect(
 		return false;
 	}
 	AActor* OriginalOwner = GetOwner();
-	LastPlayerMirror.Reset();
+	FieldResponse->ClearPlayerBanks();
 	APawn* OriginalInstigator = GetInstigator();
 	const bool bShouldSpawnParryFragments = SpecialComponent->SplitsOnParry();
 
@@ -364,6 +364,7 @@ bool ARLProjectile::Reflect(
 	SetActorRotation(ReflectedDirection.Rotation());
 	ProjectileMovement->StopMovementImmediately();
 	ProjectileMovement->InitialSpeed = ReflectedSpeed;
+	OnMirrorSeed.Unbind();
 	ProjectileMovement->MaxSpeed = ReflectedSpeed;
 	ProjectileMovement->Velocity = ReflectedDirection * ReflectedSpeed;
 	ProjectileMovement->Activate(true);
@@ -413,6 +414,14 @@ bool ARLProjectile::Reflect(
 		&ThisClass::ReturnToPool,
 		bBossRallyShot ? 5.0f : FMath::Max(0.1f, LifeSeconds),
 		false);
+	// All five pellets share one counter. A normal return only drops this pellet's claim.
+	auto Counter = MoveTemp(FanCounter);
+	if (ReflectionParams.bPerfectParry && Counter && Counter->IsBound())
+	{
+		FFanCounter Trigger = MoveTemp(*Counter);
+		Counter->Unbind();
+		Trigger.ExecuteIfBound(*NewInstigator);
+	}
 	if (bShouldSpawnParryFragments)
 	{
 		SpecialComponent->SpawnParrySplitFragments(OriginalOwner, OriginalInstigator, NewOwner, ReflectionParams.ParryAttemptId);
@@ -481,6 +490,8 @@ void ARLProjectile::DeactivateForPool()
 	const bool bWasActive = bIsActive;
 	bIsActive = false;
 	if (bWasActive) { FeedbackComponent->PlayPoolReturnEffect(ProjectileMesh); }
+	OnMirrorSeed.Unbind();
+	FanCounter.Reset();
 	LaunchOrigin.Reset();
 	LaunchOriginSerial = 0;
 	bBossRallyShot = false;
@@ -516,11 +527,7 @@ void ARLProjectile::DeactivateForPool()
 	ProjectileMovement->Deactivate();
 	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	CollisionComponent->ClearMoveIgnoreActors();
-	if (MirrorRicochets > 0)
-	{
-		SetActorScale3D(GetActorScale3D() / GetMirrorGrowthMultiplier());
-		MirrorRicochets = 0;
-	}
+	FieldResponse->RemoveMirrorGrowth(*this);
 	SetActorHiddenInGame(true);
 	SetOwner(nullptr);
 	SetInstigator(nullptr);
@@ -612,7 +619,7 @@ bool ARLProjectile::ReturnFromBossRally(APawn& Boss, const FVector& Direction, f
 
 void ARLProjectile::RestoreHostileOwnership(APawn& NewOwner)
 {
-	LastPlayerMirror.Reset();
+	FieldResponse->ClearPlayerBanks();
 	SetProjectileOwnerAndIgnore(&NewOwner);
 	SetInstigator(&NewOwner);
 	bIsReflected = false;
@@ -627,6 +634,22 @@ float ARLProjectile::GetTravelSpeed() const
 	const float CurrentSpeed = ProjectileMovement->Velocity.Size();
 	// A paused bomb keeps its last configured travel speed.
 	return CurrentSpeed > UE_SMALL_NUMBER ? CurrentSpeed : ProjectileMovement->InitialSpeed;
+}
+
+void ARLProjectile::SetAimHeld(bool bHeld)
+{
+	if (bHeld)
+	{
+		GetWorldTimerManager().PauseTimer(LifetimeTimerHandle);
+		CollisionComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ProjectileMovement->Deactivate();
+	}
+	else
+	{
+		GetWorldTimerManager().UnPauseTimer(LifetimeTimerHandle);
+		ProjectileMovement->Activate();
+		CollisionComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
 }
 
 void ARLProjectile::SetProjectileSpeed(float NewSpeed, const FVector& Direction)
@@ -649,12 +672,27 @@ void ARLProjectile::SetProjectileSpeed(float NewSpeed, const FVector& Direction)
 	ProjectileMovement->UpdateComponentVelocity();
 }
 
+int32 ARLProjectile::GetPlayerRicochets() const
+{
+	return FieldResponse->GetPlayerRicochets();
+}
+
+float ARLProjectile::GetMirrorGrowthMultiplier() const
+{
+	return FieldResponse->GetMirrorGrowthMultiplier();
+}
+
 void ARLProjectile::NotifyPracticeRicochetHit(APawn& Target) const
 {
-	if (IsReflected() && LastPlayerMirror.IsValid())
-	{
-		LastPlayerMirror->OnPracticeHit.ExecuteIfBound(*LastPlayerMirror.Get(), Target);
-	}
+	if (IsReflected()) { FieldResponse->NotifyPracticeHit(Target); }
+}
+
+static APawn* GetReflectingShieldOwner(AActor* Actor, UPrimitiveComponent* Surface)
+{
+	if (!Surface) { return nullptr; }
+	if (Surface->ComponentHasTag(TEXT("RL.FixedGuard"))) { return Cast<APawn>(Actor); }
+	auto* Boss = Cast<ARLDirectionalShieldBoss>(Actor);
+	return Boss && Boss->IsFrontalShield(Surface) ? Boss : nullptr;
 }
 
 void ARLProjectile::HandleProjectileBounce(const FHitResult& Hit, const FVector& ImpactVelocity)
@@ -663,20 +701,20 @@ void ARLProjectile::HandleProjectileBounce(const FHitResult& Hit, const FVector&
 	APawn* HostileOwner = nullptr;
 	if (auto* Mirror = Cast<ARLProjectileMirrorWall>(Hit.GetActor()))
 	{
-		if (Hit.IsValidBlockingHit() && FVector::DotProduct(ImpactVelocity, Hit.ImpactNormal) < 0.0)
-		{
-			const FVector BaseScale = GetActorScale3D() / GetMirrorGrowthMultiplier();
-			++MirrorRicochets;
-			SetActorScale3D(BaseScale * GetMirrorGrowthMultiplier());
-			HostileOwner = Mirror->GetPossessor();
-			if (IsReflected()) { LastPlayerMirror = Mirror; }
-		}
+		HostileOwner = FieldResponse->ApplyMirrorBounce(*Mirror, Hit, ImpactVelocity, *ProjectileMovement, IsReflected());
 	}
-	else if (auto* Boss = Cast<ARLDirectionalShieldBoss>(Hit.GetActor()); Boss && Boss->IsFrontalShield(Hit.GetComponent()))
+	else
 	{
-		HostileOwner = Boss;
+		HostileOwner = GetReflectingShieldOwner(Hit.GetActor(), Hit.GetComponent());
 	}
 	if (!IsReflected() || !HostileOwner) { return; }
+	if (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("RL.FixedGuard")))
+	{
+		const float Speed = ImpactVelocity.Size() * 1.3f;
+		ProjectileMovement->MaxSpeed = Speed;
+		ProjectileMovement->Velocity = ProjectileMovement->Velocity.GetSafeNormal() * Speed;
+		ProjectileMovement->UpdateComponentVelocity();
+	}
 	RestoreHostileOwnership(*HostileOwner);
 	VisualComponent->ResetRuntimeState();
 	VisualComponent->UpdateProjectileMaterial();
@@ -708,13 +746,20 @@ void ARLProjectile::HandleProjectileHit(
 			ReturnToPool();
 			return;
 		}
+		if (Hit.IsValidBlockingHit() && !IsReflected() && OnMirrorSeed.IsBound()
+			&& OnMirrorSeed.Execute(*Mirror, Hit))
+		{
+			ProjectileMovement->bShouldBounce = false;
+			ReturnToPool();
+			return;
+		}
 		// SafeMove emits this hit before ProjectileMovement handles its remaining
 		// substep. Let the engine reflect and sweep the rest, preserving ownership.
 		Mirror->ConfigureBounce(ProjectileMovement);
 		if (IsReflected() && Hit.bBlockingHit) { Mirror->PlayRicochetFeedback(Hit, ProjectileMovement->Velocity); }
 		return;
 	}
-	if (const auto* Boss = Cast<ARLDirectionalShieldBoss>(OtherActor); Boss && Boss->IsFrontalShield(OtherComponent))
+	if (GetReflectingShieldOwner(OtherActor, OtherComponent))
 	{
 		constexpr int32 ShieldBounceLimit = 4;
 		if (!bIsActive || bIsFadingOut || !IsReflected() || !FieldResponse->TryConsumeMirrorBounce(ShieldBounceLimit))

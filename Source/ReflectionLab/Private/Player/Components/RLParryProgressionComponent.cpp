@@ -68,6 +68,13 @@ void URLParryProgressionComponent::ExtendChainOnDodge()
 	OnParryComboChanged.Broadcast(ParryChainCount, 0, ParryEnhancementLevel, false, false);
 }
 
+void URLParryProgressionComponent::ResetForRetry()
+{
+	ResetParryChain();
+	EnhancementComboProgress = 0;
+	SetParryEnhancementLevel(1);
+}
+
 void URLParryProgressionComponent::ResetParryChain()
 {
 	if (ParryChainCount == 0)

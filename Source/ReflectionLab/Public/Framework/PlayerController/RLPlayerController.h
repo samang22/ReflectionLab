@@ -54,6 +54,7 @@ private:
 	void MoveRight();
 	void Move(const FVector2D& Direction);
 	void ActivateParry();
+	void ReleaseParry();
 	void ActivateRoll();
 	void UpdateAimRotation();
 	void RestoreGameplayInputMode();

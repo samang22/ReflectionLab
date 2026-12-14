@@ -1,4 +1,5 @@
 #include "Player/Components/RLParryFeedbackComponent.h"
+#include "Camera/PlayerCameraManager.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/AudioComponent.h"
@@ -46,11 +47,60 @@ URLParryFeedbackComponent::URLParryFeedbackComponent()
 	OverdriveAuraComponent->SetHiddenInGame(true);
 }
 
-void URLParryFeedbackComponent::PlayBatHit(const FVector& Location) const
+void URLParryFeedbackComponent::PlayBatImpactSound() const
+{
+	if (BatImpactSound && BatImpactVolume > 0.f)
+	{
+		UGameplayStatics::PlaySound2D(this, BatImpactSound, BatImpactVolume, FMath::FRandRange(0.94f, 1.06f));
+	}
+}
+
+void URLParryFeedbackComponent::ShowBatFlash(const FVector& Location)
+{
+	if (!IndicatorPlaneMesh || !BatImpactMaterial) { return; }
+
+	// Reuse one camera-facing flash per simultaneous contact. Keep it at the hit point during follow-through.
+	UStaticMeshComponent* Flash = nullptr;
+	for (auto& Candidate : BatFlashes)
+	{
+		if (!Candidate->IsVisible()) { Flash = Candidate; break; }
+	}
+	if (!Flash)
+	{
+		Flash = NewObject<UStaticMeshComponent>(GetOwner());
+		Flash->SetupAttachment(this);
+		Flash->SetAbsolute(true, true, true);
+		Flash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Flash->SetGenerateOverlapEvents(false);
+		Flash->SetCanEverAffectNavigation(false);
+		Flash->SetCastShadow(false);
+		Flash->SetReceivesDecals(false);
+		Flash->SetTranslucentSortPriority(20);
+		Flash->SetStaticMesh(IndicatorPlaneMesh);
+		Flash->SetMaterial(0, BatImpactMaterial);
+		Flash->RegisterComponent();
+		BatFlashes.Add(Flash);
+	}
+	const auto* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	const FVector Normal = Camera ? Camera->GetCameraLocation() - Location : FVector::UpVector;
+	Flash->SetWorldLocationAndRotation(Location, FRotationMatrix::MakeFromZ(Normal).Rotator());
+	Flash->SetWorldScale3D(FVector(1.65f));
+	Flash->SetCustomPrimitiveDataFloat(0, GetWorld()->GetTimeSeconds());
+	Flash->SetVisibility(true);
+	FTimerHandle Expiry;
+	GetWorld()->GetTimerManager().SetTimer(Expiry, FTimerDelegate::CreateWeakLambda(Flash, [Flash]
+	{
+		Flash->SetVisibility(false);
+	}), 0.12f, false);
+}
+
+void URLParryFeedbackComponent::PlayBatHit(const FVector& Location)
 {
 	UWorld* World = GetWorld();
 	const AActor* Player = GetOwner();
-	if (!World || !Player || !BatHitSparks) { return; }
+	if (!World || !Player) { return; }
+	ShowBatFlash(Location);
+	if (!BatHitSparks) { return; }
 
 	const FVector Forward = Player->GetActorForwardVector().GetSafeNormal2D();
 	constexpr float BurstCleanupDelay = 1.05f;
