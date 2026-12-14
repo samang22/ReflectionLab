@@ -17,17 +17,40 @@ URLBossAimComponent::URLBossAimComponent()
 	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
 }
 
+void URLBossAimComponent::OnRegister()
+{
+	Super::OnRegister();
+	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	AimOwner = Enemy;
+	if (!Enemy) { return; }
+	ChargeSource = Enemy->FindComponentByClass<URLBossChargeComponent>();
+	LaserSource = Enemy->FindComponentByClass<URLBossLaserComponent>();
+	OverloadSource = Enemy->FindComponentByClass<URLBossOverloadComponent>();
+	FacingMovement = Enemy->FindComponentByClass<URLEnemyMovementComponent>();
+}
+
+void URLBossAimComponent::OnUnregister()
+{
+	CancelShot();
+	Super::OnUnregister();
+}
+
+bool URLBossAimComponent::IsAimBlocked() const
+{
+	const auto* Overload = OverloadSource.Get();
+	const auto* Laser = LaserSource.Get();
+	return (Overload && Overload->WantsOverload()) || (Laser && (Laser->IsFiring() || Laser->IsFading()));
+}
+
 void URLBossAimComponent::AimAtPlayer(FName SocketName)
 {
-	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	auto* Enemy = AimOwner.Get();
 	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!Enemy || !Enemy->IsPoolActive() || Enemy->IsSpawning() || !PlayerPawn) { return; }
-	const auto* Overload = Enemy->FindComponentByClass<URLBossOverloadComponent>();
-	const auto* Laser = Enemy->FindComponentByClass<URLBossLaserComponent>();
-	if ((Overload && Overload->WantsOverload()) || (Laser && (Laser->IsFiring() || Laser->IsFading()))) { return; }
+	if (IsAimBlocked()) { return; }
 	USkeletalMeshComponent* Mesh = Enemy->GetMesh();
 	if (!Mesh || !Mesh->DoesSocketExist(SocketName)) { return; }
-	if (auto* Movement = Enemy->FindComponentByClass<URLEnemyMovementComponent>()) { Movement->SetFacingLocked(true); }
+	if (auto* Movement = FacingMovement.Get()) { Movement->SetFacingLocked(true); }
 	const FTransform Socket = Mesh->GetSocketTransform(SocketName, RTS_World);
 	float Correction = 0.0f;
 	if (RLBossAim::CalculateYawCorrection(Enemy->GetActorLocation(), Socket.GetLocation(),
@@ -43,7 +66,7 @@ void URLBossAimComponent::AimAtPlayer(FName SocketName)
 
 bool URLBossAimComponent::IsAligned(FName SocketName) const
 {
-	const auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	const auto* Enemy = AimOwner.Get();
 	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!Enemy || !PlayerPawn || !Enemy->GetMesh()->DoesSocketExist(SocketName)) { return false; }
 	const FTransform Socket = Enemy->GetMesh()->GetSocketTransform(SocketName, RTS_World);
@@ -56,7 +79,7 @@ bool URLBossAimComponent::IsAligned(FName SocketName) const
 bool URLBossAimComponent::RequestShot(FSimpleDelegate OnAligned)
 {
 	if (PendingShot.IsBound() || !OnAligned.IsBound()) { return false; }
-	const auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	const auto* Enemy = AimOwner.Get();
 	if (!Enemy || !Enemy->IsPoolActive() || Enemy->IsSpawning() || !Enemy->GetMesh()->DoesSocketExist(TEXT("muzzle"))) { return false; }
 	PendingShot = MoveTemp(OnAligned);
 	return true;
@@ -71,23 +94,21 @@ void URLBossAimComponent::CancelShot()
 void URLBossAimComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	const auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	const auto* Enemy = AimOwner.Get();
 	if (!Enemy || !Enemy->IsPoolActive() || Enemy->IsSpawning()) { CancelShot(); return; }
-	const auto* Overload = GetOwner()->FindComponentByClass<URLBossOverloadComponent>();
-	const auto* Laser = GetOwner()->FindComponentByClass<URLBossLaserComponent>();
-	if ((Overload && Overload->WantsOverload()) || (Laser && (Laser->IsFiring() || Laser->IsFading())))
+	if (IsAimBlocked())
 	{
 		CancelShot();
 		return;
 	}
-	const auto* Charge = GetOwner()->FindComponentByClass<URLBossChargeComponent>();
+	const auto* Charge = ChargeSource.Get();
 	if (Charge && Charge->IsActive())
 	{
 		CancelShot();
 		// Charge preparation owns aim; the dash and counter-shot keep that rotation.
 		return;
 	}
-	if (Laser && Laser->IsPreparing())
+	if (const auto* Laser = LaserSource.Get(); Laser && Laser->IsPreparing())
 	{
 		CancelShot();
 		// Laser preview advances its own interpolated aim once per frame.
@@ -108,7 +129,7 @@ void URLBossAimComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	ShotAimRemaining = FMath::Max(0.0f, ShotAimRemaining - FMath::Max(0.0f, DeltaTime));
 	if (ShotAimRemaining > 0.0f) { return; }
 	// Ordinary idle/repositioning faces the player with the body's front.
-	if (auto* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
+	if (auto* Movement = FacingMovement.Get())
 	{
 		// Returning to body-front facing is interpolated too.
 		Movement->SetFacingLocked(true);

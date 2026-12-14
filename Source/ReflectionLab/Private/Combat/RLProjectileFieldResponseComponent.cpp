@@ -1,13 +1,68 @@
 #include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectile.h"
+#include "Combat/RLProjectileMirrorWall.h"
 #include "Combat/RLProjectileVisualComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+
+void URLProjectileFieldResponseComponent::BeginLaunch(const FVector& Position)
+{
+	ClearPlayerBanks();
+	MirrorRicochets = 0;
+	ResetForActivation(Position);
+}
+
+void URLProjectileFieldResponseComponent::ClearPlayerBanks()
+{
+	PlayerRicochets = 0;
+	LastPlayerMirror.Reset();
+}
+
+void URLProjectileFieldResponseComponent::RemoveMirrorGrowth(AActor& Projectile)
+{
+	if (MirrorRicochets > 0)
+	{
+		Projectile.SetActorScale3D(Projectile.GetActorScale3D() / GetMirrorGrowthMultiplier());
+		MirrorRicochets = 0;
+	}
+}
+
+APawn* URLProjectileFieldResponseComponent::ApplyMirrorBounce(ARLProjectileMirrorWall& Mirror, const FHitResult& Hit,
+	const FVector& ImpactVelocity, UProjectileMovementComponent& Movement, bool bPlayerShot)
+{
+	if (!Hit.IsValidBlockingHit() || FVector::DotProduct(ImpactVelocity, Hit.ImpactNormal) >= 0.0) { return nullptr; }
+
+	auto* Projectile = GetOwner();
+	const FVector BaseScale = Projectile->GetActorScale3D() / GetMirrorGrowthMultiplier();
+	++MirrorRicochets;
+	Projectile->SetActorScale3D(BaseScale * GetMirrorGrowthMultiplier());
+	APawn* Possessor = Mirror.GetPossessor();
+	if (bPlayerShot)
+	{
+		++PlayerRicochets;
+		LastPlayerMirror = &Mirror;
+		const FVector Adjusted = Mirror.AssistPlayerBank(Hit.Location, Movement.Velocity);
+		if (!Adjusted.Equals(Movement.Velocity))
+		{
+			Movement.Velocity = Adjusted;
+			Movement.UpdateComponentVelocity();
+		}
+	}
+	return Possessor;
+}
+
+void URLProjectileFieldResponseComponent::NotifyPracticeHit(APawn& Target) const
+{
+	if (auto* Mirror = LastPlayerMirror.Get())
+	{
+		Mirror->OnPracticeHit.ExecuteIfBound(*Mirror, Target);
+	}
+}
 
 void URLProjectileFieldResponseComponent::SetSpeedMultiplier(float Value)
 {
 	auto* Projectile = Cast<ARLProjectile>(GetOwner());
 	if (!Projectile || !Projectile->IsPoolActive() || Projectile->IsFadingOut() || !FMath::IsFinite(Value)) { return; }
-	auto* Movement = Projectile->FindComponentByClass<UProjectileMovementComponent>();
+	auto* Movement = Projectile->GetProjectileMovement();
 	const float BaseSpeed = Movement->Velocity.Size() / SpeedMultiplier;
 	SpeedMultiplier = FMath::Clamp(Value, 0.1f, 3.0f);
 	if (BaseSpeed > UE_SMALL_NUMBER) { Projectile->SetProjectileSpeed(BaseSpeed, Movement->Velocity.GetSafeNormal()); }
@@ -18,7 +73,7 @@ void URLProjectileFieldResponseComponent::Refract(float Degrees)
 {
 	auto* Projectile = Cast<ARLProjectile>(GetOwner());
 	if (!Projectile || !Projectile->IsPoolActive() || Projectile->IsFadingOut() || !FMath::IsFinite(Degrees)) { return; }
-	auto* Movement = Projectile->FindComponentByClass<UProjectileMovementComponent>();
+	auto* Movement = Projectile->GetProjectileMovement();
 	const float BaseSpeed = Movement->Velocity.Size() / SpeedMultiplier;
 	const FVector Direction = Movement->Velocity.GetSafeNormal2D().RotateAngleAxis(Degrees, FVector::UpVector);
 	if (BaseSpeed > UE_SMALL_NUMBER) { Projectile->SetProjectileSpeed(BaseSpeed, Direction); }

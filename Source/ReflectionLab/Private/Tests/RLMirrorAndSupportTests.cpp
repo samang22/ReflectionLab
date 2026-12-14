@@ -120,10 +120,12 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 			Shots->ReleaseProjectile(Shot);
 		}
 		// Isolate a straight two-bounce path above the arena cover.
+		ARLProjectileMirrorWall* Linked = nullptr;
 		for (float Y : {-180.f, 180.f})
 		{
 			auto* TestWall = World->SpawnActor<ARLProjectileMirrorWall>(FVector(0,Y,700), FRotator::ZeroRotator);
 			TestWall->Configure(200, nullptr);
+			if (Y > 0) { Linked = TestWall; }
 		}
 		Shot = Shots->AcquireProjectile(ARLProjectile::StaticClass(), FTransform(FRotator(0,90,0), FVector(0,0,700)), Owner, nullptr);
 		Shot->InitializeFromDefinition(Definition, nullptr);
@@ -135,6 +137,7 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 			Movement->TickComponent(0.02f, LEVELTICK_All, nullptr);
 		}
 		TestEqual(TEXT("Two bounces add twenty percent damage"), Shot->GetDamageAmount(), Definition->DamageAmount * 1.2f);
+		TestEqual(TEXT("Normal mirrors preserve speed"), Movement->Velocity.Size(), 1000., 1.);
 		TestTrue(TEXT("Two bounces grow hit radius linearly"), FMath::IsNearlyEqual(Shot->GetCollisionSphere()->GetScaledSphereRadius(), InitialRadius * 1.2f));
 		TestTrue(TEXT("Two bounces grow visible mesh linearly"), Shot->GetVisualMesh()->GetComponentScale().Equals(InitialMeshScale * 1.2f));
 		Shots->ReleaseProjectile(Shot);
@@ -151,6 +154,15 @@ bool FRLMirrorAndSupportTest::RunTest(const FString& Parameters)
 		Shot->InitializeFromDefinition(Definition,nullptr);
 		auto* Reflector=World->SpawnActor<ACharacter>(FVector(0,-150,96),FRotator::ZeroRotator);
 		FRLProjectileReflectionParams Params; Params.SpeedMultiplier=1;
+		Linked->SetPossession(Victim);
+		auto* Bank = Shots->AcquireProjectile(ARLProjectile::StaticClass(), FTransform(FVector(0,0,700)), Owner, nullptr);
+		Bank->InitializeFromDefinition(Definition, nullptr);
+		TestTrue(TEXT("Parry before occupied panel"), Bank->Reflect(Reflector, Reflector, FVector::RightVector, Params));
+		auto* BankMovement = Bank->FindComponentByClass<UProjectileMovementComponent>();
+		for (int32 Step = 0; Step < 20 && Bank->IsReflected(); ++Step) { BankMovement->TickComponent(0.02f, LEVELTICK_All, nullptr); }
+		TestTrue(TEXT("Occupied panel takes ownership"), !Bank->IsReflected() && Bank->GetOwner() == Victim);
+		Linked->SetPossession(nullptr);
+		Shots->ReleaseProjectile(Bank);
 		const FVector EnemyLocation(1100,0,80);
 		TestTrue(TEXT("Player can send a return via mirror"),Shot->Reflect(Reflector,Reflector,(Mirror->GetMirroredTarget(EnemyLocation,Shot->GetDefaultCollisionRadius())-Shot->GetActorLocation()).GetSafeNormal(),Params));
 		Movement=Shot->FindComponentByClass<UProjectileMovementComponent>();

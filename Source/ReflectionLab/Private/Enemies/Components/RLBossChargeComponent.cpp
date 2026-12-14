@@ -1,6 +1,8 @@
 #include "Enemies/Components/RLBossChargeComponent.h"
 
 #include "Combat/RLProjectile.h"
+#include "Combat/RLProjectileMirrorWall.h"
+#include "Enemies/RLDirectionalShieldBoss.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
@@ -57,6 +59,7 @@ void URLBossChargeComponent::BeginPreparation()
 {
 	Phase = EPhase::Preparing;
 	Remaining = FMath::Max(0.1f, Settings->PreparationDuration);
+	MirrorBounces = 0;
 	bContactAttempted = false;
 	if (auto* Attack = GetOwner()->FindComponentByClass<URLEnemyAttackComponent>()) { Attack->StopFiring(); }
 	if (auto* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
@@ -100,7 +103,13 @@ bool URLBossChargeComponent::UpdatePreview()
 	ChargeDirection = (PlayerPawn->GetActorLocation() - Origin).GetSafeNormal2D();
 	if (ChargeDirection.IsNearlyZero()) { ChargeDirection = Enemy->GetActorForwardVector().GetSafeNormal2D(); }
 	if (bShieldCharge) { Enemy->SetActorRotation(ChargeDirection.Rotation()); }
-	const FVector DesiredEnd = Origin + ChargeDirection * FMath::Max(1.0f, Settings->Distance);
+	// For the ordinary charger, freeze the warning length and direction together at lock-on.
+	TravelRemaining = bAssaultCharge
+		? static_cast<float>(FVector::Dist2D(Origin, PlayerPawn->GetActorLocation())) + 400.f
+		: FMath::Max(1.0f, Settings->Distance);
+	// The shield boss commits to the arena boundary even on a short-range bait.
+	if (Enemy->IsA<ARLDirectionalShieldBoss>()) { TravelRemaining = FMath::Max(TravelRemaining, 4000.f); }
+	const FVector DesiredEnd = Origin + ChargeDirection * TravelRemaining;
 	// Match the warning to the same swept capsule used by the actual charge.
 	FHitResult Obstacle;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(BossChargePreview), false, Enemy);
@@ -143,26 +152,61 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 		{
 			const float Radius = Enemy->GetCapsuleComponent()->GetScaledCapsuleRadius() +
 				PlayerCharacter->GetCapsuleComponent()->GetScaledCapsuleRadius();
-			const FVector ContactEnd = bShieldCharge && !Hit.bBlockingHit ? End + ChargeDirection * 28.0f : End;
+			const FVector ContactEnd = bShieldCharge && !bAssaultCharge && !Hit.bBlockingHit ? End + ChargeDirection * 28.0f : End;
 			// A blocking sweep can stop just short of geometric overlap due to
 			// collision pullback. Its actual hit actor is authoritative for contact.
 			if (Hit.GetActor() == PlayerCharacter ||
 				RLBossCharge::IsWithinSweptContact(Start, ContactEnd, PlayerCharacter->GetActorLocation(), Radius + 1.0f))
 			{
 				bContactAttempted = true;
-				PlayerCharacter->TryRewardPerfectDodge(Settings->ContactDamage);
+				const bool bPerfect = PlayerCharacter->TryRewardPerfectDodge(Settings->ContactDamage);
+				if (bAssaultCharge && bPerfect)
+				{
+					// The stagger callback cancels the charge and starts the vulnerable window.
+					OnChargerStagger.ExecuteIfBound();
+					return;
+				}
 				UGameplayStatics::ApplyDamage(PlayerCharacter, FMath::Max(0.0f, Settings->ContactDamage),
 					Enemy->GetController(), Enemy, nullptr);
 				if (!Enemy->IsPoolActive() || Phase != EPhase::Charging) { return; }
 			}
 		}
 	}
-	if (Hit.bBlockingHit || TravelRemaining <= 1.0f || FVector::DistSquared2D(Start, End) < 0.01f)
+	auto* Mirror = Cast<ARLProjectileMirrorWall>(Hit.GetActor());
+	auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Enemy);
+	const bool bArenaHit = ShieldBoss && Mirror && Hit.IsValidBlockingHit() && Mirror->ActorHasTag(TEXT("DeployableMirror"));
+	if (bArenaHit && !Mirror->GetPossessor())
+	{
+		Mirror->PlayRicochetFeedback(Hit, ChargeDirection * Settings->Speed);
+		ShieldBoss->DisableShield(1.f, false);
+		return;
+	}
+	const bool bRedRebound = bArenaHit && Mirror->GetPossessor() == Enemy && MirrorBounces == 0;
+	if (bRedRebound || (bMirrorCharge && Mirror && !bContactAttempted && Hit.IsValidBlockingHit() && MirrorBounces < 2))
+	{
+		const FVector Normal = Hit.ImpactNormal.GetSafeNormal2D();
+		if (FVector::DotProduct(ChargeDirection, Normal) < -0.01)
+		{
+			++MirrorBounces;
+			Mirror->PlayRicochetFeedback(Hit, ChargeDirection * Settings->Speed);
+			ChargeDirection = ChargeDirection.MirrorByVector(Normal).GetSafeNormal2D();
+			Enemy->SetActorRotation(ChargeDirection.Rotation());
+			// The capsule sweep already stopped just outside the surface.
+			TravelRemaining = bRedRebound ? 4000.f : 1600.f;
+			return;
+		}
+	}
+	if (((bAssaultCharge || bGuardCharge) && bContactAttempted) || Hit.bBlockingHit || TravelRemaining <= 1.0f || FVector::DistSquared2D(Start, End) < 0.01f)
 	{
 		Phase = EPhase::Braking;
 		Enemy->GetCharacterMovement()->StopMovementImmediately();
 		Remaining = FMath::Max(0.1f, Settings->BrakingDuration);
 		Decal->SetVisibility(false);
+		if (bAssaultCharge && !(bMirrorCharge && Mirror) && !bContactAttempted && Hit.IsValidBlockingHit() &&
+			!Cast<APawn>(Hit.GetActor()) && FMath::Abs(Hit.ImpactNormal.Z) < 0.7f)
+		{
+			OnChargerStagger.ExecuteIfBound();
+		}
 	}
 }
 
@@ -212,11 +256,12 @@ void URLBossChargeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 	else if (Phase == EPhase::Preparing)
 	{
-		if (!UpdatePreview()) { Cancel(true); return; }
+		// Track for 0.6 s, then keep the last 0.3 s readable even if a frame crosses the boundary.
+		constexpr float LockedSeconds = 0.3f;
+		if (!bGuardCharge && (!bAssaultCharge || Remaining + StepTime > LockedSeconds) && !UpdatePreview()) { Cancel(true); return; }
 		if (Remaining <= 0.0f)
 		{
 			Phase = EPhase::Charging;
-			TravelRemaining = FMath::Max(1.0f, Settings->Distance);
 			Decal->SetVisibility(false);
 		}
 	}
@@ -237,6 +282,7 @@ void URLBossChargeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 void URLBossChargeComponent::Cancel(bool bResumeCombat)
 {
+	const EPhase PreviousPhase = Phase;
 	const bool bWasActive = IsActive();
 	Phase = EPhase::Waiting;
 	Remaining = Settings ? FMath::Max(0.1f, Settings->Cooldown) : 8.0f;
@@ -249,7 +295,8 @@ void URLBossChargeComponent::Cancel(bool bResumeCombat)
 	if (auto* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
 	{
 		Movement->SetFacingLocked(false);
-		if (bResumeCombat) { Movement->SetTutorialMovementLocked(false); }
+		Movement->StartShieldReturn();
+		if (bResumeCombat && !bGuardCharge) { Movement->SetTutorialMovementLocked(false); }
 	}
 	if (bResumeCombat)
 	{
@@ -257,6 +304,10 @@ void URLBossChargeComponent::Cancel(bool bResumeCombat)
 		{
 			if (bShieldCharge) { Attack->SetOpeningShotDelay(0.25f); }
 			Attack->StartFiring();
+			if (bShieldCharge && PreviousPhase == EPhase::Braking)
+			{
+				if (auto* Boss = Cast<ARLDirectionalShieldBoss>(GetOwner())) { Boss->FireAfterCharge(); }
+			}
 		}
 	}
 }

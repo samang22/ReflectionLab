@@ -18,6 +18,12 @@ public:
 	void Initialize(USkeletalMeshComponent* InMesh, UDecalComponent* InDecal, TSubclassOf<ARLProjectile> InProjectileClass);
 	void InitializeShieldCharge(UDecalComponent* InDecal);
 	bool StartShieldCharge();
+	FSimpleDelegate OnChargerStagger;
+	bool bAssaultCharge = false;
+	bool bMirrorCharge = false;
+	bool bGuardCharge = false;
+	bool IsCharging() const { return Phase == EPhase::Charging; }
+	bool IsPreparingCharge() const { return Phase == EPhase::Preparing; }
 	void Cancel(bool bResumeCombat = false);
 	bool IsActive() const { return Phase != EPhase::Waiting; }
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Boss|Charge") TObjectPtr<URLBossChargeDataAsset> Settings;
@@ -25,6 +31,7 @@ protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
+	friend class FRLTutorialRewardTest;
 	enum class EPhase : uint8 { Waiting, Preparing, Charging, Braking, Recovering };
 	void BeginPreparation();
 	bool UpdatePreview();
@@ -37,6 +44,7 @@ private:
 	FVector ChargeDirection = FVector::ForwardVector;
 	float Remaining = 0.0f;
 	float TravelRemaining = 0.0f;
+	int32 MirrorBounces = 0;
 	bool bContactAttempted = false;
 	bool bShieldCharge = false;
 };
