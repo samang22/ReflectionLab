@@ -1,10 +1,16 @@
 #include "Framework/RLLinearChamberComponent.h"
+#include "Enemies/RLEnemySpawner.h"
+#include "Enemies/Components/RLAssaultEnemyComponent.h"
+#include "Enemies/Components/RLMirrorEnemyComponent.h"
+#include "Enemies/Components/RLBossSummonVisualComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Combat/RLBreakableWall.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Components/BoxComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
@@ -19,15 +25,15 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
-#include "Engine/LocalPlayer.h"
-#include "Engine/GameViewportClient.h"
-#include "SceneView.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/TriggerBox.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLBossChargeComponent.h"
+#include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/Components/RLHealthComponent.h"
@@ -40,7 +46,6 @@ namespace
 	constexpr float RhythmSpeed = 1500.0f;
 	constexpr float NormalSourceX = 850.0f;
 	constexpr float DangerSourceY = -640.0f;
-	constexpr float DoorMotionDuration = 0.4f;
 	const FName DeployableMirrorTag(TEXT("DeployableMirror"));
 	const FName EarlyMirrorTag(TEXT("DeployableMirrorEarly"));
 	const FName ExitMirrorTag(TEXT("DeployableMirrorExit"));
@@ -51,7 +56,6 @@ namespace
 	constexpr float LateMirrorStart = 0.65f;
 	constexpr float MirrorTravel = 0.6f;
 	constexpr float ChamberMirrorLowerDuration = 0.45f;
-	constexpr float MirrorCameraKickSeconds = 0.22f;
 }
 
 URLLinearChamberComponent::URLLinearChamberComponent()
@@ -66,6 +70,10 @@ URLLinearChamberComponent::URLLinearChamberComponent()
 		TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_Explosive.DA_Projectile_Explosive"));
 	static ConstructorHelpers::FObjectFinder<URLProjectileDefinitionDataAsset> Danger(
 		TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_DelayedExplosive.DA_Projectile_DelayedExplosive"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Warning(TEXT("/Game/ReflectionLab/Art/Materials/Enemies/M_RobotSummonMarker"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Charge(TEXT("/Game/ReflectionLab/Art/Materials/Enemies/M_BossChargeDecal"));
+	WarningMaterial = Warning.Object;
+	ChargeMaterial = Charge.Object;
 	ProjectileClass = Projectile.Class;
 	NormalShot = Normal.Object;
 	ExplosiveShot = Explosive.Object;
@@ -363,6 +371,13 @@ bool URLLinearChamberComponent::PrepareRoom(int32 Index, bool bArrivedOnFoot)
 			Actor->SetActorHiddenInGame(true);
 		}
 	}
+	// Cycle around the arena independently of the level's actor serialization order.
+	ChamberMirrors.Sort([this](const FChamberMirror& A, const FChamberMirror& B)
+	{
+		const FVector First = A.RaisedLocation - Origin;
+		const FVector Second = B.RaisedLocation - Origin;
+		return FMath::Atan2(First.Y, First.X) < FMath::Atan2(Second.Y, Second.X);
+	});
 	UE_LOG(LogTemp, Display, TEXT("Campaign room ready: round %d at %s."), Index + 1, *Origin.ToCompactString());
 	return true;
 }
@@ -466,12 +481,205 @@ bool URLLinearChamberComponent::GatherApproachSpawns(const FRLChamberApproachDef
 	Special.Sort(ByName);
 	Regular.Sort(ByName);
 	for (const AActor* Actor : Special) { OutSpawns.Add({Actor->GetActorTransform(), true}); }
-	for (const AActor* Actor : Regular) { OutSpawns.Add({Actor->GetActorTransform()}); }
+	for (const AActor* Actor : Regular) { OutSpawns.Add({Actor->GetActorTransform(), false, Actor}); }
+	return true;
+}
+
+void URLLinearChamberComponent::ResetReinforcements()
+{
+	LastBankGroup.Reset();
+	CrossfireAttacks.Reset();
+	NextCrossfireStart = 0.;
+	BankStage = 0;
+	BankSniperIndex = 0;
+	BreachGroup.Reset();
+	ReserveGroup.Reset();
+	SpawnAt = -1;
+	NextCharge = 0;
+	if (IsValid(SpawnWarnings)) { SpawnWarnings->GetOwner()->Destroy(); }
+	SpawnWarnings = nullptr;
+}
+
+void URLLinearChamberComponent::PrepareBankRoom(TArray<FRLChamberApproachSpawn>& Spawns)
+{
+	ResetReinforcements();
+	BankStage = 1;
+	Spawns.RemoveAll([this](const FRLChamberApproachSpawn& Spawn)
+	{
+		const auto* Marker = Spawn.Marker.Get();
+		if (!Marker) { return false; }
+		if (Marker->ActorHasTag(TEXT("RL.BankReserve1"))) { ReserveGroup.Add(Spawn); }
+		else if (Marker->ActorHasTag(TEXT("RL.BankReserve2"))) { LastBankGroup.Add(Spawn); }
+		else { return false; }
+		return true;
+	});
+}
+
+void URLLinearChamberComponent::ConfigureBankEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker,
+	URLProjectileDefinitionDataAsset* Shot, int32 ReserveIndex)
+{
+	if (Marker && Marker->ActorHasTag(TEXT("BankCrossfireEnemySpawn")))
+	{
+		// Pool reuse must not inherit a previous role's timing.
+		CrossfireAttacks.RemoveAll([&Enemy](const FCrossfireAttack& Entry)
+		{
+			return !Entry.Enemy.IsValid() || Entry.Enemy.Get() == &Enemy || !Entry.Enemy->IsPoolActive();
+		});
+		auto& Entry = CrossfireAttacks.AddDefaulted_GetRef();
+		Entry.Enemy = &Enemy;
+		if (ReserveIndex >= 0) { Entry.AvailableAt = GetWorld()->GetTimeSeconds() + 0.8 + 0.30 * ReserveIndex; }
+		Enemy.FindComponentByClass<URLEnemyAttackComponent>()->SetCrossfireRoom(this);
+	}
+	if (Marker && Marker->ActorHasTag(TEXT("RL.BankCharger")))
+	{
+		ConfigureAssaultEnemy(Enemy, Marker, 0);
+	}
+	else if (Marker && URLMirrorEnemyComponent::WantsRole(*Marker))
+	{
+		auto* Role = NewObject<URLMirrorEnemyComponent>(&Enemy);
+		Role->RegisterComponent();
+		Role->Configure(*Marker, Shot, BankSniperIndex % 2, this);
+		if (Role->IsBankSniper()) { ++BankSniperIndex; }
+	}
+	else
+	{
+		Enemy.FindComponentByClass<URLEnemyMovementComponent>()->EnablePracticeStrafe();
+		if (Marker && !Marker->ActorHasTag(TEXT("BankCrossfireEnemySpawn")))
+		{
+			Enemy.FindComponentByClass<URLEnemyAttackComponent>()->EnableBankRings();
+		}
+	}
+}
+
+void URLLinearChamberComponent::SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns)
+{
+	ResetReinforcements();
+	Spawns.RemoveAll([this](const FRLChamberApproachSpawn& Spawn)
+	{
+		const AActor* Marker = Spawn.Marker.Get();
+		if (!Marker) { return false; }
+		if (Marker->ActorHasTag(TEXT("RL.Breach"))) { BreachGroup.Add(Spawn); }
+		else if (Marker->ActorHasTag(TEXT("RL.Reinforce"))) { ReserveGroup.Add(Spawn); }
+		else { return false; }
+		return true;
+	});
+}
+
+bool URLLinearChamberComponent::ReserveCrossfireAttack(ARLEnemyCharacter& Enemy, bool bSniper)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextCrossfireStart) { return false; }
+	FCrossfireAttack* Request = nullptr;
+	int32 Busy = 0;
+	for (auto& Entry : CrossfireAttacks)
+	{
+		auto* Other = Entry.Enemy.Get();
+		if (!Other || !Other->IsPoolActive()) { continue; }
+		if (Other == &Enemy) { Request = &Entry; }
+		if (Entry.bSniper != bSniper) { continue; }
+		const auto* Charge = Other->FindComponentByClass<URLBossChargeComponent>();
+		if (Now < Entry.BusyUntil || (Charge && Charge->IsActive()) ||
+			Other->FindComponentByClass<URLEnemyAttackComponent>()->HasPendingBurstShots())
+		{
+			if (Other == &Enemy || ++Busy >= (bSniper ? 1 : 2)) { return false; }
+		}
+	}
+	if (!Request || Now < Request->AvailableAt) { return false; }
+	// Keep single shots from freeing a slot immediately. Snipers warn for 0.65s
+	// and the seed travels for up to one second before splitting.
+	Request->bSniper = bSniper;
+	Request->BusyUntil = Now + (bSniper ? 1.65 : 0.85);
+	NextCrossfireStart = Now + 0.30;
+	return true;
+}
+
+bool URLLinearChamberComponent::ReserveCharge(ARLEnemyCharacter& Enemy)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextCharge || (!CrossfireAttacks.IsEmpty() && !ReserveCrossfireAttack(Enemy, false))) { return false; }
+	NextCharge = Now + 1.35;
+	return true;
+}
+
+void URLLinearChamberComponent::ConfigureAssaultEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker, int32 Index)
+{
+	auto* Role = NewObject<URLAssaultEnemyComponent>(&Enemy);
+	Role->RegisterComponent();
+	Role->Configure(this, Marker, Index, ExplosiveShot, ChargeMaterial);
+}
+
+bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefinition& Approach, int32 Alive,
+	const TArray<TWeakObjectPtr<ARLEnemySpawner>>& Spawners)
+{
+	if (BankStage == 1 && ReserveGroup.IsEmpty())
+	{
+		ReserveGroup = MoveTemp(LastBankGroup);
+		BankStage = 2;
+	}
+	const int32 Threshold = BankStage == 1 ? 4 : (BankStage == 2 ? 3 : 2);
+	const bool bBreach = !BreachGroup.IsEmpty();
+	auto& Group = bBreach ? BreachGroup : ReserveGroup;
+	if (Group.IsEmpty()) { return false; }
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (SpawnAt < 0)
+	{
+		if (bBreach ? HasIntactApproachBarrier(Approach) : Alive > Threshold) { return true; }
+		if (bBreach && GetActiveLevel())
+		{
+			const FName Tag = Approach.GetRoomTag(TEXT("Turret"));
+			for (AActor* Actor : GetActiveLevel()->Actors)
+			{
+				if (auto* Turret = Cast<ARLFixedTurret>(Actor); IsValid(Turret) && Turret->ActorHasTag(Tag))
+				{
+					Turret->SetTurretEnabled(false);
+				}
+			}
+		}
+		if (!SpawnWarnings)
+		{
+			// The game mode is hidden in play. Give its world decals a visible, room-scoped owner.
+			AActor* WarningOwner = GetWorld()->SpawnActor<AActor>();
+			if (!WarningOwner) { return true; }
+			SpawnWarnings = NewObject<URLBossSummonVisualComponent>(WarningOwner);
+			SpawnWarnings->RegisterComponent();
+		}
+		for (const auto& Spawn : Group)
+		{
+			SpawnWarnings->ShowMarker(Spawn.Transform.GetLocation() - FVector(0,0,94), 0.8f, 115.f, WarningMaterial, true);
+		}
+		SpawnAt = Now + 0.8;
+		return true;
+	}
+	if (Now < SpawnAt) { return true; }
+	for (int32 Index = Group.Num()-1; Index >= 0; --Index)
+	{
+		const auto& Spawn = Group[Index];
+		for (const auto& Weak : Spawners)
+		{
+			auto* Spawner = Weak.Get();
+			if (!Spawner) { continue; }
+			Spawner->SetNextSpawnTransform(Spawn.Transform);
+			if (auto* Enemy = Spawner->SpawnEnemy())
+			{
+				if (BankStage != 0)
+				{
+					ConfigureBankEnemy(*Enemy, Spawn.Marker.Get(), Approach.Wave.DefaultProjectileDefinition, Index);
+					MirrorPressureCount = INDEX_NONE;
+				}
+				else { ConfigureAssaultEnemy(*Enemy, Spawn.Marker.Get(), Index); }
+				ApproachEnemies.AddUnique(Enemy);
+				Group.RemoveAt(Index);
+				break;
+			}
+		}
+	}
+	if (Group.IsEmpty()) { SpawnAt = -1; }
 	return true;
 }
 
 void URLLinearChamberComponent::SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled)
 {
+	if (!bEnabled) { ApproachEnemies.Reset(); ResetReinforcements(); }
 	const ULevel* Level = GetActiveLevel();
 	if (!Level) { return; }
 	const FName Tag = Approach.GetRoomTag(TEXT("Turret"));
@@ -480,6 +688,11 @@ void URLLinearChamberComponent::SetApproachCombatEnabled(const FRLChamberApproac
 	{
 		if (auto* Wall = Cast<ARLProjectileMirrorWall>(Actor); IsValid(Wall) && Wall->ActorHasTag(PracticeTag))
 		{
+			if (bEnabled && Wall->ActorHasTag(TEXT("RL.CrossTarget")))
+			{
+				Wall->OnPracticeHit.Unbind();
+				continue;
+			}
 			Wall->SetPossession(nullptr);
 			if (bEnabled) { Wall->OnPracticeHit.BindUObject(this, &ThisClass::TriggerPracticePossession); }
 			else
@@ -659,7 +872,7 @@ void URLLinearChamberComponent::SetMirrorsDeployed()
 {
 	const bool bPlayLockFeedback = MirrorDeployEndTime > 0 && !ChamberMirrors.IsEmpty();
 	MirrorDeployEndTime = 0;
-	if (bPlayLockFeedback) { MirrorLockTime = GetWorld()->GetTimeSeconds(); }
+	if (bPlayLockFeedback) { RoomCamera.OnMirrorLock(GetWorld()->GetTimeSeconds()); }
 	SetMirrorGuidesVisible(false);
 	// The panels are non-colliding during the countdown. Make room for the
 	// player's capsule before enabling collision if they ran across a panel line.
@@ -701,24 +914,171 @@ void URLLinearChamberComponent::SetMirrorsDeployed()
 
 void URLLinearChamberComponent::UpdateMirrorPossession(APawn* Boss)
 {
-	constexpr float Rest = 5.0f;
-	constexpr float Warning = 1.0f;
-	constexpr float Cycle = Rest + Warning + 3.0f;
-	const int32 CycleIndex = FMath::FloorToInt(Elapsed / Cycle);
-	const float Time = FMath::Fmod(Elapsed, Cycle);
-	const bool bWarning = Time >= Rest && Time < Rest + Warning;
-	const bool bOccupied = Time >= Rest + Warning;
-	const bool bEarlyPair = CycleIndex % 2 == 0;
-	const int32 Phase = Boss && (bWarning || bOccupied) ? (bEarlyPair ? 0 : 2) + int32(bOccupied) : INDEX_NONE;
-	if (Phase == MirrorPossessionPhase) { return; }
-	MirrorPossessionPhase = Phase;
-	for (const FChamberMirror& Mirror : ChamberMirrors)
+	if (!Boss)
 	{
-		if (auto* Wall = Mirror.Wall.Get())
+		MirrorControl = EMirrorControl::Rest;
+		if (auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(ActiveBoss.Get()))
 		{
-			const bool bSelected = Boss && Wall->ActorHasTag(EarlyMirrorTag) == bEarlyPair;
-			Wall->SetPossession(bSelected && bOccupied ? Boss : nullptr, bSelected && bWarning);
+			BankVolley.Stop(*ShieldBoss, false, Elapsed);
+			if (bCompressing) { ShieldBoss->FindComponentByClass<URLEnemyAttackComponent>()->SetSupportAttackRate(1.f); }
 		}
+		bCompressing = false;
+		BankVolley.ReadyAt(0.f);
+		for (auto& Panel : ChamberMirrors)
+		{
+			if (Panel.Inset > 0.f && Panel.Wall.IsValid()) { Panel.Wall->SetActorLocation(Panel.RaisedLocation); }
+			Panel.Inset = 0.f;
+		}
+		MirrorWarningAt = 0.f;
+		PossessionIndex = 0;
+		bFirstMirrorReleased = false;
+	}
+	else
+	{
+		if (MirrorControl == EMirrorControl::Occupied) { return; }
+		if (MirrorControl == EMirrorControl::Stagger)
+		{
+			if (CastChecked<ARLDirectionalShieldBoss>(Boss)->IsShieldDisabled()) { return; }
+			MirrorWarningAt = Elapsed;
+		}
+		// Ownership advances independently of the attack. Only the bank shot needs a free boss.
+		const auto Next = Elapsed < MirrorWarningAt + MirrorWarningDuration ? EMirrorControl::Warning : EMirrorControl::Occupied;
+		if (MirrorControl == Next) { return; }
+		MirrorControl = Next;
+		if (Next == EMirrorControl::Occupied) { BankVolley.ReadyAt(Elapsed); }
+	}
+	for (int32 Index = 0; Index < ChamberMirrors.Num(); ++Index)
+	{
+		if (auto* Wall = ChamberMirrors[Index].Wall.Get())
+		{
+			// Preserve the release pulse on the previous wall during the next warning.
+			if (Boss && Index != PossessionIndex) { continue; }
+			Wall->SetPossession(MirrorControl == EMirrorControl::Occupied ? Boss : nullptr,
+				MirrorControl == EMirrorControl::Warning);
+		}
+	}
+}
+
+void URLLinearChamberComponent::UpdateMirrorCombat(ARLDirectionalShieldBoss& Boss, float DeltaTime)
+{
+	auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	auto* Attack = Boss.FindComponentByClass<URLEnemyAttackComponent>();
+	auto* BossMovement = Boss.FindComponentByClass<URLEnemyMovementComponent>();
+	const bool bOccupied = MirrorControl == EMirrorControl::Occupied;
+	const float Age = Elapsed - (MirrorWarningAt + MirrorWarningDuration);
+	const float Progress = FMath::Clamp((Age - 3.f) / 8.f, 0.f, 1.f);
+	bool bAdvancing = false;
+	ARLProjectileMirrorWall* Candidate = nullptr;
+	double BestDistance = -1.;
+	for (auto& Panel : ChamberMirrors)
+	{
+		auto* Wall = Panel.Wall.Get();
+		if (!Wall) { continue; }
+		const bool bRed = bOccupied && Wall->GetPossessor() == &Boss;
+		if (!bRed && Panel.Inset <= 0.f) { continue; }
+
+		// Use the authored plane, not the wall's animated position. Slide only along its normal.
+		FVector Inward = Wall->GetActorRightVector().GetSafeNormal2D();
+		if ((Origin - Panel.RaisedLocation).Dot(Inward) < 0.) { Inward *= -1.; }
+		const double HalfThickness = FMath::Abs(Wall->GetActorScale3D().Y) * 50.;
+		const float MaxInset = 0.4f * FMath::Max(0., (Origin - Panel.RaisedLocation).Dot(Inward) - HalfThickness);
+		const float Goal = bRed ? Progress * MaxInset : 0.f;
+		float Inset = FMath::FInterpConstantTo(Panel.Inset, Goal, DeltaTime, MaxInset / (bRed ? 8.f : 0.75f));
+		if (Inset > Panel.Inset)
+		{
+			bAdvancing = true;
+			// Push with swept movement. If a pawn is pinned, stop the panel at its capsule.
+			for (APawn* Pawn : {Player, static_cast<APawn*>(&Boss)})
+			{
+				if (!Pawn) { continue; }
+				const double Margin = HalfThickness + Pawn->GetSimpleCollisionRadius() + 3.;
+				const double Gap = (Pawn->GetActorLocation() - Panel.RaisedLocation).Dot(Inward) - Margin;
+				if (Gap >= Inset) { continue; }
+				Pawn->AddActorWorldOffset(Inward * (Inset - Gap), true);
+				const double Clearance = (Pawn->GetActorLocation() - Panel.RaisedLocation).Dot(Inward) - Margin;
+				Inset = FMath::Clamp(static_cast<float>(Clearance), Panel.Inset, Inset);
+			}
+		}
+		if (Panel.Inset != Inset)
+		{
+			Panel.Inset = Inset;
+			Wall->SetActorLocation(Panel.RaisedLocation + Inward * Inset);
+		}
+		const double Distance = (Boss.GetActorLocation() - Wall->GetActorLocation()).Dot(Inward);
+		if (bRed && Distance > BestDistance) { Candidate = Wall; BestDistance = Distance; }
+	}
+	// Project the four live inner faces into arena space, including asymmetric compression.
+	if (ChamberMirrors.Num() == 4 && ChamberMirrors[0].Wall.IsValid())
+	{
+		const FVector Axis = ChamberMirrors[0].Wall->GetActorRightVector().GetSafeNormal2D();
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Axis);
+		FBox2D Interior(ForceInit);
+		for (const auto& Panel : ChamberMirrors)
+		{
+			const auto* Surface = Panel.Wall.Get();
+			if (!Surface) { continue; }
+			FVector Offset = Surface->GetActorLocation() - Origin;
+			const FVector Normal = Surface->GetActorRightVector().GetSafeNormal2D();
+			Offset -= Normal * FMath::Sign(Offset.Dot(Normal)) * (50. * FMath::Abs(Surface->GetActorScale3D().Y));
+			Interior += FVector2D(Offset.Dot(Axis), Offset.Dot(Side));
+		}
+		const FVector2D Center = Interior.GetCenter();
+		BossMovement->SetShieldArena(Origin + Axis * Center.X + Side * Center.Y, Axis, Interior.GetExtent() * 0.6);
+	}
+	if (bAdvancing != bCompressing)
+	{
+		bCompressing = bAdvancing;
+		Attack->SetSupportAttackRate(bCompressing ? 0.8f : 1.f);
+	}
+
+	const auto MakeGuide = [this]() -> AStaticMeshActor*
+	{
+		auto* Line = AddPanel(FVector::ZeroVector, FVector(1), false,
+			LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/ReflectionLab/Art/Materials/Projectiles/MI_Projectile_Hostile.MI_Projectile_Hostile")));
+		if (Line)
+		{
+			Line->GetStaticMeshComponent()->SetCastShadow(false);
+			EncounterPanels.Add(Line);
+		}
+		return Line;
+	};
+	const auto Radius = [this]()
+	{
+		return ProjectileClass->GetDefaultObject<ARLProjectile>()->GetCollisionSphere()->GetUnscaledSphereRadius()
+			* FMath::Max(0.1f, NormalShot->VisualScale);
+	};
+	const auto Fire = [this](const FVector& Start, const FVector& Direction)
+	{
+		FireShot(Start - Origin, Direction, true, 2400.f);
+	};
+	BankVolley.Update({Boss, *Attack, *BossMovement, Candidate, Player, ProjectileClass ? NormalShot.Get() : nullptr,
+		Elapsed, Age, Progress, bAdvancing, [this]() { return BossPhase(); }, Radius, MakeGuide, Fire});
+}
+
+void URLLinearChamberComponent::ReleaseOccupiedMirror()
+{
+	auto* Boss = Cast<ARLDirectionalShieldBoss>(ActiveBoss.Get());
+	if (!Boss || MirrorControl != EMirrorControl::Occupied || !ChamberMirrors.IsValidIndex(PossessionIndex)) { return; }
+	auto* Wall = ChamberMirrors[PossessionIndex].Wall.Get();
+	if (!Wall || Wall->GetPossessor() != Boss) { return; }
+
+	constexpr float StaggerTime = 7.f;
+	MirrorControl = EMirrorControl::Rest;
+	PossessionIndex = (PossessionIndex + 1) % ChamberMirrors.Num();
+	const bool bStagger = bFirstMirrorReleased;
+	bFirstMirrorReleased = !bStagger;
+	BankVolley.Stop(*Boss, false, Elapsed);
+	Boss->ReleaseMirror(*Wall);
+	if (bStagger)
+	{
+		MirrorControl = EMirrorControl::Stagger;
+		Boss->DisableShield(StaggerTime, true);
+	}
+	else
+	{
+		Boss->BeginCaptureCounter();
+		MirrorWarningAt = Elapsed;
+		UpdateMirrorPossession(Boss);
 	}
 }
 
@@ -727,7 +1087,7 @@ void URLLinearChamberComponent::ResetMirrorDeployment()
 	UpdateMirrorPossession(nullptr);
 	MirrorDeployEndTime = 0;
 	MirrorLowerEndTime = 0;
-	MirrorLockTime = -1;
+	RoomCamera.CancelMirrorLock();
 	SetMirrorGuidesVisible(false);
 	for (const FChamberMirror& Mirror : ChamberMirrors)
 	{
@@ -760,176 +1120,63 @@ bool URLLinearChamberComponent::BeginConnector(int32 NextIndex)
 
 void URLLinearChamberComponent::SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimate)
 {
-	auto* Door = FindTaggedActor(GetRoomLevel(Index), Tag);
-	if (!Door) { return; }
-	auto* MeshDoor = Cast<AStaticMeshActor>(Door);
-	auto* Mesh = MeshDoor ? MeshDoor->GetStaticMeshComponent() : nullptr;
-	const int32 ExistingMotion = Mesh ? DoorMotions.IndexOfByPredicate([Mesh](const FDoorMotion& Motion)
-	{
-		return Motion.DoorMesh.Get() == Mesh;
-	}) : INDEX_NONE;
-	if (ExistingMotion != INDEX_NONE)
-	{
-		if (bAnimate && DoorMotions[ExistingMotion].bOpening == bOpen) { return; }
-		FinishDoorMotion(ExistingMotion);
-	}
-
-	const bool bWasOpen = !Door->GetActorEnableCollision();
-	if (Mesh)
-	{
-		Mesh->ComponentTags.AddUnique(TEXT("RLChamberDoor"));
-		Mesh->SetCollisionObjectType(ECC_WorldStatic);
-		Mesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
-		if (!Mesh->IsQueryCollisionEnabled()) { Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly); }
-	}
-	Door->SetActorHiddenInGame(bOpen);
-	Door->SetActorEnableCollision(!bOpen);
-	if (!bAnimate || bWasOpen == bOpen || !Mesh || !Mesh->GetStaticMesh()) { return; }
-
-	const float Height = Mesh->Bounds.BoxExtent.Z * 2.0f;
-	if (Height <= KINDA_SMALL_NUMBER) { return; }
-	// Collision switches immediately. Only the transient panel moves.
-	Door->SetActorHiddenInGame(false);
-	auto* Panel = NewObject<UStaticMeshComponent>(Door, NAME_None, RF_Transient, Mesh);
-	Panel->SetMobility(EComponentMobility::Movable);
-	Panel->SetCollisionProfileName(TEXT("NoCollision"));
-	Panel->SetGenerateOverlapEvents(false);
-	Panel->SetCanEverAffectNavigation(false);
-	Panel->SetupAttachment(Mesh);
-	Panel->SetRelativeTransform(FTransform::Identity);
-	Panel->RegisterComponent();
-	Panel->SetWorldLocation(Mesh->GetComponentLocation() - FVector(0, 0, bOpen ? 0.0f : Height));
-	Mesh->SetVisibility(false);
-	DoorMotions.Add({Mesh, Panel, Height, bOpen});
-	SetComponentTickEnabled(true);
-}
-
-void URLLinearChamberComponent::UpdateDoorMotions(float DeltaTime)
-{
-	for (int32 Index = DoorMotions.Num() - 1; Index >= 0; --Index)
-	{
-		auto& Motion = DoorMotions[Index];
-		auto* Mesh = Motion.DoorMesh.Get();
-		auto* Visual = Motion.Panel.Get();
-		Motion.Elapsed += DeltaTime;
-		if (!Mesh || !Visual || Motion.Elapsed >= DoorMotionDuration)
-		{
-			FinishDoorMotion(Index);
-			continue;
-		}
-		const float Alpha = FMath::SmoothStep(0.0f, 1.0f, Motion.Elapsed / DoorMotionDuration);
-		Visual->SetWorldLocation(Mesh->GetComponentLocation() - FVector(0, 0, Motion.Height * (Motion.bOpening ? Alpha : 1.0f - Alpha)));
-	}
-}
-
-void URLLinearChamberComponent::FinishDoorMotion(int32 Index)
-{
-	const auto& Motion = DoorMotions[Index];
-	if (auto* Mesh = Motion.DoorMesh.Get())
-	{
-		if (auto* Door = Mesh->GetOwner()) { Door->SetActorHiddenInGame(Motion.bOpening); }
-		Mesh->SetVisibility(true);
-	}
-	if (auto* Visual = Motion.Panel.Get()) { Visual->DestroyComponent(); }
-	DoorMotions.RemoveAtSwap(Index);
+	Doors.Set(FindTaggedActor(GetRoomLevel(Index), Tag), bOpen, bAnimate);
+	if (Doors.IsMoving()) { SetComponentTickEnabled(true); }
 }
 
 void URLLinearChamberComponent::ApplyRoomCamera(float Length, const AActor* Bounds, float DistanceMultiplier, const AActor* Frame)
 {
+	ApproachEnemies.Reset();
 	auto* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	auto* Boom = Pawn ? Pawn->FindComponentByClass<USpringArmComponent>() : nullptr;
 	if (!Boom) { return; }
-	if (CameraBoom.Get() != Boom)
-	{
-		CameraBoom = Boom;
-		DefaultArmLength = Boom->TargetArmLength;
-		DefaultCameraOffset = Boom->TargetOffset;
-	}
-	TargetArmLength = (Length > 0 ? Length : DefaultArmLength) * FMath::Max(0.1f, DistanceMultiplier);
-	CombatCameraFrame = Frame ? FBox::BuildAABB(Frame->GetActorLocation(),
-		Frame->GetActorScale3D().GetAbs() * FVector(100, 100, 0)) : FBox(ForceInit);
-	CameraBounds = Bounds
-		? FBox::BuildAABB(Bounds->GetActorLocation(), Bounds->GetActorScale3D().GetAbs() * ARLRoomCameraBounds::HalfExtentPerScale)
-		: FBox(ForceInit);
+	RoomCamera.Apply(*Boom, Length, Bounds, DistanceMultiplier, Frame);
 	SetComponentTickEnabled(true);
 }
 
-void URLLinearChamberComponent::UpdateRoomCamera(float DeltaTime)
+void URLLinearChamberComponent::TrackApproachEnemies(TConstArrayView<ARLEnemyCharacter*> Enemies)
 {
-	auto* Boom = CameraBoom.Get();
-	if (!Boom || !Boom->GetOwner()) { return; }
-	FVector Offset = DefaultCameraOffset;
-	if (CameraBounds.IsValid)
+	MirrorPressureCount = INDEX_NONE;
+	ApproachEnemies.Reset(Enemies.Num());
+	for (auto* Enemy : Enemies) { ApproachEnemies.Add(Enemy); }
+	RoomCamera.StartTracking();
+}
+
+void URLLinearChamberComponent::UpdateMirrorPressure(int32 Alive)
+{
+	if (Alive <= 0 || MirrorPressureCount == Alive) { return; }
+	MirrorPressureCount = Alive;
+	const float Rate = Alive <= 2 ? 1.5f : (Alive <= 4 ? 1.2f : 1.f);
+	const float Speed = Alive <= 2 ? 1.25f : (Alive <= 4 ? 1.1f : 1.f);
+	AActor* LeadGuard = nullptr;
+	int32 Side = 1;
+	for (const auto& Entry : ApproachEnemies)
 	{
-		const FVector Position = Boom->GetOwner()->GetActorLocation();
-		const FVector Clamped = CameraBounds.GetClosestPointTo(Position);
-		Offset += FVector(Clamped.X - Position.X, Clamped.Y - Position.Y, 0.0);
-	}
-	float DesiredLength = TargetArmLength;
-	if (CombatCameraFrame.IsValid)
-	{
-		auto* Controller = UGameplayStatics::GetPlayerController(this, 0);
-		auto* Local = Controller ? Controller->GetLocalPlayer() : nullptr;
-		FSceneViewProjectionData View;
-		if (Local && Local->ViewportClient && Local->ViewportClient->Viewport &&
-			Local->GetProjectionData(Local->ViewportClient->Viewport, View))
+		auto* Enemy = Entry.Get();
+		if (!Enemy || !Enemy->IsPoolActive()) { continue; }
+		if (auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>())
 		{
-			FBox Visible = CombatCameraFrame;
-			const FVector Pawn = Boom->GetOwner()->GetActorLocation();
-			Visible += FVector(Pawn.X, Pawn.Y, CombatCameraFrame.Min.Z);
-			const FVector Center = Visible.GetCenter();
-			// Reserve tracking slack so following the player inside the frame never changes zoom.
-			constexpr double FollowFraction = 0.05;
-			const FVector FollowTarget = CameraBounds.IsValid ? CameraBounds.GetClosestPointTo(Pawn) : Pawn;
-			const FVector Follow = Visible.GetClosestPointTo(FollowTarget) - Center;
-			// Aim at the combat floor. Account for depth variation across the tilted view.
-			Offset = Center + Follow * FollowFraction - Boom->GetComponentLocation() - Boom->GetTargetRotation().RotateVector(Boom->SocketOffset);
-			const FRotationMatrix Axes(Boom->GetTargetRotation());
-			const double Horizontal = View.ProjectionMatrix.M[0][0] / 0.90;
-			const double Vertical = View.ProjectionMatrix.M[1][1] / 0.90;
-			double Length = 1.0;
-			for (int32 X : {-1, 1})
+			if (Rate > 1.f) { Attack->SetCleanupPressure(Rate, false, 3.f, 0.15f); }
+			else { Attack->ClearCleanupPressure(); }
+		}
+		if (auto* Movement = Enemy->FindComponentByClass<URLEnemyMovementComponent>())
+		{
+			Movement->SetMirrorMoveRate(Speed);
+			if (Movement->IsShieldGuard())
 			{
-				for (int32 Y : {-1, 1})
-				{
-					const FVector Corner = Visible.GetExtent() * (1.0 + FollowFraction) * FVector(X, Y, 0);
-					const FVector Relative = Axes.InverseTransformVector(Corner);
-					Length = FMath::Max(Length, FMath::Max(FMath::Abs(Relative.Y)*Horizontal,
-						FMath::Abs(Relative.Z)*Vertical) - Relative.X);
-				}
+				Movement->SetFlankLeader(LeadGuard, Side);
+				if (!LeadGuard) { LeadGuard = Enemy; }
+				else { Side = -Side; }
 			}
-			DesiredLength = Length;
 		}
 	}
-	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, DesiredLength, DeltaTime, 4.0f);
-	const FVector Smoothed = FMath::VInterpTo(Boom->TargetOffset - MirrorCameraKick, Offset, DeltaTime, 6.0f);
-	MirrorCameraKick = FVector::ZeroVector;
-	if (MirrorLockTime >= 0)
-	{
-		const float Age = static_cast<float>(GetWorld()->GetTimeSeconds() - MirrorLockTime);
-		const float Progress = FMath::Clamp(Age / MirrorCameraKickSeconds, 0.0f, 1.0f);
-		if (Progress >= 1.0f) { MirrorLockTime = -1; }
-		else
-		{
-			const float Pulse = FMath::Sin(Progress * 4.0f * PI) * FMath::Square(1.0f - Progress);
-			MirrorCameraKick = FVector(0.0f, 12.0f, 24.0f) * Pulse;
-		}
-	}
-	Boom->TargetOffset = Smoothed + MirrorCameraKick;
 }
 
 void URLLinearChamberComponent::ResetRoomCamera()
 {
-	while (!DoorMotions.IsEmpty()) { FinishDoorMotion(DoorMotions.Num() - 1); }
-	if (auto* Boom = CameraBoom.Get())
-	{
-		Boom->TargetArmLength = DefaultArmLength;
-		Boom->TargetOffset = DefaultCameraOffset;
-	}
-	CameraBounds = FBox(ForceInit);
-	CombatCameraFrame = FBox(ForceInit);
-	MirrorCameraKick = FVector::ZeroVector;
-	CameraBoom.Reset();
+	ApproachEnemies.Reset();
+	Doors.FinishAll();
+	RoomCamera.Reset();
 	SetComponentTickEnabled(ActiveBoss.IsValid());
 }
 
@@ -1005,6 +1252,13 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 		if (auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Boss))
 		{
 			ShieldBoss->ConfigureChamberStrafe(Origin);
+			MirrorWarningAt = Elapsed;
+			UpdateMirrorPossession(ShieldBoss);
+			for (const auto& Panel : ChamberMirrors)
+			{
+				if (auto* Wall = Panel.Wall.Get()) { Wall->SetBankTarget(ShieldBoss); }
+			}
+			ShieldBoss->OnBankHit.BindUObject(this, &ThisClass::ReleaseOccupiedMirror);
 			// Mirror arena registration locks its standard enemies in place.
 			ShieldBoss->SetTutorialMovementLocked(false);
 		}
@@ -1025,24 +1279,31 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 			WallTurretClass ? WallTurretClass.Get() : ARLWallTurret::StaticClass(), TurretSpawn);
 		if (EncounterTurret) { EncounterTurret->ConfigureTelegraphedFire(1.8f, 1.0f); }
 	}
-	SetComponentTickEnabled(CameraBoom.IsValid() ||
+	SetComponentTickEnabled(RoomCamera.IsActive() ||
 		(Encounter != ERLChamberEncounter::Cover && Encounter != ERLChamberEncounter::Legacy));
 }
 
 void URLLinearChamberComponent::ClearEncounter()
 {
+	for (const auto& Panel : ChamberMirrors)
+	{
+		if (auto* Wall = Panel.Wall.Get()) { Wall->SetBankTarget(nullptr); }
+	}
 	UpdateMirrorPossession(nullptr);
-	SetComponentTickEnabled(CameraBoom.IsValid() || MirrorLowerEndTime > 0 || !DoorMotions.IsEmpty());
+	SetComponentTickEnabled(RoomCamera.IsActive() || MirrorLowerEndTime > 0 || Doors.IsMoving());
 	StopCrossfire();
 	ClearExplosiveBoss();
 	RightTwin.Reset();
 	if (auto* Boss = ActiveBoss.Get())
 	{
+		if (auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Boss)) { ShieldBoss->StopMirrorFight(); }
 		if (auto* RallyBoss = Cast<ARLOverloadRallyBoss>(Boss)) { RallyBoss->StopRallyEncounter(); }
 		if (auto* Laser = Boss->FindComponentByClass<URLBossLaserComponent>()) { Laser->SetBeatControlled(false); }
 	}
 	for (AStaticMeshActor* Panel : EncounterPanels) { if (IsValid(Panel)) { Panel->Destroy(); } }
 	EncounterPanels.Reset();
+	BankVolley.ForgetGuides();
+	ResetReinforcements();
 	if (IsValid(EncounterTurret)) { EncounterTurret->Destroy(); }
 	EncounterTurret = nullptr;
 	Cue = nullptr;
@@ -1117,9 +1378,9 @@ void URLLinearChamberComponent::FireRhythmBeat(int32 Beat, int32 Cycle)
 void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Function)
 {
 	Super::TickComponent(DeltaTime, TickType, Function);
-	UpdateDoorMotions(DeltaTime);
+	Doors.Update(DeltaTime);
 	UpdateMirrorDeployment();
-	UpdateRoomCamera(DeltaTime);
+	RoomCamera.Update(DeltaTime, ApproachEnemies);
 	UpdateCrossfire();
 	auto* Boss = ActiveBoss.Get();
 	if (!Boss || !Boss->IsPoolActive())
@@ -1131,9 +1392,12 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	const auto* Health = Boss->FindComponentByClass<URLHealthComponent>();
 	if (Health && Health->IsDead()) { return; }
 	Elapsed += DeltaTime;
-	if (ActiveEncounter == ERLChamberEncounter::Mirror && Boss->IsA<ARLDirectionalShieldBoss>())
+	if (auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Boss); ActiveEncounter == ERLChamberEncounter::Mirror && ShieldBoss)
 	{
-		UpdateMirrorPossession(Boss);
+		ShieldBoss->UpdateShieldRecovery(DeltaTime);
+		UpdateMirrorPossession(ShieldBoss);
+		UpdateMirrorCombat(*ShieldBoss, DeltaTime);
+		ShieldBoss->UpdateHoverPresentation(DeltaTime, MirrorControl == EMirrorControl::Occupied);
 	}
 	if (ActiveEncounter == ERLChamberEncounter::CrossReturnTwins)
 	{

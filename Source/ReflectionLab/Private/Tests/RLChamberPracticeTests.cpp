@@ -7,6 +7,9 @@
 #include "Data/RLEnemyCombatRow.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLProjectileEvasionComponent.h"
+#include "Enemies/RLOverloadRallyBoss.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
@@ -87,6 +90,32 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	};
 	auto* NormalDefinition = NewObject<URLProjectileDefinitionDataAsset>();
 	NormalDefinition->FadeOutDuration = 0.0f;
+	// A reflected normal shot should only start a roll in a permitted phase.
+	{
+		const FVector Start(3000, 0, 100);
+		auto* Boss = World->SpawnActor<ARLOverloadRallyBoss>(Start, FRotator::ZeroRotator);
+		if (!TestNotNull(TEXT("Rally boss"), Boss)) { return false; }
+		auto* Dodge = Boss->FindComponentByClass<URLProjectileEvasionComponent>();
+		if (!TestNotNull(TEXT("Rally boss evasion"), Dodge)) { return false; }
+		const auto Rest = Boss->GetMesh()->GetRelativeTransform();
+		auto* Incoming = ProjectilePool->AcquireProjectile(ARLProjectile::StaticClass(),
+			FTransform(Start - FVector(180, 0, 0)), Boss, Boss);
+		if (!TestNotNull(TEXT("Evasion shot"), Incoming)) { return false; }
+		Incoming->InitializeFromDefinition(NormalDefinition, Boss);
+		Incoming->Reflect(Player, Player, FVector::ForwardVector, {});
+		Incoming->SetProjectileSpeed(1000.f, FVector::ForwardVector);
+		Dodge->UpdateDodge(*Boss, 0.04f, 1.f, false, 190.f, 0.28f);
+		TestFalse(TEXT("Charging phase suppresses a new dodge"), Dodge->IsDodging());
+		Dodge->UpdateDodge(*Boss, 0.04f, 1.05f, true, 190.f, 0.28f);
+		TestTrue(TEXT("Evasion moves perpendicular to incoming shot"),
+			Dodge->IsDodging() && FMath::Abs(Boss->GetActorLocation().Y) > 1.f);
+		Dodge->Reset(*Boss);
+		TestTrue(TEXT("Encounter reset restores mesh and clears evasion"),
+			!Dodge->IsDodging() && Rest.Equals(Boss->GetMesh()->GetRelativeTransform()));
+		Incoming->ReturnToPool();
+		Boss->Destroy();
+	}
+
 	auto* Rally = AcquireEnemy(FVector(100, 0, 100));
 	if (!TestNotNull(TEXT("Pooled rally enemy"), Rally) ||
 		!TestTrue(TEXT("Rally practice configures on a regular enemy"), URLChamberPracticeComponent::StartRally(*Rally, NormalDefinition)))

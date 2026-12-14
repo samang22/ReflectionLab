@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Data/RLRunDefinitionDataAsset.h"
+#include "Framework/RLChamberTransitions.h"
+#include "Framework/RLBankVolley.h"
 #include "RLLinearChamberComponent.generated.h"
 
 class AStaticMeshActor;
@@ -12,9 +14,12 @@ class ATriggerBox;
 class APawn;
 class ARLWallTurret;
 class ARLExplosiveBossPart;
+class ARLExplosiveLaserLanes;
+class ARLExpandingRingAttack;
 class ARLCrossReturnBoss;
 class ARLProjectile;
 class ARLProjectileMirrorWall;
+class ARLDirectionalShieldBoss;
 class URLProjectileDefinitionDataAsset;
 class UMaterialInterface;
 class ULevel;
@@ -28,6 +33,7 @@ struct FRLChamberApproachSpawn
 {
 	FTransform Transform;
 	bool bUsesSpecialClass = false;
+	TWeakObjectPtr<const AActor> Marker = nullptr;
 };
 
 UCLASS(Config=Game)
@@ -47,6 +53,17 @@ public:
 	bool GatherApproachSpawns(const FRLChamberApproachDefinition& Approach,
 		TArray<FRLChamberApproachSpawn>& OutSpawns) const;
 	void SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
+	void PrepareBankRoom(TArray<FRLChamberApproachSpawn>& Spawns);
+	void ConfigureBankEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker, URLProjectileDefinitionDataAsset* Shot, int32 ReserveIndex = INDEX_NONE);
+	void SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns);
+	bool AwaitReinforcements(const FRLChamberApproachDefinition& Approach, int32 Alive,
+		const TArray<TWeakObjectPtr<class ARLEnemySpawner>>& Spawners);
+	void ConfigureAssaultEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker, int32 Index);
+	bool ReserveCharge(ARLEnemyCharacter& Enemy);
+	bool ReserveCrossfireAttack(ARLEnemyCharacter& Enemy, bool bSniper);
+	UMaterialInterface* GetChargeMaterial() const { return ChargeMaterial.Get(); }
+	void UpdateMirrorPressure(int32 Alive);
+	void TrackApproachEnemies(TConstArrayView<ARLEnemyCharacter*> Enemies);
 	bool HasIntactApproachBarrier(const FRLChamberApproachDefinition& Approach) const;
 	bool HasDeployableMirrors() const { return !ChamberMirrors.IsEmpty(); }
 	void OpenApproachRoute(const FRLChamberApproachDefinition& Approach, bool bNextIsBoss);
@@ -75,7 +92,9 @@ public:
 	void BeginCrossfire(const FRLCoverCrossfireSettings& Settings, bool bApproach);
 	void ClearEncounter();
 	ARLEnemyCharacter* GetBoss() const { return ActiveBoss.Get(); }
-	bool IsExplosiveBossExposed() const { return bExplosiveBossExposed; }
+	bool IsExplosiveBossExposed() const { return CoreState == ECoreState::Exposed; }
+	bool IsExplosiveBossRecovering() const { return CoreState == ECoreState::Recovering; }
+	bool IsExplosiveBossFinal() const { return bExplosiveFinal; }
 	bool TryStrikeExplosiveBoss(APawn* Player, FHitResult* OutHit = nullptr);
 	FVector GetExitGuideTarget(const FVector& PlayerLocation) const;
 
@@ -93,9 +112,22 @@ private:
 	void ShowCue(float Y, bool bDanger);
 	void SetupExplosiveBoss();
 	void UpdateExplosiveBoss();
+	enum class ESpecial : uint8 { None, Ring, Barrage, Sweep, Rings, Focus, Supply, Cross, Pulse, Fan };
+	ESpecial SelectSpecial() const;
+	void BeginSpecial(ESpecial Attack, APawn& Player);
+	void UpdateSpecial(APawn& Player);
+	void CancelSpecial();
+	void LaunchBossRing(float Speed);
+	void FirePartShot(ARLExplosiveBossPart& Part, const FVector& Target);
+	void FireCoreBomb(const APawn& Player);
+	int32 BossPhase() const;
+	friend class FRLExplosiveBossPartsTest;
+	friend class FRLTutorialRewardTest;
 	void HandleExplosivePartBroken(ARLExplosiveBossPart* Part);
-	void UpdateDestroyedParts(const APawn* Player);
+	void UpdatePartRepairs(const APawn& Player);
 	void SetExplosiveBossExposed(bool bExposed);
+	void BeginCoreRecovery(float StartTime);
+	bool HasIntactExplosivePart() const;
 	void ClearExplosiveBoss();
 	void UpdateCrossfire();
 	void StopCrossfire();
@@ -112,67 +144,89 @@ private:
 	TMap<FName, float> ApproachCameraDistanceMultipliers;
 	int32 ActiveRoomIndex = INDEX_NONE;
 	int32 PreviewRoomIndex = INDEX_NONE;
-	TWeakObjectPtr<USpringArmComponent> CameraBoom;
+	FRLChamberCamera RoomCamera;
+	FRLChamberDoors Doors;
 	TWeakObjectPtr<ATriggerBox> BossRoomEntry;
-	float DefaultArmLength = 0.0f;
-	float TargetArmLength = 0.0f;
-	FVector DefaultCameraOffset = FVector::ZeroVector;
-	FBox CameraBounds = FBox(ForceInit);
-	FBox CombatCameraFrame = FBox(ForceInit);
+	TArray<TWeakObjectPtr<ARLEnemyCharacter>> ApproachEnemies;
+	TArray<FRLChamberApproachSpawn> BreachGroup, ReserveGroup, LastBankGroup;
+	struct FCrossfireAttack
+	{
+		TWeakObjectPtr<ARLEnemyCharacter> Enemy;
+		double AvailableAt = 0.;
+		double BusyUntil = 0.;
+		bool bSniper = false;
+	};
+	TArray<FCrossfireAttack> CrossfireAttacks;
+	double NextCrossfireStart = 0.;
+	int32 BankStage = 0;
+	int32 BankSniperIndex = 0;
+	UPROPERTY(Transient) TObjectPtr<class URLBossSummonVisualComponent> SpawnWarnings;
+	UPROPERTY(EditDefaultsOnly, Category="Approach") TObjectPtr<UMaterialInterface> WarningMaterial;
+	UPROPERTY(EditDefaultsOnly, Category="Approach") TObjectPtr<UMaterialInterface> ChargeMaterial;
+	double SpawnAt = -1;
+	int32 MirrorPressureCount = INDEX_NONE;
+	double NextCharge = 0;
+	void ResetReinforcements();
 	FBox2D ProjectilePlayArea = FBox2D(ForceInit);
 	void ApplyProjectileBounds(const AActor& Bounds);
 	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr, float DistanceMultiplier = 1.0f, const AActor* Frame = nullptr);
-	void UpdateRoomCamera(float DeltaTime);
 	void SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimate = false);
-	void UpdateDoorMotions(float DeltaTime);
-	void FinishDoorMotion(int32 Index);
-	struct FDoorMotion
-	{
-		TWeakObjectPtr<UStaticMeshComponent> DoorMesh;
-		TWeakObjectPtr<UStaticMeshComponent> Panel;
-		float Height = 0.0f;
-		bool bOpening = false;
-		float Elapsed = 0.0f;
-	};
-	TArray<FDoorMotion, TInlineAllocator<2>> DoorMotions;
 	void UpdateMirrorDeployment();
 	void UpdateMirrorPossession(APawn* Boss);
 	void TriggerPracticePossession(ARLProjectileMirrorWall& Wall, APawn& Target);
 	void StopPracticePossession();
 	FTimerHandle PracticePossessionTimer;
 	TWeakObjectPtr<ARLProjectileMirrorWall> TriggeredPracticeWall;
-	int32 MirrorPossessionPhase = INDEX_NONE;
+	void ReleaseOccupiedMirror();
+	void UpdateMirrorCombat(ARLDirectionalShieldBoss& Boss, float DeltaTime);
+	FRLBankVolley BankVolley;
+	bool bCompressing = false;
+	enum class EMirrorControl : uint8 { Rest, Warning, Occupied, Stagger };
+	EMirrorControl MirrorControl = EMirrorControl::Rest;
+	int32 PossessionIndex = 0;
+	bool bFirstMirrorReleased = false;
+	static constexpr float MirrorWarningDuration = 0.6f;
+	float MirrorWarningAt = 0.f;
 	void SetMirrorGuidesVisible(bool bVisible);
 	void SetMirrorsDeployed();
 	struct FChamberMirror
 	{
 		TWeakObjectPtr<ARLProjectileMirrorWall> Wall;
 		FVector RaisedLocation;
+		float Inset = 0.f;
 	};
 	TArray<FChamberMirror, TInlineAllocator<4>> ChamberMirrors;
 	TArray<TWeakObjectPtr<AActor>, TInlineAllocator<4>> ChamberMirrorGuides;
 	double MirrorDeployEndTime = 0;
 	double MirrorLowerEndTime = 0;
-	double MirrorLockTime = -1;
-	FVector MirrorCameraKick = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<AStaticMeshActor> Cue;
 	UPROPERTY(EditDefaultsOnly, Category = "Chamber|Presentation")
 	TSubclassOf<ARLWallTurret> WallTurretClass;
 
 	UPROPERTY(Transient) TObjectPtr<ARLWallTurret> EncounterTurret;
 	UPROPERTY(Transient) TArray<TObjectPtr<ARLExplosiveBossPart>> ExplosiveParts;
-	struct FDestroyedPart
-	{
-		TWeakObjectPtr<ARLExplosiveBossPart> Part;
-		float RestoreTime;
-	};
-	TArray<FDestroyedPart> DestroyedParts;
+	TWeakObjectPtr<ARLExplosiveLaserLanes> LaserLanes;
+	TArray<TWeakObjectPtr<ARLExpandingRingAttack>> ExplosiveRings;
+	ESpecial ActiveSpecial = ESpecial::None;
+	int32 SpecialIndex = 0;
+	int32 LastSpecialPhase = 0;
+	int32 SpecialShots = 0;
+	float SpecialStart = 0;
+	float SpecialNextShot = 0;
+	float SweepAngle = 0;
+	bool bSpecialHit = false;
+	bool bReverseSweep = false;
+	FVector SpecialTarget = FVector::ZeroVector;
+	int32 PendingLaserIndex = INDEX_NONE;
+	TArray<float> PartRepairTimes;
+	bool bExplosiveFinal = false;
 	TWeakObjectPtr<ARLExplosiveBossPart> WarningPart;
-	float ExplosiveBossExposedUntil = 0.0f;
+	float CoreStateEndTime = 0.0f;
 	float ExplosiveBossDamageRemaining = 0.0f;
-	bool bExplosiveBossExposed = false;
+	enum class ECoreState : uint8 { Active, Exposed, Recovering };
+	ECoreState CoreState = ECoreState::Active;
 	float NextExplosiveVolley = 0;
-	float NextExplosiveBossRing = 0;
+	float NextSpecial = 0;
 	float NextPartVolley = 0;
 	int32 NextPartIndex = 0;
 	UPROPERTY() TSubclassOf<ARLProjectile> ProjectileClass;
