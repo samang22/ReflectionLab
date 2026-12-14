@@ -24,7 +24,9 @@ public:
 	void SetEmitter(bool bEnabled);
 	void SetPersonalColor(FLinearColor Color) { PersonalColor = Color; UpdateVisual(); }
 	void SetFadeInSeconds(float Seconds);
+	void ShowFormingShield(float Progress);
 	void UpdateVisual();
+	void BeginSpawnReveal();
 	bool IsEmitterActive() const;
 	bool TryAbsorbReflectedProjectile(const FVector& Incoming = FVector::ZeroVector);
 	void BreakBarrier(const FVector& Incoming);
@@ -69,6 +71,9 @@ private:
 	float VisualRadius = 99.0f;
 	float FadeInSeconds = 0.0f;
 	float FadeElapsed = 0.0f;
+	UPROPERTY(EditDefaultsOnly, Category="Shield|Spawn", meta=(ClampMin="0.0", Units="s"))
+	float SpawnRevealSeconds = 0.45f;
+	bool bRevealing = false;
 	bool bEmitterActive = false;
 };
 

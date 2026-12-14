@@ -17,6 +17,7 @@
 #include "Enemies/Components/RLBossAimComponent.h"
 #include "Engine/World.h"
 #include "Framework/GameMode/RLGameModeBase.h"
+#include "Framework/RLLinearChamberComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
@@ -46,8 +47,10 @@ void URLEnemyAttackComponent::Configure(const FRLEnemyCombatRow& Config,
 	}
 }
 
-void URLEnemyAttackComponent::ActivateForPool()
+void URLEnemyAttackComponent::ResetPoolState()
 {
+	CrossfireRoom.Reset();
+	BankShotsUntilRing = 0;
 	ClearCleanupPressure();
 	AimMirror.Reset();
 	SupportAttackRate = 1.0f;
@@ -55,27 +58,22 @@ void URLEnemyAttackComponent::ActivateForPool()
 	bExperimentAttackAllowed = true;
 	bTutorialCombatControlled = false;
 	ShotsFiredSinceActivation = 0;
-	OpeningShotDelay = -1.0f;
-	ChamberBurstShotCount = 0;
-	RandomizePatternStart();
+	Cadence.ResetOverrides();
 	NextRingAttackTime = 0.0;
+}
+
+void URLEnemyAttackComponent::ActivateForPool()
+{
+	ResetPoolState();
+	RandomizePatternStart();
 	if (bAutoStartFiring) { StartFiring(); }
 }
 
 void URLEnemyAttackComponent::DeactivateForPool()
 {
-	ClearCleanupPressure();
-	AimMirror.Reset();
-	SupportAttackRate = 1.0f;
-	StopFiring();
-	bExperimentAttackAllowed = true;
-	bTutorialCombatControlled = false;
-	ShotsFiredSinceActivation = 0;
-	OpeningShotDelay = -1.0f;
-	ChamberBurstShotCount = 0;
+	ResetPoolState();
 	PatternShotOffset = 0;
 	RingAttackRule = FRLRingAttackSpawnRule();
-	NextRingAttackTime = 0.0;
 }
 
 void URLEnemyAttackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -158,29 +156,20 @@ void URLEnemyAttackComponent::StartFiring()
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy) { return; }
 
-	if (!GetWorld() || !bExperimentAttackAllowed || bFiring || !Enemy->IsPoolActive() || Enemy->IsSpawning() || bTutorialCombatControlled)
+	if (!GetWorld() || !bExperimentAttackAllowed || Cadence.IsFiring() || !Enemy->IsPoolActive() || Enemy->IsSpawning() || bTutorialCombatControlled)
 	{
 		return;
 	}
 
-	bFiring = true;
 	const float Jitter = UsesAttackVariation() && FMath::IsFinite(AttackVariation.InitialDelayJitterSeconds)
 		? FMath::FRandRange(0.0f, FMath::Max(0.0f, AttackVariation.InitialDelayJitterSeconds)) : 0.0f;
-	const float Delay = OpeningShotDelay >= 0.0f
-		? FMath::Max(0.01f, OpeningShotDelay) : FMath::Max(0.01f, InitialFireDelay + Jitter);
-	OpeningShotDelay = -1.0f;
-	GetWorld()->GetTimerManager().SetTimer(
-		AttackTimerHandle,
-		this,
-		&ThisClass::BeginBurst,
-		Delay,
-		false);
+	QueueBurst(Cadence.Start(InitialFireDelay, Jitter));
 }
 
 void URLEnemyAttackComponent::SetOpeningShotDelay(float DelaySeconds)
 {
-	OpeningShotDelay = DelaySeconds;
-	if (bFiring && ShotsFiredSinceActivation == 0)
+	Cadence.SetOpeningDelay(DelaySeconds);
+	if (Cadence.IsFiring() && ShotsFiredSinceActivation == 0)
 	{
 		StopFiring();
 		StartFiring();
@@ -189,8 +178,7 @@ void URLEnemyAttackComponent::SetOpeningShotDelay(float DelaySeconds)
 
 void URLEnemyAttackComponent::SetChamberBurst(int32 ShotCount, float ShotGap)
 {
-	ChamberBurstShotCount = FMath::Max(1, ShotCount);
-	ChamberBurstShotGap = FMath::Max(0.01f, ShotGap);
+	Cadence.SetChamberBurst(ShotCount, ShotGap);
 }
 
 void URLEnemyAttackComponent::StopFiring()
@@ -200,13 +188,7 @@ void URLEnemyAttackComponent::StopFiring()
 	{
 		Movement->CancelReposition();
 	}
-	bFiring = false;
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(AttackTimerHandle);
-		World->GetTimerManager().ClearTimer(BurstTimerHandle);
-	}
-	RemainingShotsInBurst = 0;
+	Cadence.Stop(GetWorld());
 }
 
 void URLEnemyAttackComponent::SetExperimentAttackAllowed(bool bAllowed, bool bResume)
@@ -229,15 +211,30 @@ void URLEnemyAttackComponent::SetCleanupPressure(float Rate, bool bIncomingShot,
 	CleanupAttackRate = FMath::IsFinite(Rate) ? FMath::Clamp(Rate, 1.0f, 4.0f) : 1;
 	bCleanupIncomingShot = bIncomingShot;
 	CleanupRetryDelay = FMath::IsFinite(RetryDelay) ? FMath::Clamp(RetryDelay, 0.05f, 0.5f) : 0.15f;
-	if (!GetWorld() || !bFiring || bTutorialCombatControlled || RemainingShotsInBurst > 0 || bIncomingShot) { return; }
+	if (!GetWorld() || !Cadence.IsFiring() || bTutorialCombatControlled || Cadence.HasShots() || bIncomingShot) { return; }
 	const float IdleCap = FMath::IsFinite(MaxIdleWait) ? FMath::Clamp(MaxIdleWait, 0.1f, 3.0f) : 0.7f;
 	const float Delay = FMath::Max(0.1f, FMath::Min(IdleCap, AttackInterval / (SupportAttackRate * CleanupAttackRate)));
-	const float Remaining = GetWorld()->GetTimerManager().GetTimerRemaining(AttackTimerHandle);
 	// Never restart a timer already closer to firing: polling must not postpone it.
-	if (Remaining > Delay)
+	if (Cadence.NeedsEarlierBurst(GetWorld()->GetTimerManager(), Delay))
 	{
-		GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, Delay, false);
+		QueueBurst(Delay);
 	}
+}
+
+void URLEnemyAttackComponent::SetCrossfireRoom(URLLinearChamberComponent* Room)
+{
+	CrossfireRoom = Room;
+}
+
+bool URLEnemyAttackComponent::TryStartCrossfireAttack(bool bSniper)
+{
+	auto* Room = CrossfireRoom.Get();
+	return !Room || Room->ReserveCrossfireAttack(*CastChecked<ARLEnemyCharacter>(GetOwner()), bSniper);
+}
+
+void URLEnemyAttackComponent::QueueBurst(float Delay)
+{
+	Cadence.QueueBurst(GetWorld()->GetTimerManager(), FTimerDelegate::CreateUObject(this, &ThisClass::BeginBurst), Delay);
 }
 
 void URLEnemyAttackComponent::BeginBurst()
@@ -245,34 +242,39 @@ void URLEnemyAttackComponent::BeginBurst()
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy || !GetWorld()) { return; }
 
-	if (!bFiring || !Enemy->IsPoolActive() || bTutorialCombatControlled || RemainingShotsInBurst > 0)
+	if (!Cadence.IsFiring() || !Enemy->IsPoolActive() || bTutorialCombatControlled || Cadence.HasShots())
 	{
 		return;
 	}
 
 	if (bCleanupIncomingShot)
 	{
-		GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, CleanupRetryDelay, false);
+		QueueBurst(CleanupRetryDelay);
 		return;
 	}
-	BurstStartTime = GetWorld()->GetTimeSeconds();
+	const double BurstStart = GetWorld()->GetTimeSeconds();
 	if (URLEnemyMovementComponent* Movement = Enemy->FindComponentByClass<URLEnemyMovementComponent>())
 	{
 		Movement->StopAttackStrafe();
-		if (Movement->IsRepositioning())
+		if (Movement->IsRepositioning() || Movement->IsShieldCommitted())
 		{
-			GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, 0.1f, false);
+			QueueBurst(0.1f);
 			return;
 		}
 	}
-	CurrentBurstInterval = FRLEnemyAttackVariation::SampleInterval(AttackInterval / (SupportAttackRate * CleanupAttackRate),
-		UsesAttackVariation() ? AttackVariation.AttackIntervalJitterRatio : 0.0f, 0.1f);
-	if (ChamberBurstShotCount > 0 && OnAlternateAttack.IsBound() && OnAlternateAttack.Execute())
+	if (!TryStartCrossfireAttack())
 	{
-		if (bFiring && Enemy->IsPoolActive()) { ScheduleNextBurst(false); }
+		QueueBurst(0.12f);
 		return;
 	}
-	RemainingShotsInBurst = ChamberBurstShotCount > 0 ? ChamberBurstShotCount : FMath::Max(1, ShotsPerBurst);
+	Cadence.BeginInterval(BurstStart, FRLEnemyAttackVariation::SampleInterval(AttackInterval / (SupportAttackRate * CleanupAttackRate),
+		UsesAttackVariation() ? AttackVariation.AttackIntervalJitterRatio : 0.0f, 0.1f));
+	if (Cadence.HasChamberBurst() && OnAlternateAttack.IsBound() && OnAlternateAttack.Execute())
+	{
+		if (Cadence.IsFiring() && Enemy->IsPoolActive()) { ScheduleNextBurst(false); }
+		return;
+	}
+	Cadence.BeginShots(ShotsPerBurst);
 	FireNextShot();
 }
 
@@ -281,23 +283,23 @@ void URLEnemyAttackComponent::FireNextShot()
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy || !GetWorld()) { return; }
 
-	if (!bFiring || !Enemy->IsPoolActive() || bTutorialCombatControlled || RemainingShotsInBurst <= 0)
+	if (!Cadence.IsFiring() || !Enemy->IsPoolActive() || bTutorialCombatControlled || !Cadence.HasShots())
 	{
-		GetWorld()->GetTimerManager().ClearTimer(BurstTimerHandle);
+		Cadence.CancelShot(GetWorld()->GetTimerManager());
 		return;
 	}
 
-	--RemainingShotsInBurst;
+	Cadence.ConsumeShot();
 	OnFireShot.ExecuteIfBound();
 	// Fire can synchronously end a round and stop this enemy's timers.
-	if (!bFiring || !IsValid(Enemy) || !GetWorld() ||
+	if (!Cadence.IsFiring() || !IsValid(Enemy) || !GetWorld() ||
 		!Enemy->IsPoolActive() || bTutorialCombatControlled) { return; }
 
-	if (RemainingShotsInBurst > 0)
+	if (Cadence.HasShots())
 	{
-		const float Delay = ChamberBurstShotCount > 0 ? ChamberBurstShotGap : FRLEnemyAttackVariation::SampleInterval(TimeBetweenShots,
-			UsesAttackVariation() ? AttackVariation.BurstIntervalJitterRatio : 0.0f, 0.01f);
-		GetWorld()->GetTimerManager().SetTimer(BurstTimerHandle, this, &ThisClass::FireNextShot, Delay, false);
+		const float Variation = !Cadence.HasChamberBurst() && UsesAttackVariation() ? AttackVariation.BurstIntervalJitterRatio : 0.f;
+		Cadence.QueueShot(GetWorld()->GetTimerManager(), FTimerDelegate::CreateUObject(this, &ThisClass::FireNextShot),
+			Cadence.ShotDelay(TimeBetweenShots, Variation));
 	}
 	else
 	{
@@ -307,14 +309,16 @@ void URLEnemyAttackComponent::FireNextShot()
 
 void URLEnemyAttackComponent::ScheduleNextBurst(bool bReposition)
 {
-	// Count time spent attacking toward the start-to-start interval.
-	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - BurstStartTime);
-	const float Delay = FMath::Max(0.1f, CurrentBurstInterval - Elapsed);
+	float Delay = Cadence.NextBurstDelay(GetWorld()->GetTimeSeconds());
 	if (bReposition)
 	{
-		if (auto* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>()) { Movement->BeginReposition(Delay); }
+		if (auto* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
+		{
+			if (GetOwner()->IsA<ARLDirectionalShieldBoss>()) { Delay = Movement->FinishShieldBurst(Delay); }
+			else { Movement->BeginReposition(Delay); }
+		}
 	}
-	GetWorld()->GetTimerManager().SetTimer(AttackTimerHandle, this, &ThisClass::BeginBurst, Delay, false);
+	QueueBurst(Delay);
 }
 
 bool URLEnemyAttackComponent::UsesAttackVariation() const
@@ -349,7 +353,16 @@ void URLEnemyAttackComponent::Fire()
 
 	const ARLGameModeBase* GameMode = Cast<ARLGameModeBase>(UGameplayStatics::GetGameMode(this));
 	if (GameMode && GameMode->GetRunState() != ERLRunState::PlayingRound) { return; }
-	if (ChamberBurstShotCount > 0)
+	if (BankShotsUntilRing > 0)
+	{
+		if (SpawnProjectile(DefaultProjectileDefinition.Get()) && BankShotsUntilRing > 0 && --BankShotsUntilRing == 0)
+		{
+			BankShotsUntilRing = 3;
+			SpawnRingAttack();
+		}
+		return;
+	}
+	if (Cadence.HasChamberBurst())
 	{
 		SpawnProjectile(DefaultProjectileDefinition.Get());
 		return;
@@ -517,6 +530,12 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		ShotTransform = ShieldBoss->GetShieldShotTransform(Radius);
 		ShotPattern = ERLShotPattern::Single;
 	}
+	auto* FacingMovement = Enemy->FindComponentByClass<URLEnemyMovementComponent>();
+	if (FacingMovement && FacingMovement->IsShieldGuard())
+	{
+		ShotTransform.SetRotation(Enemy->GetActorQuat());
+		ShotPattern = ERLShotPattern::Single;
+	}
 	const FRotator SpawnRotation = ShotTransform.Rotator();
 	// Socket-mounted guns fire from the barrel, not synthetic cross offsets.
 	if (bSocketMuzzle || AimMirror.IsValid()) { ShotPattern = ERLShotPattern::Single; }
@@ -562,6 +581,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	const bool bSpawned = SpawnConfiguredProjectile(ShotTransform);
 	if (bSpawned)
 	{
+		if (FacingMovement && FacingMovement->IsShieldGuard()) { FacingMovement->HoldGuardFacing(); }
 		OnShotSpawned.ExecuteIfBound();
 	}
 	return bSpawned;

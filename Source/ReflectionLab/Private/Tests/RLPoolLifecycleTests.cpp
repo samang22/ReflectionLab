@@ -7,6 +7,7 @@
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
+#include "Enemies/Components/RLEnemySpawnVisualComponent.h"
 #include "Player/RLRollAfterimagePoolSubsystem.h"
 #include "Player/RLRollAfterimage.h"
 #include "Player/Components/RLHealthComponent.h"
@@ -19,6 +20,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 
@@ -134,6 +137,44 @@ bool FRLPoolLifecycleTest::RunTest(const FString& Parameters)
 	Shots->ReleaseProjectile(Warm);
 	FirstShot->Destroy();
 	TestEqual(TEXT("Destroyed actors excluded from inventory"),D->GetSnapshot(TEXT("Projectile")).Inactive,1);
+	// Exercise the actual BP material and the spawn-finished callback across pool reuse.
+	auto* DummyClass = LoadClass<ARLEnemyCharacter>(nullptr,
+		TEXT("/Game/ReflectionLab/Gameplay/Enemies/BP_RLEnemyCharacter.BP_RLEnemyCharacter_C"));
+	if (TestNotNull(TEXT("Impact dummy class"), DummyClass))
+	{
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			auto* Dummy = Enemies->AcquireEnemy(DummyClass, FTransform(FVector(0,0,100)));
+			if (!TestNotNull(TEXT("Acquired dummy"), Dummy)) { break; }
+			auto* SpawnVisual = Dummy->FindComponentByClass<URLEnemySpawnVisualComponent>();
+			if (Dummy->IsSpawning()) { SpawnVisual->TickComponent(3.f, LEVELTICK_All, nullptr); }
+			TestFalse(TEXT("Dummy finished spawning"), Dummy->IsSpawning());
+			auto* Shield = Dummy->FindComponentByClass<URLEnemyShieldComponent>();
+			auto* Sphere = FindObjectFast<UStaticMeshComponent>(Dummy, TEXT("ShieldVisual"));
+			auto* MID = Sphere ? Cast<UMaterialInstanceDynamic>(Sphere->GetMaterial(0)) : nullptr;
+			if (TestNotNull(TEXT("Dynamic dummy barrier"), MID))
+			{
+				const auto Reveal = [MID]() { return MID->K2_GetScalarParameterValue(TEXT("SpawnReveal")); };
+				TestEqual(TEXT("Bottom start"), Reveal(), 0.f);
+				TestTrue(TEXT("Shield active at reveal start"), Shield->IsEmitterActive() && Sphere->IsVisible() && Reveal() < 0.1f);
+				TestTrue(TEXT("Reveal tick armed"), Shield->IsComponentTickEnabled());
+				static_cast<UActorComponent*>(Shield)->TickComponent(0.2f, LEVELTICK_All, nullptr);
+				TestTrue(TEXT("Partial reveal"), Reveal() > 0.3f && Reveal() < 0.6f);
+				if (Pass == 0)
+				{
+					Shield->BreakBarrier(FVector::ForwardVector);
+					TestFalse(TEXT("Break cancels reveal"), Shield->IsComponentTickEnabled() || Sphere->IsVisible());
+				}
+				else
+				{
+					static_cast<UActorComponent*>(Shield)->TickComponent(0.32f, LEVELTICK_All, nullptr);
+					TestEqual(TEXT("Full barrier after reuse"), Reveal(), 1.f);
+					TestFalse(TEXT("Reveal stops ticking"), Shield->IsComponentTickEnabled());
+				}
+			}
+			Dummy->ReturnToPool();
+		}
+	}
 	World->DestroyWorld(false); GEngine->DestroyWorldContext(World);
 	return true;
 }

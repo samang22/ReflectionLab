@@ -3,9 +3,10 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Data/RLDifficultyScheduleDataAsset.h"
-#include "Engine/TimerHandle.h"
+#include "Enemies/Components/RLEnemyAttackSchedule.h"
 #include "RLEnemyAttackComponent.generated.h"
 
+class URLLinearChamberComponent;
 class ARLProjectile;
 class ARLExpandingRingAttack;
 class USceneComponent;
@@ -28,7 +29,11 @@ public:
 	void ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyPhase);
 	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition);
 	void StartFiring();
+	bool HasPendingBurstShots() const { return Cadence.HasShots(); }
 	void SetOpeningShotDelay(float DelaySeconds);
+	void SetCrossfireRoom(URLLinearChamberComponent* Room);
+	bool TryStartCrossfireAttack(bool bSniper = false);
+	void EnableBankRings() { BankShotsUntilRing = 3; }
 	void SetChamberBurst(int32 ShotCount, float ShotGap);
 	bool FireStandaloneRing() { return SpawnRingAttack() != nullptr; }
 	void SetSupportAttackRate(float Rate) { SupportAttackRate = FMath::IsFinite(Rate) ? FMath::Clamp(Rate, 1.0f, 3.0f) : 1.0f; }
@@ -55,8 +60,11 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FRLTutorialRewardTest;
 	TWeakObjectPtr<ARLProjectileMirrorWall> AimMirror;
 	void CacheBaseCombatValues();
+	void ResetPoolState();
+	void QueueBurst(float Delay);
 	void BeginBurst();
 	void FireNextShot();
 	void ScheduleNextBurst(bool bReposition);
@@ -79,8 +87,7 @@ private:
 	UPROPERTY(Transient)
 	FRLRingAttackSpawnRule RingAttackRule;
 
-	FTimerHandle AttackTimerHandle;
-	FTimerHandle BurstTimerHandle;
+	FRLEnemyAttackSchedule Cadence;
 	FRLEnemyAttackVariation AttackVariation;
 	float AttackInterval = 3.0f;
 	float SupportAttackRate = 1.0f;
@@ -88,23 +95,18 @@ private:
 	float CleanupRetryDelay = 0.15f;
 	bool bCleanupIncomingShot = false;
 	int32 ShotsPerBurst = 1;
-	int32 ChamberBurstShotCount = 0;
-	float ChamberBurstShotGap = 0.18f;
+	TWeakObjectPtr<URLLinearChamberComponent> CrossfireRoom;
 	float TimeBetweenShots = 0.5f;
 	float InitialFireDelay = 1.0f;
-	float OpeningShotDelay = -1.0f;
 	float BaseAttackInterval = 3.0f;
 	int32 BaseShotsPerBurst = 1;
 	float BaseTimeBetweenShots = 0.5f;
-	float CurrentBurstInterval = 3.0f;
-	double BurstStartTime = 0.0;
 	double NextRingAttackTime = 0.0;
 	int32 DefaultProjectileWeight = 12;
 	bool bUseWeightedPatterns = false;
-	int32 RemainingShotsInBurst = 0;
+	int32 BankShotsUntilRing = 0;
 	int32 ShotsFiredSinceActivation = 0;
 	int32 PatternShotOffset = 0;
-	bool bFiring = false;
 	bool bExperimentAttackAllowed = true;
 	bool bExecutingAlignedShot = false;
 	bool bAutoStartFiring = true;

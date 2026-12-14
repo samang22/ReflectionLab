@@ -1,23 +1,21 @@
 #include "Enemies/RLOverloadRallyBoss.h"
 
 #include "Combat/RLExpandingRingAttack.h"
+#include "Enemies/Components/RLProjectileEvasionComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/AudioComponent.h"
-#include "Components/CapsuleComponent.h"
-#include "Components/SkeletalMeshComponent.h"
-#include "Components/SphereComponent.h"
 #include "Components/SceneComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLExplosiveBossPresentationComponent.h"
-#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 
 ARLOverloadRallyBoss::ARLOverloadRallyBoss()
 {
+	Evasion = CreateDefaultSubobject<URLProjectileEvasionComponent>(TEXT("ProjectileEvasion"));
 	StaggerPresentation = CreateDefaultSubobject<URLExplosiveBossPresentationComponent>(TEXT("RallyStaggerPresentation"));
 }
 
@@ -33,8 +31,7 @@ void ARLOverloadRallyBoss::StartRallyEncounter(URLProjectileDefinitionDataAsset*
 
 void ARLOverloadRallyBoss::StopRallyEncounter()
 {
-	StopDodge();
-	NextDodgeCheckTime = 0.0f;
+	Evasion->Reset(*this);
 	if (HasLiveRallyShot()) { RallyShot->ReturnToPool(); }
 	RallyShot.Reset();
 	RallyShotSerial = 0;
@@ -51,93 +48,6 @@ void ARLOverloadRallyBoss::StopRallyEncounter()
 	ShieldComponent->SetPersonalColor(ShieldColor);
 	PendingSpeed = 0.0f;
 	PendingDirection = FVector::ZeroVector;
-}
-
-void ARLOverloadRallyBoss::UpdateDodge(float DeltaSeconds, float Now)
-{
-	if (DodgeDirection.IsNearlyZero()) { TryStartDodge(Now); }
-	if (DodgeDirection.IsNearlyZero()) { return; }
-
-	const float Before = DodgeElapsed / DodgeDuration;
-	DodgeElapsed = FMath::Min(DodgeDuration, DodgeElapsed + DeltaSeconds);
-	const float Progress = DodgeElapsed / DodgeDuration;
-	const float Step = FMath::Square(1.0f - Before) - FMath::Square(1.0f - Progress);
-	FHitResult Hit;
-	SetActorLocation(GetActorLocation() + DodgeDirection * DodgeDistance * Step, true, &Hit);
-	if (Progress >= 1.0f || Hit.bBlockingHit)
-	{
-		StopDodge();
-		return;
-	}
-	const FVector RollAxis = GetActorQuat().UnrotateVector(FVector::CrossProduct(FVector::UpVector, DodgeDirection));
-	const FQuat Rotation(RollAxis, 2.0f * PI * Progress);
-	GetMesh()->SetRelativeLocationAndRotation(
-		Rotation.RotateVector(RestMeshTransform.GetLocation()) + FVector::UpVector * (20.0f * FMath::Sin(PI * Progress)),
-		Rotation * RestMeshTransform.GetRotation());
-}
-
-void ARLOverloadRallyBoss::TryStartDodge(float Now)
-{
-	if ((Phase != EPhase::Combat && Phase != EPhase::OpeningShot) || Now < NextDodgeCheckTime) { return; }
-	NextDodgeCheckTime = Now + 0.04f;
-
-	const FVector Center = GetActorLocation();
-	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
-	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const FCollisionQueryParams Query(SCENE_QUERY_STAT(RallyBossDodge), false, this);
-	TArray<FOverlapResult> Nearby;
-	GetWorld()->OverlapMultiByObjectType(Nearby, Center, FQuat::Identity,
-		FCollisionObjectQueryParams(ECC_WorldDynamic), FCollisionShape::MakeSphere(1100.0f), Query);
-
-	const ARLProjectile* Threat = nullptr;
-	float FirstContact = 0.36f;
-	for (const FOverlapResult& Overlap : Nearby)
-	{
-		const auto* Shot = Cast<ARLProjectile>(Overlap.GetActor());
-		const auto* Definition = Shot ? Shot->GetProjectileDefinition() : nullptr;
-		if (!Definition || Definition->Behavior != ERLProjectileBehavior::Normal || Shot->IsBossRallyShot() ||
-			!Shot->IsPoolActive() || !Shot->IsReflected() || Shot->IsFadingOut()) { continue; }
-		const FVector Velocity = Shot->GetVelocity();
-		const double SpeedSquared = Velocity.SizeSquared2D();
-		if (SpeedSquared <= UE_SMALL_NUMBER) { continue; }
-		const FVector Offset = Center - Shot->GetActorLocation();
-		const double Arrival = FVector::DotProduct(Offset, FVector(Velocity.X, Velocity.Y, 0.0)) / SpeedSquared;
-		if (Arrival <= 0.0 || Arrival >= FirstContact) { continue; }
-		const FVector Nearest = Offset - Velocity * Arrival;
-		const float ShotRadius = Shot->GetCollisionSphere()->GetScaledSphereRadius();
-		if (FMath::Abs(Nearest.Z) <= HalfHeight + ShotRadius &&
-			Nearest.SizeSquared2D() <= FMath::Square(Radius + ShotRadius))
-		{
-			FirstContact = static_cast<float>(Arrival);
-			Threat = Shot;
-		}
-	}
-	if (!Threat) { return; }
-
-	const FVector Side = FVector::CrossProduct(FVector::UpVector, Threat->GetVelocity().GetSafeNormal2D());
-	const float Away = FVector::DotProduct(Center - Threat->GetActorLocation(), Side) >= 0.0 ? 1.0f : -1.0f;
-	for (const float Sign : {Away, -Away})
-	{
-		const FVector Direction = Side * Sign;
-		FHitResult Hit;
-		if (GetWorld()->SweepSingleByProfile(Hit, Center, Center + Direction * DodgeDistance, FQuat::Identity,
-			GetCapsuleComponent()->GetCollisionProfileName(), FCollisionShape::MakeCapsule(Radius, HalfHeight), Query))
-		{
-			continue;
-		}
-		RestMeshTransform = GetMesh()->GetRelativeTransform();
-		DodgeDirection = Direction;
-		DodgeElapsed = 0.0f;
-		NextDodgeCheckTime = Now + DodgeDuration + 0.35f;
-		break;
-	}
-}
-
-void ARLOverloadRallyBoss::StopDodge()
-{
-	if (DodgeDirection.IsNearlyZero()) { return; }
-	GetMesh()->SetRelativeTransform(RestMeshTransform);
-	DodgeDirection = FVector::ZeroVector;
 }
 
 void ARLOverloadRallyBoss::BeginOrdinaryCombat(float Delay)
@@ -274,7 +184,7 @@ bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectil
 	if (PendingSpeed > 0.0f) { return true; }
 	if (Phase == EPhase::OpeningShot)
 	{
-		StopDodge();
+		Evasion->StopDodge(*this);
 		Phase = EPhase::Rally;
 		ClearHostileOrdinaryShots();
 	}
@@ -306,7 +216,8 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 	if (Phase == EPhase::Inactive || !IsPoolActive() || IsSpawning()) { return; }
 	if (!IsExposed()) { UpdateShieldTint(DeltaSeconds); }
 	const float Now = GetWorld()->GetTimeSeconds();
-	UpdateDodge(DeltaSeconds, Now);
+	Evasion->UpdateDodge(*this, DeltaSeconds, Now, Phase == EPhase::Combat || Phase == EPhase::OpeningShot,
+		DodgeDistance, DodgeDuration);
 	if (Now < NextActionTime) { return; }
 	if (IsExposed())
 	{
@@ -321,7 +232,7 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 	if (!Player) { return; }
 	if (Phase == EPhase::Combat)
 	{
-		if (DodgeDirection.IsNearlyZero()) { UpdateOrdinaryCombat(*Player, Now); }
+		if (!Evasion->IsDodging()) { UpdateOrdinaryCombat(*Player, Now); }
 		return;
 	}
 	if (HasLiveRallyShot())

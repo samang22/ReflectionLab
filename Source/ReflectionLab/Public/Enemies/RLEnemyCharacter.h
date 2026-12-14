@@ -28,6 +28,8 @@ UCLASS()
 class REFLECTIONLAB_API ARLEnemyCharacter : public ACharacter
 {
 	GENERATED_BODY()
+	friend class URLAssaultEnemyComponent;
+	friend class URLMirrorEnemyComponent;
 
 public:
 	uint64 GetPoolActivationSerial() const { return PoolActivationSerial; }
@@ -74,12 +76,13 @@ public:
 
 	ARLExpandingRingAttack* PrepareScriptedRingAttack();
 
-	bool TryAbsorbReflectedProjectile(const FVector& Incoming = FVector::ZeroVector);
+	virtual bool TryAbsorbReflectedProjectile(const FVector& Incoming = FVector::ZeroVector, const ARLProjectile* Shot = nullptr);
 	void SetRequiresBatHit(bool bRequired) { bRequiresBatHit = bRequired; }
 	bool RequiresBatHit() const { return bRequiresBatHit; }
 	static constexpr float BatStrikeRange = 240.0f;
+	float GetBatTargetRadius() const;
 	bool TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const;
-	float TakeBatHit(float DamageAmount, APawn* Attacker);
+	virtual float TakeBatHit(float DamageAmount, APawn* Attacker);
 	virtual float GetFacingTurnDegreesPerSecond() const { return 0.0f; }
 	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile);
 	virtual bool GetProjectileOriginTint(FLinearColor& OutTint) const;
@@ -179,6 +182,7 @@ protected:
 	TObjectPtr<URLEnemySpawnVisualComponent> SpawnVisualComponent;
 
 private:
+	void ResetOptionalCombatComponents();
 	uint64 PoolActivationSerial = 0;
 	friend class URLEnemyPoolSubsystem;
 

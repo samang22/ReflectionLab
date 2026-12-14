@@ -19,6 +19,10 @@
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLAssaultEnemyComponent.h"
+#include "Enemies/Components/RLMirrorEnemyComponent.h"
+#include "Player/RLPlayerCharacter.h"
+#include "Player/Components/RLDodgeRollComponent.h"
 #include "Enemies/Components/RLEnemySpawnVisualComponent.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/RLEnemyAIController.h"
@@ -168,7 +172,27 @@ float ARLEnemyCharacter::TakeDamage(float DamageAmount, const FDamageEvent& Dama
 float ARLEnemyCharacter::TakeBatHit(float DamageAmount, APawn* Attacker)
 {
 	if (!IsValid(Attacker) || !Attacker->IsPlayerControlled()) { return 0.0f; }
-	return ReceiveDamage(DamageAmount, FDamageEvent(), Attacker->GetController(), Attacker, true);
+	const bool bAssault = FindComponentByClass<URLAssaultEnemyComponent>() != nullptr;
+	const float Applied = ReceiveDamage(DamageAmount, FDamageEvent(), Attacker->GetController(), Attacker, true);
+	if (bAssault && Applied > 0 && !IsPoolActive())
+	{
+		if (auto* Player = Cast<ARLPlayerCharacter>(Attacker)) { Player->GetDodgeRollComponent()->ResetCooldown(); }
+	}
+	return Applied;
+}
+
+float ARLEnemyCharacter::GetBatTargetRadius() const
+{
+	// The R01 optic is a separate BP sphere. The pawn capsule only covers its pedestal.
+	static const FName OpticName(TEXT("OpticBody"));
+	for (const auto* Component : GetComponents())
+	{
+		if (Component && Component->GetFName() == OpticName)
+		{
+			if (const auto* Optic = Cast<USphereComponent>(Component)) { return Optic->GetScaledSphereRadius(); }
+		}
+	}
+	return 0.f;
 }
 
 bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const
@@ -181,7 +205,8 @@ bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) 
 	const FVector End = GetActorLocation();
 	const FVector TowardEnemy = (End - Start).GetSafeNormal2D();
 	constexpr float HalfAngle = 65.0f;
-	if (FVector::DistSquared2D(Start, End) > FMath::Square(BatStrikeRange) ||
+	const float TargetRadius = GetBatTargetRadius();
+	if (FVector::DistSquared2D(Start, End) > FMath::Square(BatStrikeRange + TargetRadius) ||
 		FVector::DotProduct(Attacker.GetActorForwardVector().GetSafeNormal2D(), TowardEnemy) <
 			FMath::Cos(FMath::DegreesToRadians(HalfAngle)))
 	{
@@ -190,10 +215,22 @@ bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) 
 
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrike), false, &Attacker);
 	Query.AddIgnoredActor(this);
-	if (GetWorld()->LineTraceTestByChannel(Start, End, ECC_WorldStatic, Query)) { return false; }
+	if (TargetRadius > 0.f)
+	{
+		// Projectiles block WorldStatic for wall impacts. They must not occlude a swing at the optic.
+		TArray<FHitResult> Hits;
+		GetWorld()->LineTraceMultiByObjectType(Hits, Start, End, FCollisionObjectQueryParams::AllObjects, Query);
+		for (const FHitResult& Hit : Hits)
+		{
+			const auto* Component = Hit.GetComponent();
+			if (Component && Component->GetCollisionResponseToChannel(ECC_WorldStatic) == ECR_Block &&
+				!Cast<ARLProjectile>(Hit.GetActor())) { return false; }
+		}
+	}
+	else if (GetWorld()->LineTraceTestByChannel(Start, End, ECC_WorldStatic, Query)) { return false; }
 
 	OutHit.ImpactNormal = -TowardEnemy;
-	OutHit.ImpactPoint = End + OutHit.ImpactNormal * (GetSimpleCollisionRadius() + 4.0f) + FVector(0, 0, 24);
+	OutHit.ImpactPoint = End + OutHit.ImpactNormal * (FMath::Max(GetSimpleCollisionRadius(), TargetRadius) + 4.0f) + FVector(0, 0, 24);
 	return true;
 }
 
@@ -228,7 +265,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (Projectile) { Projectile->NotifyPracticeRicochetHit(*this); }
 	if (ShieldComponent->IsEmitterActive())
 	{
-		if (Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(Projectile->GetVelocity()); }
+		if (Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(Projectile->GetVelocity(), Projectile); }
 		return RejectDamage(TEXT("Shield"));
 	}
 
@@ -330,7 +367,7 @@ bool ARLEnemyCharacter::IsShieldEmitterActive() const
 	return ShieldComponent->IsEmitterActive();
 }
 
-bool ARLEnemyCharacter::TryAbsorbReflectedProjectile(const FVector& Incoming)
+bool ARLEnemyCharacter::TryAbsorbReflectedProjectile(const FVector& Incoming, const ARLProjectile* /*Shot*/)
 {
 	if (IsSpawning() || (bTutorialInvulnerable && !bTutorialShieldPractice)) { return false; }
 	if (const auto* Practice = FindComponentByClass<URLChamberPracticeComponent>(); Practice && Practice->IsBarrierLocked())
@@ -360,6 +397,8 @@ FText ARLEnemyCharacter::GetProjectileOriginIcon() const
 
 void ARLEnemyCharacter::Die()
 {
+	if (auto* Mirror = FindComponentByClass<URLMirrorEnemyComponent>()) { Mirror->OnKilled(); }
+	if (auto* Assault = FindComponentByClass<URLAssaultEnemyComponent>()) { Assault->OnKilled(); }
 	URLEnemyPoolSubsystem* Pool = GetWorld()->GetSubsystem<URLEnemyPoolSubsystem>();
 	if (DeathParts.IsEmpty() || !Pool || !Pool->ScatterParts(*GetMesh(), DeathParts, DeathDirection))
 	{
@@ -389,15 +428,20 @@ void ARLEnemyCharacter::ReturnToPool()
 	Destroy();
 }
 
-void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
+void ARLEnemyCharacter::ResetOptionalCombatComponents()
 {
-	++PoolActivationSerial;
-	DeathDirection = FVector::ZeroVector;
 	if (auto* Burn = FindComponentByClass<URLPaperBurnComponent>()) { Burn->Cancel(); }
 	if (auto* Summon = FindComponentByClass<URLBossSummonComponent>()) { Summon->Reset(); }
 	if (auto* Charge = FindComponentByClass<URLBossChargeComponent>()) { Charge->Cancel(); }
 	if (auto* Laser = FindComponentByClass<URLBossLaserComponent>()) { Laser->Cancel(); }
 	if (auto* Overload = FindComponentByClass<URLBossOverloadComponent>()) { Overload->Reset(); }
+}
+
+void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
+{
+	++PoolActivationSerial;
+	DeathDirection = FVector::ZeroVector;
+	ResetOptionalCombatComponents();
 	// Reset attack timers before making this instance active again.
 	AttackComponent->StopFiring();
 	SpawnVisualComponent->CancelSpawn();
@@ -452,23 +496,30 @@ void ARLEnemyCharacter::HandleSpawnFinished()
 	if (!bIsPoolActive) { return; }
 	EnemyMovementComponent->ResumeAfterSpawn();
 	ShieldComponent->UpdateVisual();
+	ShieldComponent->BeginSpawnReveal();
 	SetActorEnableCollision(true);
 	if (bIsPoolActive) { AttackComponent->StartFiring(); }
 }
 
 void ARLEnemyCharacter::DeactivateForPool()
 {
+	if (auto* MirrorRole = FindComponentByClass<URLMirrorEnemyComponent>())
+	{
+		MirrorRole->DestroyComponent();
+		ShieldComponent->SetPersonalColor(ShieldColor);
+	}
+	if (auto* Assault = FindComponentByClass<URLAssaultEnemyComponent>())
+	{
+		Assault->DestroyComponent();
+		ShieldComponent->SetPersonalColor(ShieldColor);
+	}
 	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>())
 	{
 		Practice->DestroyComponent();
 		ShieldComponent->SetPersonalColor(ShieldColor);
 	}
 	ShieldComponent->SetSupportSource(nullptr);
-	if (auto* Burn = FindComponentByClass<URLPaperBurnComponent>()) { Burn->Cancel(); }
-	if (auto* Summon = FindComponentByClass<URLBossSummonComponent>()) { Summon->Reset(); }
-	if (auto* Charge = FindComponentByClass<URLBossChargeComponent>()) { Charge->Cancel(); }
-	if (auto* Laser = FindComponentByClass<URLBossLaserComponent>()) { Laser->Cancel(); }
-	if (auto* Overload = FindComponentByClass<URLBossOverloadComponent>()) { Overload->Reset(); }
+	ResetOptionalCombatComponents();
 	SpawnVisualComponent->CancelSpawn();
 	AttackComponent->DeactivateForPool();
 	FeedbackComponent->ResetCombatAnimation();

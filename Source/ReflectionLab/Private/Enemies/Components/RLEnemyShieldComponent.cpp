@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLEnemyShieldComponent.h"
+#include "Enemies/Components/RLAssaultEnemyComponent.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
@@ -15,6 +16,7 @@
 namespace
 {
 	const FName FadeOpacityParameter(TEXT("FadeOpacity"));
+	const FName SpawnRevealParameter(TEXT("SpawnReveal"));
 	constexpr float ShieldOpacity = 0.12f;
 }
 
@@ -54,6 +56,14 @@ void URLEnemyShieldComponent::SetEmitter(bool bEnabled)
 	UpdateVisual();
 }
 
+void URLEnemyShieldComponent::ShowFormingShield(float Progress)
+{
+	// The encounter drives the visual only. SetEmitter(true) enables collision after recovery.
+	if (!Visual || !MaterialInstance || IsEmitterActive() || IsSupportProtected()) { return; }
+	MaterialInstance->SetScalarParameterValue(FadeOpacityParameter, ShieldOpacity * FMath::Clamp(Progress, 0.f, 1.f));
+	Visual->SetVisibility(true, true);
+}
+
 void URLEnemyShieldComponent::SetFadeInSeconds(float Seconds)
 {
 	FadeInSeconds = FMath::IsFinite(Seconds) ? FMath::Max(0.0f, Seconds) : 0.0f;
@@ -75,7 +85,12 @@ void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming)
 {
 	// Silent shutdown (pool return, cleanup, boss scripts) still uses SetEmitter directly.
 	const bool bShatter = IsEmitterActive() && Visual && Visual->IsVisible() && !IsSupportProtected();
+	const bool bWasActive = IsEmitterActive();
 	SetEmitter(false);
+	if (bWasActive)
+	{
+		if (auto* Role = GetOwner()->FindComponentByClass<URLAssaultEnemyComponent>()) { Role->Stun(1.2f); }
+	}
 	if (!bShatter || GetNetMode() == NM_DedicatedServer) { return; }
 
 	const FVector Center = Visual->GetComponentLocation();
@@ -96,6 +111,18 @@ void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming)
 		[this](UNiagaraComponent& Burst) { Burst.SetVariableMaterial(TEXT("User.Glass"), ShardInstance); });
 }
 
+void URLEnemyShieldComponent::BeginSpawnReveal()
+{
+	// Only the dummy barrier implements this parameter. Leave boss recovery fades alone.
+	float Value = 0.f;
+	if (!MaterialInstance || !Visual || !Visual->IsVisible() || SpawnRevealSeconds <= 0.f ||
+		!MaterialInstance->GetScalarParameterValue(SpawnRevealParameter, Value)) { return; }
+	bRevealing = true;
+	FadeElapsed = 0.f;
+	MaterialInstance->SetScalarParameterValue(SpawnRevealParameter, 0.f);
+	SetComponentTickEnabled(true);
+}
+
 void URLEnemyShieldComponent::UpdateVisual()
 {
 	if (!Visual) { return; }
@@ -111,6 +138,8 @@ void URLEnemyShieldComponent::UpdateVisual()
 	}
 	if (!bVisible)
 	{
+		if (bRevealing && MaterialInstance) { MaterialInstance->SetScalarParameterValue(SpawnRevealParameter, 1.f); }
+		bRevealing = false;
 		SetComponentTickEnabled(false);
 	}
 	if (MaterialInstance)
@@ -136,9 +165,15 @@ void URLEnemyShieldComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		return;
 	}
 	FadeElapsed += DeltaTime;
+	if (bRevealing)
+	{
+		const float Height = FMath::Min(FadeElapsed / FMath::Max(SpawnRevealSeconds, KINDA_SMALL_NUMBER), 1.f);
+		MaterialInstance->SetScalarParameterValue(SpawnRevealParameter, Height);
+		bRevealing = Height < 1.f;
+	}
 	const float Progress = FadeInSeconds > 0.0f ? FMath::Min(FadeElapsed / FadeInSeconds, 1.0f) : 1.0f;
 	MaterialInstance->SetScalarParameterValue(FadeOpacityParameter, ShieldOpacity * (1.0f - FMath::Square(1.0f - Progress)));
-	if (Progress >= 1.0f) { SetComponentTickEnabled(false); }
+	if (!bRevealing && Progress >= 1.0f) { SetComponentTickEnabled(false); }
 }
 
 bool URLEnemyShieldComponent::IsSupportProtected() const

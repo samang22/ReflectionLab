@@ -45,8 +45,11 @@ bool FRLPoolSafetyTest::RunTest(const FString& Parameters)
 	Shots->PrewarmPool(ARLProjectile::StaticClass(), 10);
 	TestEqual(TEXT("Prewarm respects retention policy"), Diagnostics->GetSnapshot(TEXT("Projectile")).Inactive, 2);
 
-	auto* SystemA = NewObject<UNiagaraSystem>(World);
-	auto* SystemB = NewObject<UNiagaraSystem>(World);
+	// A bare UNiagaraSystem has no compiled spawn script in UE 5.9. Use two runnable systems.
+	auto* SystemA = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/ArrowTrail/FX/NS_ArrowTrail_Magic.NS_ArrowTrail_Magic"));
+	auto* SystemB = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/ArrowTrail/FX/NS_ArrowTrail_Water.NS_ArrowTrail_Water"));
+	if (!TestNotNull(TEXT("First Niagara fixture"), SystemA) ||
+		!TestNotNull(TEXT("Second Niagara fixture"), SystemB)) { return false; }
 	TArray<UNiagaraComponent*> FX;
 	for (int32 Index = 0; Index < 3; ++Index) { FX.Add(VFX->PlaySystemAtLocation(SystemA, FVector::ZeroVector)); }
 	for (auto* Component : FX) { VFX->ReleaseSystem(Component); VFX->ReleaseSystem(Component); }

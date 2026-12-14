@@ -3,6 +3,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "RLOverloadRallyBoss.generated.h"
 
+class URLProjectileEvasionComponent;
 class URLExplosiveBossPresentationComponent;
 class UAudioComponent;
 class USoundBase;
@@ -35,13 +36,12 @@ private:
 	bool PrepareRallyShot(APawn& Player);
 	void FadeOrdinaryRing();
 	void ClearHostileOrdinaryShots();
-	void UpdateDodge(float DeltaSeconds, float Now);
-	void TryStartDodge(float Now);
-	void StopDodge();
 	bool HasLiveRallyShot() const;
 	void UpdateShieldTint(float DeltaSeconds);
 	FVector ChooseReturnDirection(const APawn& Player, const FVector& ShotLocation) const;
 
+	UPROPERTY(VisibleAnywhere, Category="Dodge")
+	TObjectPtr<URLProjectileEvasionComponent> Evasion;
 	UPROPERTY(VisibleAnywhere, Category="Rally")
 	TObjectPtr<URLExplosiveBossPresentationComponent> StaggerPresentation;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
@@ -71,10 +71,6 @@ private:
 	float NextActionTime = 0.0f;
 	float PendingSpeed = 0.0f;
 	FVector PendingDirection = FVector::ZeroVector;
-	FVector DodgeDirection = FVector::ZeroVector;
-	FTransform RestMeshTransform;
-	float DodgeElapsed = 0.0f;
-	float NextDodgeCheckTime = 0.0f;
 	int32 OverloadCount = 0;
 	float ShieldTintProgress = 0.0f;
 	int32 OrdinaryAttackIndex = 0;
