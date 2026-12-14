@@ -6,9 +6,10 @@
 #include "GameFramework/GameModeBase.h"
 #include "RLGameModeBase.generated.h"
 
-class ARLEnemySpawner;
+class URLWaveComponent;
 class ARLEnemyCharacter;
 class ARLExpandingRingAttack;
+class URLRunStatsComponent;
 class URLRunDefinitionDataAsset;
 class URLRunRewardDataAsset;
 class URLArenaExperimentDataAsset;
@@ -72,6 +73,7 @@ public:
 	TObjectPtr<class UMaterialInterface> ShockwaveMaterial;
 
 	ARLEnemyCharacter* GetChamberBoss() const;
+	bool IsMirrorCombat() const;
 	bool TryStrikeChamberBoss(APawn* Player, FHitResult& OutHit);
 	bool IsChamberBossExposed() const;
 	FBox2D GetCampaignProjectilePlayArea() const;
@@ -173,14 +175,14 @@ public:
 	FName GetCurrentPhaseName() const { return CurrentPhaseName; }
 
 	UFUNCTION(BlueprintPure, Category = "Run|Wave")
-	int32 GetCurrentWaveIndex() const { return CurrentWaveIndex; }
+	int32 GetCurrentWaveIndex() const;
 
 	UFUNCTION(BlueprintPure, Category = "Run|Wave")
 	int32 GetCurrentWaveCount() const;
 
 	UFUNCTION(BlueprintPure, Category = "Run|Wave")
-	FName GetCurrentWaveName() const { return CurrentWaveName; }
-	FText GetCurrentWaveDisplayName() const { return CurrentWaveDisplayName; }
+	FName GetCurrentWaveName() const;
+	FText GetCurrentWaveDisplayName() const;
 
 	UFUNCTION(BlueprintPure, Category = "Run|Wave")
 	int32 GetRemainingEnemyCount() const;
@@ -192,7 +194,7 @@ public:
 	int32 GetRoundsCleared() const { return RoundsCleared; }
 
 	UFUNCTION(BlueprintPure, Category = "Run|Results")
-	int32 GetBestParryCombo() const { return BestParryCombo; }
+	int32 GetBestParryCombo() const;
 
 	UFUNCTION(BlueprintPure, Category = "Run|Navigation")
 	bool CanReturnToMainMenu() const { return !MainMenuLevelName.IsNone(); }
@@ -259,19 +261,17 @@ protected:
 	FName MainMenuLevelName = TEXT("MainMenu");
 
 private:
-	UFUNCTION()
-	void HandleParryChainChanged(int32 ParryChainCount);
-
-	UFUNCTION()
-	void RecordParry(int32 Combo, int32 MultiCount, int32 Enhancement, bool bPerfect, bool bClose);
-
-	void SaveRoundStats();
-	int32 CampaignClearsThisRun = 0;
+	UPROPERTY(VisibleAnywhere, Category="Run")
+	TObjectPtr<URLRunStatsComponent> RunStats;
 
 	void BeginRoundCountdown(int32 RoundIndex);
 	void ResetPlayerToArenaCenter();
 	void FinishRoundCountdown();
 	void StartRound(int32 RoundIndex);
+	void RetryBoss();
+	void StartWaveAndUpdates(int32 WaveIndex);
+	FTransform BossEntryTransform = FTransform::Identity;
+	float BossEntryHealth = 0.f;
 	void UpdateRound();
 	void BeginWave(int32 WaveIndex);
 	void FinishRound();
@@ -283,10 +283,7 @@ private:
 	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition, int32 WaveIndex, int32 RequestedEnemyCount);
 	void ClearActiveProjectiles();
 	void FadeActiveRingAttacks();
-	void CacheEnemySpawners();
-	void StopEnemySpawners();
-	void CleanupRoundActors(const FRLRoundDefinition& RoundDefinition);
-	void BindPlayerStats();
+	void CleanupRoundActors(const FRLRoundDefinition& RoundDefinition, bool bForceClear = false);
 	void ResetRunRecord();
 	void PrepareShortRounds();
 	float GetRoundAttackFrequencyMultiplier() const;
@@ -304,8 +301,8 @@ private:
 	URLProjectileDefinitionDataAsset* FindTutorialProjectileDefinition(
 		ERLProjectileBehavior ProjectileBehavior) const;
 
-	UPROPERTY(Transient)
-	TArray<TWeakObjectPtr<ARLEnemySpawner>> EnemySpawners;
+	UPROPERTY(VisibleAnywhere, Category="Run")
+	TObjectPtr<URLWaveComponent> Waves;
 
 	FTimerHandle RoundUpdateTimerHandle;
 	FTimerHandle IntermissionTimerHandle;
@@ -321,20 +318,11 @@ private:
 	int32 RepeatedRoundCount = 0;
 	bool bEndlessModeEntered = false;
 	int32 CurrentPhaseIndex = INDEX_NONE;
-	int32 CurrentWaveIndex = INDEX_NONE;
-	float RoundStartTimeSeconds = 0.0f;
 	float RoundElapsedSeconds = 0.0f;
 	float IntermissionEndTimeSeconds = 0.0f;
 	float CountdownEndTimeSeconds = 0.0f;
-	float RunStartTimeSeconds = -1.0f;
-	float RunEndTimeSeconds = 0.0f;
 	int32 RoundsCleared = 0;
-	int32 BestParryCombo = 0;
 	FName CurrentPhaseName = NAME_None;
-	FName CurrentWaveName = NAME_None;
-	FText CurrentWaveDisplayName;
-	float NextWaveStartTimeSeconds = 0.0f;
-	bool bWaveTransitionPending = false;
 	bool bWaitingForChamberEntry = false;
 	bool bTutorialEnemyMovementLocked = false;
 	bool bTutorialOnlyMode = false;

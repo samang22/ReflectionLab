@@ -7,12 +7,17 @@ URLHealthComponent::URLHealthComponent()
 
 void URLHealthComponent::InitializeHealth(float NewMaxHealth)
 {
-	if (!FMath::IsFinite(NewMaxHealth))
+	InitializeHealth(NewMaxHealth, FMath::Max(1.f, NewMaxHealth));
+}
+
+void URLHealthComponent::InitializeHealth(float NewMaxHealth, float InitialHealth)
+{
+	if (!FMath::IsFinite(NewMaxHealth) || !FMath::IsFinite(InitialHealth) || InitialHealth <= 0.f)
 	{
 		return;
 	}
 	MaxHealth = FMath::Max(1.0f, NewMaxHealth);
-	CurrentHealth = MaxHealth;
+	CurrentHealth = FMath::Min(InitialHealth, MaxHealth);
 	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
 }
 

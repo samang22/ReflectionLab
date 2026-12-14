@@ -24,6 +24,7 @@ public:
 
 	// Explicit initialization is the only operation allowed to revive the owner.
 	void InitializeHealth(float NewMaxHealth);
+	void InitializeHealth(float NewMaxHealth, float InitialHealth);
 	// Pool deactivation clears health without emitting a second death event.
 	void ClearHealth();
 	void SetMaxHealth(float NewMaxHealth, bool bRestoreAddedHealth = false);
