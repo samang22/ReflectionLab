@@ -1112,6 +1112,27 @@ msgctxt "ReflectionLabTutorial,GuardBody"
 msgid "You can parry this projectile, but it cannot damage enemies.\nUse it defensively to keep your combo alive."
 msgstr "가드탄은 패리할 수 있지만 적에게 피해를 주지 못합니다.\n공격을 막고 콤보를 이어가는 데 활용하세요."
 
+#. Key:	AimReturnObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(37)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(37)
+msgctxt "ReflectionLabTutorial,AimReturnObjective"
+msgid "Hold left click to parry, aim, then release"
+msgstr "좌클릭을 꾹 눌러 패리하고 조준한 뒤 놓으세요"
+
+#. Key:	AimReturnTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(147)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(147)
+msgctxt "ReflectionLabTutorial,AimReturnTitle"
+msgid "AIM YOUR RETURN"
+msgstr "정밀 조준"
+
+#. Key:	AimReturnBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
+msgctxt "ReflectionLabTutorial,AimReturnBody"
+msgid "Parry a shot and keep holding the left mouse button.\nWhen time slows, move the mouse to aim along the guide.\nRelease the button to send the shot flying.\nTry it once to continue."
+msgstr "탄환을 패리할 때 마우스 왼쪽 버튼을 계속 누르세요.\n시간이 느려지면 궤적을 보며 마우스로 조준하세요.\n버튼을 놓으면 조준한 방향으로 탄환이 날아갑니다.\n직접 한 번 조준해 발사하세요."
+
 #. Key:	ParryObjective
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(33)
 #: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(33)

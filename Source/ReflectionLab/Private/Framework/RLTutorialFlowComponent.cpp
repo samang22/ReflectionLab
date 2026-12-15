@@ -33,6 +33,8 @@ FText URLTutorialFlowComponent::GetObjectiveText(const ARLGameModeBase& GameMode
 		return LOCTEXT("RollObjective", "Press Space to dodge roll");
 	case ERLTutorialStage::WaitingForSuccessfulParry:
 		return LOCTEXT("ParryObjective", "Left-click to parry a shot");
+	case ERLTutorialStage::WaitingForAimedReturn:
+		return LOCTEXT("AimReturnObjective", "Hold left click to parry, aim, then release");
 	case ERLTutorialStage::WaitingForPerfectParry:
 		return LOCTEXT("PerfectObjective", "Parry a shot in the outer ring");
 	case ERLTutorialStage::WaitingForCloseRangeParry:
@@ -140,6 +142,13 @@ void URLTutorialFlowComponent::UpdateTutorial()
 		QueueTutorialStage(ERLTutorialStage::WaitingForNormalProjectile);
 		return;
 	}
+	if (TutorialStage == ERLTutorialStage::WaitingForAimExplanation)
+	{
+		ShowTutorialPrompt(LOCTEXT("AimReturnTitle", "AIM YOUR RETURN"),
+			LOCTEXT("AimReturnBody", "Parry a shot and keep holding the left mouse button.\nWhen time slows, move the mouse to aim along the guide.\nRelease the button to send the shot flying.\nTry it once to continue."),
+			ERLTutorialStage::WaitingForAimedReturn);
+		return;
+	}
 	if (TutorialStage == ERLTutorialStage::WaitingForPerfectExplanation)
 	{
 		ShowPerfectParryTutorial();
@@ -173,7 +182,7 @@ void URLTutorialFlowComponent::UpdateTutorial()
 			LogTemp,
 			Display,
 			TEXT("Tutorial advanced after polling a successful parry."));
-		QueueTutorialStage(ERLTutorialStage::WaitingForPerfectExplanation);
+		QueueTutorialStage(ERLTutorialStage::WaitingForAimExplanation);
 		return;
 	}
 
@@ -350,6 +359,7 @@ void URLTutorialFlowComponent::UpdateTutorialProjectileRequest(ARLGameModeBase& 
 	{
 	case ERLTutorialStage::WaitingForNormalProjectile:
 	case ERLTutorialStage::WaitingForSuccessfulParry:
+	case ERLTutorialStage::WaitingForAimedReturn:
 	case ERLTutorialStage::WaitingForPerfectParry:
 	case ERLTutorialStage::WaitingForCloseRangeParry:
 	case ERLTutorialStage::WaitingForShieldBreak:
@@ -544,7 +554,7 @@ void URLTutorialFlowComponent::HandleTutorialParryComboChanged(
 			Display,
 			TEXT("Tutorial advanced from parry success event. Combo: %d."),
 			ComboCount);
-		QueueTutorialStage(ERLTutorialStage::WaitingForPerfectExplanation);
+		QueueTutorialStage(ERLTutorialStage::WaitingForAimExplanation);
 		return;
 	}
 	if (bPerfectParry && TutorialStage == ERLTutorialStage::WaitingForPerfectParry)
@@ -618,6 +628,14 @@ void URLTutorialFlowComponent::ObserveRoll(bool bStarted)
 {
 	if (TutorialStage == ERLTutorialStage::WaitingForRoll && bStarted) { bTutorialRollStarted = true; }
 }
+void URLTutorialFlowComponent::ObserveAimedReturn()
+{
+	if (TutorialStage == ERLTutorialStage::WaitingForAimedReturn)
+	{
+		QueueTutorialStage(ERLTutorialStage::WaitingForPerfectExplanation);
+	}
+}
+
 void URLTutorialFlowComponent::ObserveAim()
 {
 	if (TutorialStage != ERLTutorialStage::WaitingForMovement) { return; }

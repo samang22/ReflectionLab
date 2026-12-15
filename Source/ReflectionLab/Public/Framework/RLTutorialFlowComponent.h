@@ -16,6 +16,8 @@ enum class ERLTutorialStage : uint8
 	WaitingForRoll,
 	WaitingForNormalProjectile,
 	WaitingForSuccessfulParry,
+	WaitingForAimExplanation,
+	WaitingForAimedReturn,
 	WaitingForPerfectExplanation,
 	WaitingForPerfectParry,
 	WaitingForCloseRangeExplanation,
@@ -50,6 +52,8 @@ public:
 	void RestorePromptInputMode();
 	void ObserveMovement();
 	void ObserveAim();
+	void ObserveAimedReturn();
+	bool IsBasicParryLesson() const { return TutorialStage == ERLTutorialStage::WaitingForSuccessfulParry; }
 	void ObserveRoll(bool bStarted);
 	bool IsPromptVisible() const { return bTutorialPromptVisible; }
 	bool IsRewardChoiceAllowed() const;

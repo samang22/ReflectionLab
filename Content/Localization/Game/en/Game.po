@@ -1112,6 +1112,27 @@ msgctxt "ReflectionLabTutorial,GuardBody"
 msgid "You can parry this projectile, but it cannot damage enemies.\nUse it defensively to keep your combo alive."
 msgstr "You can parry this projectile, but it cannot damage enemies.\nUse it defensively to keep your combo alive."
 
+#. Key:	AimReturnObjective
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(37)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(37)
+msgctxt "ReflectionLabTutorial,AimReturnObjective"
+msgid "Hold left click to parry, aim, then release"
+msgstr "Hold left click to parry, aim, then release"
+
+#. Key:	AimReturnTitle
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(147)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(147)
+msgctxt "ReflectionLabTutorial,AimReturnTitle"
+msgid "AIM YOUR RETURN"
+msgstr "AIM YOUR RETURN"
+
+#. Key:	AimReturnBody
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
+msgctxt "ReflectionLabTutorial,AimReturnBody"
+msgid "Parry a shot and keep holding the left mouse button.\nWhen time slows, move the mouse to aim along the guide.\nRelease the button to send the shot flying.\nTry it once to continue."
+msgstr "Parry a shot and keep holding the left mouse button.\nWhen time slows, move the mouse to aim along the guide.\nRelease the button to send the shot flying.\nTry it once to continue."
+
 #. Key:	ParryObjective
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(33)
 #: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(33)

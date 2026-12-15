@@ -502,13 +502,16 @@ void ARLPlayerController::ActivateParry()
 	if (ARLPlayerCharacter* PlayerCharacter = Cast<ARLPlayerCharacter>(GetPawn()))
 	{
 		PlayerCharacter->StartParry();
-		PlayerCharacter->GetParryComponent()->BeginAimInput();
+		if (!TutorialFlow->IsBasicParryLesson()) { PlayerCharacter->GetParryComponent()->BeginAimInput(); }
 	}
 }
 
 void ARLPlayerController::ReleaseParry()
 {
-	if (auto* CharacterOwner = Cast<ARLPlayerCharacter>(GetPawn())) { CharacterOwner->GetParryComponent()->ReleaseAimInput(); }
+	if (auto* CharacterOwner = Cast<ARLPlayerCharacter>(GetPawn()))
+	{
+		if (CharacterOwner->GetParryComponent()->ReleaseAimInput()) { TutorialFlow->ObserveAimedReturn(); }
+	}
 }
 
 void ARLPlayerController::UpdateAimRotation()
