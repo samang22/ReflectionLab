@@ -18,7 +18,7 @@ namespace
 	const FLinearColor CrossViolet(0.50f, 0.14f, 1.0f);
 	const FLinearColor OpenCyan(0.12f, 0.85f, 1.0f);
 	constexpr float RallySpeed = 725.0f;
-	constexpr double InitialDelay = 0.55;
+	constexpr double PracticeInitialDelay = 0.55;
 	constexpr double ChargeDelay = 0.35;
 	constexpr double ReturnDelay = 0.20;
 	constexpr double PracticeRallyRetryDelay = 0.55;
@@ -51,7 +51,7 @@ bool URLChamberPracticeComponent::StartRally(ARLEnemyCharacter& Enemy, URLProjec
 	auto* Practice = Attach(Enemy, ERole::Rally);
 	Practice->RallyDefinition = Definition;
 	Practice->bBarrierLocked = true;
-	Practice->NextActionTime = Enemy.GetWorld()->GetTimeSeconds() + InitialDelay;
+	Practice->NextActionTime = Enemy.GetWorld()->GetTimeSeconds() + PracticeInitialDelay;
 	Enemy.SetTutorialCombatControlled(true);
 	Enemy.SetRequiresBatHit(true);
 	Enemy.SetShieldEmitter(true);

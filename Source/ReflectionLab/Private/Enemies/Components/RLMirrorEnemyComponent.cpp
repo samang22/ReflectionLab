@@ -25,7 +25,7 @@ namespace
 {
 	constexpr float BankScale = 1.75f;
 	constexpr float VolleyCycle = 2.8f;
-	constexpr float WarningDuration = 0.65f;
+	constexpr float SniperWarningDuration = 0.65f;
 	constexpr int32 FanCount = 7;
 	constexpr float FanStep = 12.f;
 	const FLinearColor Hostile(1.f, 0.014f, 0.006f);
@@ -265,7 +265,7 @@ void URLMirrorEnemyComponent::Advance()
 		const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 		if (!Player) { Schedule(0.4f); return; }
 		const FVector Target = Player->GetActorLocation();
-		const FVector Lead = (Player->GetVelocity() * WarningDuration).GetClampedToMaxSize2D(450.f);
+		const FVector Lead = (Player->GetVelocity() * SniperWarningDuration).GetClampedToMaxSize2D(450.f);
 		bAiming = Aim(Target + FVector(Lead.X, Lead.Y, 0)) || Aim(Target);
 		if (bAiming)
 		{
@@ -273,7 +273,7 @@ void URLMirrorEnemyComponent::Advance()
 			PulseWarning();
 			GetWorld()->GetTimerManager().SetTimer(PulseTimer, this, &ThisClass::PulseWarning, 0.15f, true);
 		}
-		Schedule(bAiming ? WarningDuration : 0.4f);
+		Schedule(bAiming ? SniperWarningDuration : 0.4f);
 		return;
 	}
 	bAiming = false;
@@ -300,7 +300,7 @@ void URLMirrorEnemyComponent::Advance()
 		}
 	}
 	Enemy->EnemyMovementComponent->SetFacingLocked(false);
-	Schedule(VolleyCycle / Enemy->AttackComponent->GetCleanupAttackRate() - WarningDuration);
+	Schedule(VolleyCycle / Enemy->AttackComponent->GetCleanupAttackRate() - SniperWarningDuration);
 }
 
 bool URLMirrorEnemyComponent::ScatterOnImpact(ARLProjectileMirrorWall& Wall, const FHitResult& Hit)
