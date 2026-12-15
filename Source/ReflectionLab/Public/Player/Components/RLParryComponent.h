@@ -32,7 +32,7 @@ public:
 	void Configure(const URLPlayerStatsDataAsset* PlayerStatsData);
 	bool TryStartParry();
 	void BeginAimInput();
-	void ReleaseAimInput();
+	bool ReleaseAimInput();
 	const TArray<FVector>& GetAimPath() const { return AimPath; }
 	void BeginParryWindow();
 	void EndParryWindow();
@@ -73,7 +73,7 @@ private:
 	void HoldReturn(ARLProjectile* Shot, const FVector& Direction);
 	void UpdateAim();
 	void BuildAimPath(const FVector& Start, const FVector& Direction, float Radius);
-	void FinishAim(bool bDiscard);
+	bool FinishAim(bool bDiscard);
 	FGuid ParryAttemptId;
 	float ParryAnimationStartTime = 0.08f;
 	bool CanParry() const;

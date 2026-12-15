@@ -73,7 +73,7 @@ public:
 	TObjectPtr<class UMaterialInterface> ShockwaveMaterial;
 
 	ARLEnemyCharacter* GetChamberBoss() const;
-	bool IsMirrorCombat() const;
+	bool CanAimParry() const;
 	bool TryStrikeChamberBoss(APawn* Player, FHitResult& OutHit);
 	bool IsChamberBossExposed() const;
 	FBox2D GetCampaignProjectilePlayArea() const;

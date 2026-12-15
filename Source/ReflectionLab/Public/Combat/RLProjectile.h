@@ -262,6 +262,7 @@ private:
 	FVector DefaultProjectileMeshScale = FVector::OneVector;
 	float DefaultCollisionRadius = 16.0f;
 	bool bIsActive = false;
+	bool bAimHeld = false;
 	bool bIsFadingOut = false;
 	bool bIsReflected = false;
 	bool bCanBeReflected = true;

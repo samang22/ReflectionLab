@@ -19,7 +19,7 @@ namespace
 void URLParryComponent::BeginAimInput()
 {
 	const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
-	if (bParryAttemptInProgress && Mode && Mode->IsMirrorCombat())
+	if (bParryAttemptInProgress && Mode && Mode->CanAimParry())
 	{
 		PressedAt = GetWorld()->GetRealTimeSeconds();
 	}
@@ -28,7 +28,7 @@ void URLParryComponent::BeginAimInput()
 void URLParryComponent::HoldReturn(ARLProjectile* Shot, const FVector& Direction)
 {
 	if (PressedAt < 0. || !Shot->IsPoolActive() || Shot->IsFadingOut() || !Shot->IsReflected() ||
-		Shot->IsExplosive() || Shot->IsRallyProjectile()) { return; }
+		Shot->IsRallyProjectile()) { return; }
 
 	const float Offset = FMath::FindDeltaAngleDegrees(GetOwner()->GetActorRotation().Yaw, Direction.Rotation().Yaw);
 	HeldShots.Add(FHeldShot{Shot, Shot->GetLaunchSerial(), Direction, Shot->GetTravelSpeed(), Offset});
@@ -44,7 +44,7 @@ void URLParryComponent::UpdateAim()
 		auto* Shot = Held.Shot.Get();
 		return !Shot || Shot->GetLaunchSerial() != Held.Serial || !Shot->IsPoolActive() || Shot->IsFadingOut();
 	});
-	if (HeldShots.IsEmpty() || !Mode || !Mode->IsMirrorCombat() || !CanParry())
+	if (HeldShots.IsEmpty() || !Mode || !Mode->CanAimParry() || !CanParry())
 	{
 		FinishAim(true);
 		return;
@@ -119,12 +119,12 @@ void URLParryComponent::BuildAimPath(const FVector& Start, const FVector& Direct
 	}
 }
 
-void URLParryComponent::ReleaseAimInput()
+bool URLParryComponent::ReleaseAimInput()
 {
-	FinishAim(false);
+	return FinishAim(false);
 }
 
-void URLParryComponent::FinishAim(bool bDiscard)
+bool URLParryComponent::FinishAim(bool bDiscard)
 {
 	PressedAt = -1.;
 	if (bAiming && GetWorld())
@@ -136,6 +136,7 @@ void URLParryComponent::FinishAim(bool bDiscard)
 	bAiming = false;
 	AimPath.Reset();
 	auto Pending = MoveTemp(HeldShots);
+	bool bReleased = false;
 	if (!bParryActive && BatFollowUpUntil < 0.0) { SetComponentTickEnabled(false); }
 	for (const auto& Held : Pending)
 	{
@@ -145,5 +146,7 @@ void URLParryComponent::FinishAim(bool bDiscard)
 		const FVector Ray = Axis.IsNearlyZero() ? Held.Direction : Axis.RotateAngleAxis(Held.Offset, FVector::UpVector);
 		Shot->SetProjectileSpeed(Held.Speed, Ray);
 		Shot->SetAimHeld(false);
+		bReleased = true;
 	}
+	return bReleased && bRedirect;
 }

@@ -116,6 +116,9 @@ void ARLProjectile::Tick(float DeltaTime)
 		return;
 	}
 
+	// Freeze fuse and special behavior while aiming, but allow pool fade-out above.
+	if (bAimHeld) { return; }
+
 	if (IsOutsidePlayArea())
 	{
 		UE_LOG(
@@ -235,6 +238,7 @@ void ARLProjectile::ActivateProjectile(
 		GetActorForwardVector() * ProjectileSpeed;
 	ProjectileMovement->UpdateComponentVelocity();
 
+	bAimHeld = false;
 	bIsActive = true;
 	FeedbackComponent->ResetForActivation();
 	SetActorTickEnabled(true);
@@ -638,6 +642,7 @@ float ARLProjectile::GetTravelSpeed() const
 
 void ARLProjectile::SetAimHeld(bool bHeld)
 {
+	bAimHeld = bHeld;
 	if (bHeld)
 	{
 		GetWorldTimerManager().PauseTimer(LifetimeTimerHandle);

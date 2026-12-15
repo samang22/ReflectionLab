@@ -169,6 +169,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 		Mode->CurrentRoundIndex = 0;
 		Mode->bTutorialOnlyMode = true;
 		Mode->RunState = ERLRunState::PlayingRound;
+		TestTrue(TEXT("Tutorial supports the aimed return lesson"), Mode->CanAimParry());
 		const FTransform EnemyPosition(FVector(600, 0, 100));
 		auto* Enemy = World->GetSubsystem<URLEnemyPoolSubsystem>()->AcquireEnemy(ARLEnemyCharacter::StaticClass(), EnemyPosition);
 		Mode->TutorialEnemy = Enemy;
@@ -403,7 +404,34 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 				const auto& Explosion = Campaign->Rounds[0];
 				Mode->RoundCountdownDuration = 0.f;
 				Mode->BeginRoundCountdown(0);
-				TestFalse(TEXT("Explosion rooms do not allow aim hold"), Mode->IsMirrorCombat());
+				TestTrue(TEXT("Aim available from the first room"), Mode->CanAimParry());
+				{
+					auto* Aim = Player->GetParryComponent();
+					Aim->Initialize(Player->FindComponentByClass<URLParryProgressionComponent>(), TestRewards,
+						Player->FindComponentByClass<URLParryFeedbackComponent>());
+					Aim->CanPerformParry.BindLambda([] { return true; });
+					auto* Pool = World->GetSubsystem<URLProjectilePoolSubsystem>();
+					auto* Bomb = Pool->AcquireProjectile(ARLProjectile::StaticClass(), Player->GetActorTransform(), nullptr, nullptr);
+					if (!TestNotNull(TEXT("First room bomb"), Bomb)) { return false; }
+					Bomb->ConfigureAsExplosive();
+					TestTrue(TEXT("Reflect bomb"), Bomb->Reflect(Player, Player, FVector::ForwardVector, {}));
+					const float Fuse = Bomb->GetExplosiveFuseRemainingSeconds();
+					const float Speed = Bomb->GetTravelSpeed();
+					Aim->bParryAttemptInProgress = true;
+					Aim->BeginAimInput();
+					Aim->HoldReturn(Bomb, FVector::ForwardVector);
+					Aim->bParryAttemptInProgress = false;
+					Aim->PressedAt -= 0.25;
+					Aim->UpdateAim();
+					TestTrue(TEXT("Bomb can be aimed"), Aim->bAiming && Aim->GetAimPath().Num() >= 2);
+					Bomb->Tick(0.1f);
+					TestEqual(TEXT("Hold preserves fuse"), Bomb->GetExplosiveFuseRemainingSeconds(), Fuse);
+					Aim->ReleaseAimInput();
+					TestEqual(TEXT("Release preserves speed"), Bomb->GetTravelSpeed(), Speed);
+					Bomb->Tick(0.05f);
+					TestTrue(TEXT("Released bomb resumes fuse"), Bomb->GetExplosiveFuseRemainingSeconds() < Fuse);
+					Pool->ReleaseProjectile(Bomb);
+				}
 				TestEqual(TEXT("Opening group"), Mode->GetRemainingEnemyCount(), 5);
 				Player->GetHealthComponent()->ApplyDamage(3.f);
 				TestTrue(TEXT("Damaged before next room"), Player->GetCurrentHealth() < Player->GetMaxHealth());
@@ -688,7 +716,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						}
 					}
 					TestEqual(TEXT("Mirror chargers only in second room"), Chargers, Wave);
-					TestTrue(TEXT("Aim enabled in mirror room"), Mode->IsMirrorCombat());
+					TestTrue(TEXT("Aim enabled in mirror room"), Mode->CanAimParry());
 					auto* Aim = Player->GetParryComponent();
 					Aim->Initialize(Player->FindComponentByClass<URLParryProgressionComponent>(), TestRewards,
 						Player->FindComponentByClass<URLParryFeedbackComponent>());
@@ -700,7 +728,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					const float Dilation = UGameplayStatics::GetGlobalTimeDilation(World);
 					Aim->PressedAt = World->GetRealTimeSeconds();
 					Aim->HoldReturn(Ball, FVector::ForwardVector);
-					Aim->ReleaseAimInput();
+					TestFalse(TEXT("Quick tap cannot pass the aim lesson"), Aim->ReleaseAimInput());
 					TestTrue(TEXT("Quick release flies forward"), Ball->GetVelocity().X > 0 && !Aim->bAiming);
 					Aim->PressedAt = World->GetRealTimeSeconds();
 					Aim->HoldReturn(Ball, FVector::ForwardVector);
@@ -710,7 +738,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Slow aim starts"), Aim->bAiming && UGameplayStatics::GetGlobalTimeDilation(World) < Dilation);
 					TestTrue(TEXT("Flight suspended"), !Ball->FindComponentByClass<UProjectileMovementComponent>()->IsActive());
 					TestTrue(TEXT("Path available"), Aim->GetAimPath().Num() >= 2);
-					Aim->ReleaseAimInput();
+					TestTrue(TEXT("Releasing an aimed shot completes the action"), Aim->ReleaseAimInput());
 					TestTrue(TEXT("Release redirects shot"), Ball->GetVelocity().Y > 0);
 					TestEqual(TEXT("Time restored"), UGameplayStatics::GetGlobalTimeDilation(World), Dilation);
 					if (!Wave)
@@ -828,7 +856,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 				}
 				Mode->CleanupRoundActors(Round, true);
 				Mode->BeginWave(Round.GetChamberApproachCount());
-				TestTrue(TEXT("Mirror boss supports aim hold"), Mode->IsMirrorCombat());
+				TestTrue(TEXT("Mirror boss supports aim hold"), Mode->CanAimParry());
 				auto* MirrorBoss = Cast<ARLDirectionalShieldBoss>(Chamber->GetBoss());
 				if (TestNotNull(TEXT("Directional shield boss"), MirrorBoss) &&
 					TestEqual(TEXT("Four arena mirrors"), Chamber->ChamberMirrors.Num(), 4))

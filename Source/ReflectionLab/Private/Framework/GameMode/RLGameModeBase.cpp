@@ -1501,11 +1501,10 @@ void ARLGameModeBase::SetRunState(ERLRunState NewState)
 	OnRunStateChanged.Broadcast(RunState, CurrentRoundIndex);
 }
 
-bool ARLGameModeBase::IsMirrorCombat() const
+bool ARLGameModeBase::CanAimParry() const
 {
 	const auto* Round = GetCurrentRoundDefinition();
-	return RunState == ERLRunState::PlayingRound && Round && !Round->bIsTutorial &&
-		Round->ChamberEncounter == ERLChamberEncounter::Mirror;
+	return RunState == ERLRunState::PlayingRound && Round != nullptr;
 }
 
 const FRLRoundDefinition* ARLGameModeBase::GetCurrentRoundDefinition() const
