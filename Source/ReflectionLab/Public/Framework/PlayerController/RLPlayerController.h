@@ -45,6 +45,12 @@ protected:
 	virtual void SetupInputComponent() override;
 
 private:
+#if WITH_EDITOR
+	friend class FRLPIETools;
+	TSharedPtr<class FRLPIETools> PIETools;
+	void InstallPIETools();
+	void RemovePIETools();
+#endif
 	void OpenPauseMenu();
 	void RestoreModalInputMode();
 	bool PreparePauseMenuTravel();

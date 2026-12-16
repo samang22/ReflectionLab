@@ -24,6 +24,10 @@
 #include "Player/Components/RLHealthComponent.h"
 #include "Player/Components/RLRunRewardComponent.h"
 #include "Player/Components/RLDodgeRollComponent.h"
+#if WITH_EDITOR
+#include "Player/Components/RLParryComponent.h"
+#include "Player/Components/RLParryProgressionComponent.h"
+#endif
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -217,6 +221,12 @@ void ARLGameModeBase::StartRun()
 	if (ARLPlayerCharacter* PlayerCharacter = Cast<ARLPlayerCharacter>(
 		UGameplayStatics::GetPlayerCharacter(this, 0)))
 	{
+#if WITH_EDITOR
+		if (GetWorld()->WorldType == EWorldType::PIE && RunDefinition->bStartInvincible != PlayerCharacter->IsInvincibilityEnabled())
+		{
+			PlayerCharacter->ToggleInvincibility();
+		}
+#endif
 		if (URLRunRewardComponent* Rewards = PlayerCharacter->GetRunRewardComponent())
 		{
 			Rewards->ResetRunRewards();
@@ -245,7 +255,15 @@ void ARLGameModeBase::ContinueCampaignStart(int32 RoundIndex, double Deadline)
 	const ERLCampaignRoomLoad Result = LinearChamber->LoadRooms(RunDefinition->Rounds);
 	if (Result == ERLCampaignRoomLoad::Ready)
 	{
-		BeginRoundCountdown(RoundIndex);
+		int32 FirstWaveIndex = 0;
+#if WITH_EDITOR
+		if (GetWorld()->WorldType == EWorldType::PIE && RunDefinition->bStartFromBoss &&
+			RunDefinition->Rounds.IsValidIndex(RoundIndex) && !RunDefinition->Rounds[RoundIndex].bIsTutorial)
+		{
+			FirstWaveIndex = RunDefinition->Rounds[RoundIndex].GetChamberApproachCount();
+		}
+#endif
+		BeginRoundCountdown(RoundIndex, FirstWaveIndex);
 		return;
 	}
 	if (Result == ERLCampaignRoomLoad::Loading && GetWorld()->GetRealTimeSeconds() < Deadline)
@@ -395,6 +413,64 @@ void ARLGameModeBase::NotifyPlayerDied()
 	}
 	SetRunState(ERLRunState::GameOver);
 }
+
+#if WITH_EDITOR
+bool ARLGameModeBase::CanDebugWave() const
+{
+	const auto* Round = GetCurrentRoundDefinition();
+	return GetWorld() && GetWorld()->WorldType == EWorldType::PIE && IsLinearCampaign() &&
+		RunState == ERLRunState::PlayingRound && Round && !Round->bIsTutorial &&
+		!bWaitingForChamberEntry && !Waves->IsPending() && Waves->GetIndex() >= 0;
+}
+
+bool ARLGameModeBase::CanDebugStagger() const
+{
+	return CanDebugWave() && Waves->GetIndex() == GetCurrentRoundDefinition()->GetChamberApproachCount() &&
+		LinearChamber->CanDebugStagger();
+}
+
+void ARLGameModeBase::DebugStaggerBoss()
+{
+	if (CanDebugStagger()) { LinearChamber->DebugStaggerBoss(); }
+}
+
+void ARLGameModeBase::DebugWave(bool bClear)
+{
+	if (!CanDebugWave()) { return; }
+	auto* Player = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0));
+	if (!Player || Player->IsDead()) { return; }
+	const auto& Round = *GetCurrentRoundDefinition();
+	const int32 Index = Waves->GetIndex();
+	Waves->StopEnemySpawners();
+	CleanupRoundActors(Round, true);
+	CombatPacing->ResetPacing();
+	if (Index < Round.GetChamberApproachCount())
+	{
+		const auto& Stage = Round.GetChamberApproach(Index);
+		LinearChamber->DebugApproachWall(Stage, !bClear);
+		if (bClear)
+		{
+			LinearChamber->OpenApproachRoute(Stage, Index + 1 == Round.GetChamberApproachCount());
+			bWaitingForChamberEntry = true;
+			return;
+		}
+		if (!LinearChamber->PrepareApproachRoom(Round, Index)) { StopRun(); return; }
+	}
+	else if (bClear)
+	{
+		FinishRound();
+		return;
+	}
+	Player->GetDodgeRollComponent()->StopRoll();
+	Player->GetDodgeRollComponent()->ResetCooldown();
+	Player->GetParryComponent()->ResetForRetry();
+	Player->GetParryProgressionComponent()->ResetForRetry();
+	Player->TeleportTo(DebugWaveEntry.GetLocation(), DebugWaveEntry.Rotator(), false, true);
+	Player->GetCharacterMovement()->StopMovementImmediately();
+	RoundElapsedSeconds = 0.f;
+	StartWaveAndUpdates(Index);
+}
+#endif
 
 void ARLGameModeBase::RetryBoss()
 {
@@ -622,7 +698,7 @@ float ARLGameModeBase::GetCountdownRemainingSeconds() const
 		: 0.0f;
 }
 
-void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex)
+void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex, int32 FirstWaveIndex)
 {
 	if (!RunDefinition || !RunDefinition->Rounds.IsValidIndex(RoundIndex) || !GetWorld())
 	{
@@ -633,11 +709,12 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex)
 	Waves->CacheEnemySpawners();
 	Waves->StopEnemySpawners();
 	CurrentRoundIndex = RoundIndex;
+	CountdownStartWave = FirstWaveIndex;
 	if (IsLinearCampaign())
 	{
 		const FRLRoundDefinition& Round = RunDefinition->Rounds[RoundIndex];
 		if (!LinearChamber->PrepareRoom(RoundIndex, bEnterFromChamber) ||
-			(Round.GetChamberApproachCount() > 0 && !LinearChamber->PrepareApproachRoom(Round)))
+			(Round.GetChamberApproachCount() > 0 && !LinearChamber->PrepareApproachRoom(Round, 0, FirstWaveIndex > 0)))
 		{
 			UE_LOG(LogTemp, Error, TEXT("Campaign entry could not activate round %d."), RoundIndex + 1);
 			StopRun();
@@ -660,7 +737,7 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex)
 	IntermissionEndTimeSeconds = 0.0f;
 	const float CountdownDuration = FMath::Max(0.0f, RoundCountdownDuration);
 	CountdownEndTimeSeconds = GetWorld()->GetTimeSeconds() + CountdownDuration;
-	if (IsLinearCampaign() && RunDefinition->Rounds[RoundIndex].GetChamberApproachCount() == 0)
+	if (IsLinearCampaign() && FirstWaveIndex == RunDefinition->Rounds[RoundIndex].GetChamberApproachCount())
 	{
 		LinearChamber->BeginMirrorDeployment(CountdownDuration);
 	}
@@ -690,7 +767,7 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 	}
 
 	const FRLRoundDefinition* Round = GetCurrentRoundDefinition();
-	const bool bUseApproach = Round && Round->GetChamberApproachCount() > 0;
+	const bool bUseApproach = Round && CountdownStartWave < Round->GetChamberApproachCount();
 	FVector TargetLocation = IsLinearCampaign()
 		? LinearChamber->GetSpawnTransform(bUseApproach ? Round->ChamberApproach.GetRoomTag(TEXT("PlayerSpawn")) : FName(TEXT("PlayerSpawnPoint"))).GetLocation()
 		: ArenaCenterLocation;
@@ -755,10 +832,10 @@ void ARLGameModeBase::StartRound(int32 RoundIndex)
 	RunStats->BindPlayer(Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)));
 	if (IsLinearCampaign())
 	{
-		LinearChamber->MarkActive(RunDefinition->Rounds[RoundIndex].GetChamberApproachCount() == 0);
+		LinearChamber->MarkActive(CountdownStartWave == RunDefinition->Rounds[RoundIndex].GetChamberApproachCount());
 	}
 	SetRunState(ERLRunState::PlayingRound);
-	StartWaveAndUpdates(0);
+	StartWaveAndUpdates(CountdownStartWave);
 }
 
 void ARLGameModeBase::StartWaveAndUpdates(int32 WaveIndex)
@@ -939,6 +1016,9 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	{
 		// Reinforcements stay in the current wave. Capture boss retry HP after healing.
 		Player->RestoreHealth(Player->GetMaxHealth() - Player->GetCurrentHealth());
+#if WITH_EDITOR
+		if (GetWorld()->WorldType == EWorldType::PIE) { DebugWaveEntry = Player->GetActorTransform(); }
+#endif
 		if (Layout.bChamber && WaveIndex == Layout.ApproachCount && BossEntryHealth <= 0.f)
 		{
 			BossEntryTransform = Player->GetActorTransform();

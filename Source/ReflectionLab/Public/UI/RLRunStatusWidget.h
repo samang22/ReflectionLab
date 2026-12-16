@@ -43,14 +43,6 @@ private:
 	UFUNCTION()
 	void HandleMainMenuClicked();
 
-	UFUNCTION()
-	void HandleInvincibilityClicked();
-	void UpdateInvincibilityDisplay();
-	UPROPERTY(Transient)
-	TObjectPtr<UButton> InvincibilityButton;
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> InvincibilityText;
-
 	void BuildWidgetTree();
 	void RefreshDisplay();
 	void UpdateTimerText();

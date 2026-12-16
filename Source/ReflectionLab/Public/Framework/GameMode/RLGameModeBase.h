@@ -78,6 +78,12 @@ public:
 	bool IsChamberBossExposed() const;
 	FBox2D GetCampaignProjectilePlayArea() const;
 	bool IsLinearCampaign() const;
+#if WITH_EDITOR
+	bool CanDebugWave() const;
+	bool CanDebugStagger() const;
+	void DebugWave(bool bClear);
+	void DebugStaggerBoss();
+#endif
 	bool IsAwaitingChamberEntry() const { return bAwaitingChamberEntry; }
 	bool TryGetExitGuideTarget(const FVector& PlayerLocation, FVector& OutTarget) const;
 	// Called by the one-way exit after a valid outward crossing.
@@ -264,7 +270,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Run")
 	TObjectPtr<URLRunStatsComponent> RunStats;
 
-	void BeginRoundCountdown(int32 RoundIndex);
+	void BeginRoundCountdown(int32 RoundIndex, int32 FirstWaveIndex = 0);
 	void ResetPlayerToArenaCenter();
 	void FinishRoundCountdown();
 	void StartRound(int32 RoundIndex);
@@ -321,6 +327,10 @@ private:
 	float RoundElapsedSeconds = 0.0f;
 	float IntermissionEndTimeSeconds = 0.0f;
 	float CountdownEndTimeSeconds = 0.0f;
+	int32 CountdownStartWave = 0;
+#if WITH_EDITOR
+	FTransform DebugWaveEntry;
+#endif
 	int32 RoundsCleared = 0;
 	FName CurrentPhaseName = NAME_None;
 	bool bWaitingForChamberEntry = false;

@@ -231,6 +231,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Run|Testing", meta = (ClampMin = "0", ToolTip = "0: normal start. Positive values: start at this main-game round (excluding tutorial). Skipped rewards are not granted. Ignored in tutorial-only mode."))
 	int32 StartingRoundNumber = 0;
 
+#if WITH_EDITORONLY_DATA
+	UPROPERTY(EditDefaultsOnly, Category = "Run|Testing", meta = (DisplayName = "Start From Boss", ToolTip = "PIE only. Skip the approach rooms of the starting campaign round. Later rounds start normally."))
+	bool bStartFromBoss = false;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Run|Testing", meta = (DisplayName = "Start Invincible", ToolTip = "PIE only. Toggle during play with P."))
+	bool bStartInvincible = false;
+#endif
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Run|Rewards")
 	TArray<TObjectPtr<URLRunRewardDataAsset>> RewardPool;
 

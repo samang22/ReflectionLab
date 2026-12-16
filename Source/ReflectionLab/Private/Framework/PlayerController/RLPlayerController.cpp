@@ -69,6 +69,9 @@ void ARLPlayerController::PlayerTick(float DeltaTime)
 void ARLPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+#if WITH_EDITOR
+	if (IsLocalController() && GetWorld()->WorldType == EWorldType::PIE) { InstallPIETools(); }
+#endif
 
 	if (!IsLocalController())
 	{
@@ -124,6 +127,9 @@ void ARLPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (PauseMenuWidget) { PauseMenuWidget->RemoveFromParent(); }
 	bPauseMenuVisible = false;
+#if WITH_EDITOR
+	RemovePIETools();
+#endif
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -360,7 +366,6 @@ void ARLPlayerController::SetupInputComponent()
 		EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	PauseBinding.bExecuteWhenPaused = true;
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ThisClass::ActivateRoll);
-	InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ThisClass::TogglePlayerInvincibility);
 
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!EnhancedInputComponent)
@@ -407,13 +412,15 @@ void ARLPlayerController::SetupInputComponent()
 
 void ARLPlayerController::TogglePlayerInvincibility()
 {
-	if (!IsGameplayInputAllowed()) { return; }
+#if WITH_EDITOR
+	if (!GetWorld() || GetWorld()->WorldType != EWorldType::PIE || !IsGameplayInputAllowed()) { return; }
 	if (ARLPlayerCharacter* PlayerCharacter = Cast<ARLPlayerCharacter>(GetPawn()); PlayerCharacter && !PlayerCharacter->IsDead())
 	{
 		PlayerCharacter->ToggleInvincibility();
 		UE_LOG(LogTemp, Display, TEXT("Player invincibility: %s"),
 			PlayerCharacter->IsInvincibilityEnabled() ? TEXT("ON") : TEXT("OFF"));
 	}
+#endif
 }
 
 void ARLPlayerController::MoveForward()
