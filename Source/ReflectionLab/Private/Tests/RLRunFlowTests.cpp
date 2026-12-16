@@ -17,6 +17,8 @@
 #include "UObject/Script.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Enemies/Components/RLMirrorBossPresentationComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Combat/RLExpandingRingAttack.h"
@@ -35,6 +37,7 @@
 #include "Components/DecalComponent.h"
 #include "Enemies/Components/RLEnemySpawnVisualComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
+#include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Enemies/Components/RLBossChargeComponent.h"
 #include "Combat/RLBreakableWall.h"
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
@@ -747,17 +750,31 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						const FVector Center = RoomSpawn + FVector(0, 0, 3000);
 						auto* Mirror = World->SpawnActor<ARLProjectileMirrorWall>(Center + FVector(0, 300, 0), FRotator::ZeroRotator);
 						Mirror->Configure(600, nullptr);
+						auto* Opposite = World->SpawnActor<ARLProjectileMirrorWall>(Center - FVector(0, 300, 0), FRotator::ZeroRotator);
+						Opposite->Configure(600, nullptr);
 						Ball->SetActorLocation(Center);
 						const FVector Ray = FVector(0.3, 1, 0).GetSafeNormal();
 						Ball->SetProjectileSpeed(1000.f, Ray);
+						Aim->PressedAt = World->GetRealTimeSeconds();
+						Aim->HoldReturn(Ball, Player->GetActorForwardVector());
+						Aim->PressedAt -= 0.25;
+						Aim->UpdateAim();
+						Ball->SetActorLocation(Center);
 						Aim->BuildAimPath(Center, Ray, Ball->GetCollisionSphere()->GetScaledSphereRadius());
-						if (TestTrue(TEXT("Mirror preview bends"), Aim->AimPath.Num() >= 3))
+						if (TestTrue(TEXT("Preview includes both mirrors"), Aim->AimPath.Num() == 4))
 						{
 							auto* Flight = Ball->FindComponentByClass<UProjectileMovementComponent>();
-							for (int32 Step = 0; Step < 20; ++Step) { Flight->TickComponent(0.02f, LEVELTICK_All, nullptr); }
 							const FVector Predicted = (Aim->AimPath[2] - Aim->AimPath[1]).GetSafeNormal();
+							TestTrue(TEXT("Release planned bank"), Aim->ReleaseAimInput());
+							for (int32 Step = 0; Step < 20; ++Step) { Flight->TickComponent(0.02f, LEVELTICK_All, nullptr); }
+							TestFalse(TEXT("Preview alone cannot award a second bounce"), Ball->GetFieldResponse()->HasAimedDoubleBank());
 							TestTrue(TEXT("Live bounce matches guide"), Flight->Velocity.GetSafeNormal().Dot(Predicted) > 0.999 && Predicted.Y < 0);
+							for (int32 Step = 0; Step < 30; ++Step) { Flight->TickComponent(0.02f, LEVELTICK_All, nullptr); }
+							TestTrue(TEXT("Live two-panel return matches guide"), Ball->GetFieldResponse()->HasAimedDoubleBank());
+							Ball->Reflect(Player, Player, FVector::RightVector, {});
+							TestFalse(TEXT("A new parry clears bonus"), Ball->GetFieldResponse()->HasAimedDoubleBank());
 						}
+						Opposite->Destroy();
 						Mirror->Destroy();
 					}
 					Aim->PressedAt = World->GetRealTimeSeconds();
@@ -874,6 +891,11 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					if (!TestTrue(TEXT("Mirror hover rig assigned"), Hull && Hull->GetStaticMesh() &&
 						Rim && Rim->GetStaticMesh() && MirrorFrame && MirrorFrame->GetStaticMesh())) { return false; }
 					TestTrue(TEXT("Hover shell is cosmetic"), Hull->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+					auto* Presentation = MirrorBoss->FindComponentByClass<URLMirrorBossPresentationComponent>();
+					auto* Iris = FindObjectFast<UStaticMeshComponent>(MirrorBoss, TEXT("HoverIris"));
+					auto* Lift = FindObjectFast<UStaticMeshComponent>(MirrorBoss, TEXT("HoverLift"));
+					if (!TestTrue(TEXT("Mirror feedback rig assigned"), Presentation && Iris && Lift)) { return false; }
+					Presentation->InitializeMaterials(*Hull, *Iris, *Lift);
 					const auto OldRim = Rim->GetRelativeRotation();
 					MirrorBoss->UpdateHoverPresentation(0.1f, false);
 					TestFalse(TEXT("Rotor turns while airborne"), OldRim.Equals(Rim->GetRelativeRotation()));
@@ -883,8 +905,8 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					if (!TestNotNull(TEXT("Body barrier visual"), Body) || !TestNotNull(TEXT("Body barrier collider"), Sphere)) { return false; }
 					MirrorBoss->FindComponentByClass<URLEnemyShieldComponent>()->Configure(Body, Sphere, 99.f, FLinearColor::Blue);
 					const auto* MirrorHealth = MirrorBoss->FindComponentByClass<URLHealthComponent>();
-					TestEqual(TEXT("R02 boss spawns at full health"), MirrorHealth->GetCurrentHealth(), 80.f);
-					TestEqual(TEXT("R02 boss max HP"), MirrorHealth->GetMaxHealth(), 80.f);
+					TestEqual(TEXT("R02 boss spawns at full health"), MirrorHealth->GetCurrentHealth(), 320.f);
+					TestEqual(TEXT("R02 boss max HP"), MirrorHealth->GetMaxHealth(), 320.f);
 					auto OccupiedCount = [&]()
 					{
 						int32 Total = 0;
@@ -933,6 +955,46 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						auto* DefaultPlate = FindObjectFast<UStaticMeshComponent>(MirrorBoss->GetClass()->GetDefaultObject(), TEXT("FrontalShield"));
 						TestTrue(TEXT("Boss shield mesh and collision width"), Plate && DefaultPlate &&
 							FMath::IsNearlyEqual(Plate->GetRelativeScale3D().Y, DefaultPlate->GetRelativeScale3D().Y * 0.8));
+						// Use the live boss and isolate its preview from the authored room geometry.
+						{
+							auto* Guide = Player->GetParryComponent();
+							const FTransform SavedBoss = MirrorBoss->GetActorTransform();
+							const FVector Target = SavedBoss.GetLocation() + FVector(0, 0, 3000);
+							MirrorBoss->SetActorLocationAndRotation(Target, FRotator::ZeroRotator);
+							auto* Upper = World->SpawnActor<ARLProjectileMirrorWall>(Target + FVector(0,450,0), FRotator::ZeroRotator);
+							auto* Lower = World->SpawnActor<ARLProjectileMirrorWall>(Target - FVector(0,450,0), FRotator::ZeroRotator);
+							Upper->Configure(950, nullptr);
+							Lower->Configure(950, nullptr);
+							const FVector Start = Target - FVector(720,0,0);
+							const FVector Ray = FVector(720,1650,0).GetSafeNormal();
+							Guide->BuildAimPath(Start, Ray, 16.f);
+							TestTrue(TEXT("Two neutral banks into the boss highlight the guide"), Guide->IsDoubleBankOnTarget());
+							const FTransform SavedPlate = Plate->GetRelativeTransform();
+							const auto SavedCollision = Plate->GetCollisionEnabled();
+							const auto SavedChannel = Plate->GetCollisionObjectType();
+							const auto SavedResponse = Plate->GetCollisionResponseToChannel(ECC_WorldDynamic);
+							// This test world skips BeginPlay, where the boss sets the shield channel.
+							Plate->SetCollisionObjectType(URLEnemyShieldComponent::CollisionChannel);
+							Plate->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+							Plate->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+							Plate->SetWorldLocationAndRotation(Target - Ray * 250., Ray.Rotation());
+							Guide->BuildAimPath(Start, Ray, 16.f);
+							TestFalse(TEXT("Flying plate blocks the highlighted path"), Guide->IsDoubleBankOnTarget());
+							Plate->SetRelativeTransform(SavedPlate);
+							Plate->SetCollisionEnabled(SavedCollision);
+							Plate->SetCollisionObjectType(SavedChannel);
+							Plate->SetCollisionResponseToChannel(ECC_WorldDynamic, SavedResponse);
+							Guide->BuildAimPath(Start, Ray, 16.f);
+							TestTrue(TEXT("Removing plate restores double bank highlight"), Guide->IsDoubleBankOnTarget());
+							Guide->BuildAimPath(Start, FVector::ForwardVector, 16.f);
+							TestFalse(TEXT("Direct aim stays normal"), Guide->IsDoubleBankOnTarget());
+							Guide->BuildAimPath(Start, Ray, 16.f);
+							Guide->ReleaseAimInput();
+							TestFalse(TEXT("Release clears the highlight"), Guide->IsDoubleBankOnTarget());
+							Upper->Destroy();
+							Lower->Destroy();
+							MirrorBoss->SetActorTransform(SavedBoss);
+						}
 						auto* WarningDecal = FindObjectFast<UDecalComponent>(MirrorBoss, TEXT("ShieldChargeWarning"));
 						if (!TestNotNull(TEXT("Shield warning decal"), WarningDecal)) { return false; }
 						Ram->InitializeShieldCharge(WarningDecal);
@@ -950,15 +1012,34 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						};
 						auto* ShieldMove = MirrorBoss->FindComponentByClass<URLEnemyMovementComponent>();
 						auto* ShieldAttack = MirrorBoss->FindComponentByClass<URLEnemyAttackComponent>();
+						if (!MirrorBoss->HasActorBegunPlay())
+						{
+							ShieldAttack->ProjectileClass = ARLProjectile::StaticClass();
+							ShieldAttack->MuzzlePoint = MirrorBoss->GetRootComponent();
+						}
 						Chamber->UpdateMirrorCombat(*MirrorBoss, 0.01f);
 						RamWall(RedPanel);
 						TestEqual(TEXT("Red wall rebounds"), int32(Ram->MirrorBounces), 1);
+						TestTrue(TEXT("Rebound warns again and resets contact"), Ram->IsPreparingCharge() &&
+							WarningDecal->IsVisible() && !Ram->bContactAttempted);
+						const FVector PreviousPlayer = Player->GetActorLocation();
+						const FVector BossLocation = MirrorBoss->GetActorLocation();
+						Player->SetActorLocation(BossLocation + FVector(0, 450, 0));
+						Ram->TickComponent(0.36f, LEVELTICK_All, nullptr);
+						TestTrue(TEXT("Red rebound tracks until final quarter second"), Ram->ChargeDirection.Equals(FVector::RightVector, 0.01));
+						Player->SetActorLocation(PreviousPlayer);
+						Ram->TickComponent(0.1f, LEVELTICK_All, nullptr);
+						TestTrue(TEXT("Final quarter second stays locked"), Ram->ChargeDirection.Equals(FVector::RightVector, 0.01));
 						RamWall(RedPanel);
 						TestTrue(TEXT("Second red impact brakes"), Ram->Phase == URLBossChargeComponent::EPhase::Braking);
+						Ram->Cancel();
+						Ram->MirrorBounces = 0;
 						RamWall(FreePanel);
-						TestTrue(TEXT("Neutral impact disables frontal shield"), MirrorBoss->IsShieldDisabled());
-						TestTrue(TEXT("Wall crash leaves personal barrier active"), MirrorBoss->IsShieldEmitterActive());
-						TestEqual(TEXT("Wall crash cannot open melee"), MirrorBoss->TakeBatHit(4.f, Player), 0.f);
+						TestTrue(TEXT("Neutral crash brakes without releasing the wall"),
+							Ram->Phase == URLBossChargeComponent::EPhase::Braking &&
+							!Chamber->bFirstMirrorReleased && OccupiedCount() == 1);
+						TestTrue(TEXT("Neutral impact preserves both shields"), !MirrorBoss->IsShieldDisabled() &&
+							MirrorBoss->IsShieldEmitterActive());
 						auto FindStaggerOrbit = [World, MirrorBoss]() -> ARLExplosiveBossStaggerVisual*
 						{
 							for (TActorIterator<ARLExplosiveBossStaggerVisual> It(World); It; ++It)
@@ -967,35 +1048,83 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 							}
 							return nullptr;
 						};
-						TestNull(TEXT("Wall crash never signals full stagger"), FindStaggerOrbit());
-						MirrorBoss->UpdateShieldRecovery(1.1f);
-						TestFalse(TEXT("Brief stun ends"), MirrorBoss->IsShieldDisabled());
-						TestTrue(TEXT("Wall crash keeps body barrier"), MirrorBoss->IsShieldEmitterActive());
-						TestTrue(TEXT("Return pending after wall stun"), ShieldMove->IsShieldCommitted());
+						TestNull(TEXT("Neutral impact has no stagger effect"), FindStaggerOrbit());
+						Ram->TickComponent(Ram->Remaining + 0.01f, LEVELTICK_All, nullptr);
+						Ram->TickComponent(Ram->Remaining + 0.01f, LEVELTICK_All, nullptr);
+						TestTrue(TEXT("Charge recovers with barrier active"), !Ram->IsActive() &&
+							ShieldMove->IsShieldCommitted() && MirrorBoss->IsShieldEmitterActive());
+						MirrorBoss->OnMirrorCounter.ExecuteIfBound();
+						MirrorBoss->UpdateShieldRecovery(6.99f);
+						TestTrue(TEXT("Shield counter gives full stagger"), FindStaggerOrbit() &&
+							!MirrorBoss->IsShieldEmitterActive() && !MirrorBoss->IsReformingBarrier());
+						MirrorBoss->UpdateShieldRecovery(0.02f);
+						TestTrue(TEXT("Stagger enters protected recovery"), MirrorBoss->IsReformingBarrier());
+						auto* WarningRing = MirrorBoss->ReformRing.Get();
+						if (WarningRing && !WarningRing->HasActorBegunPlay())
+						{
+							// DispatchBeginPlay registers actor ticking. Replay the pool's inactive setup afterwards.
+							WarningRing->DispatchBeginPlay();
+							WarningRing->ActivateFromPool(WarningRing->GetActorTransform(), MirrorBoss, MirrorBoss,
+								WarningRing->AttackData, false);
+							MirrorBoss->UpdateShieldRecovery(0.1f);
+						}
+						TestTrue(TEXT("Reform ring visible and harmless during grace"), WarningRing &&
+							WarningRing->GetRootComponent()->IsVisible() && !WarningRing->IsActorTickEnabled());
+						MirrorBoss->UpdateShieldRecovery(0.81f);
+						TestTrue(TEXT("Reform launches ring and queues counter burst"), WarningRing &&
+							WarningRing->IsActorTickEnabled() && MirrorBoss->IsCounterPending());
+						if (WarningRing) { WarningRing->ReturnToPool(); }
+						TestTrue(TEXT("Both shields return after recovery"), !MirrorBoss->IsShieldDisabled() &&
+							MirrorBoss->IsShieldEmitterActive());
+						TestTrue(TEXT("Return pending after recovery"), ShieldMove->IsShieldCommitted());
 						for (int32 StepIndex = 0; StepIndex < 140 && ShieldMove->IsShieldCommitted(); ++StepIndex)
 						{
 							ShieldMove->TickComponent(0.02f, LEVELTICK_All, nullptr);
 						}
 						TestTrue(TEXT("Returns to the live arena center"), FVector::Dist2D(MirrorBoss->GetActorLocation(), Chamber->Origin) < 100.);
+						Chamber->UpdateMirrorPossession(nullptr);
+						Chamber->UpdateMirrorPossession(MirrorBoss);
+						int32 RecoveryShots = 0;
+						const auto PreviousFire = ShieldAttack->OnFireShot;
+						ShieldAttack->OnFireShot.BindLambda([&RecoveryShots, ShieldAttack]()
+						{
+							++RecoveryShots;
+							ShieldAttack->Fire();
+						});
 						const FVector BurstAnchor = MirrorBoss->GetActorLocation();
-						const FRotator BurstFacing = MirrorBoss->GetActorRotation();
 						Player->SetActorLocation(BurstAnchor + MirrorBoss->GetActorRightVector() * 500.);
 						ShieldAttack->StartFiring();
 						ShieldAttack->BeginBurst();
+						const FRotator BurstFacing = MirrorBoss->GetActorRotation();
+						TestTrue(TEXT("Recovery burst faces player"), MirrorBoss->GetActorForwardVector().Dot(
+							(Player->GetActorLocation() - BurstAnchor).GetSafeNormal2D()) > 0.99);
 						TestTrue(TEXT("Opening shot starts a burst"), ShieldAttack->HasPendingBurstShots());
 						for (int32 BurstStep = 0; BurstStep < 2; ++BurstStep)
 						{
 							ShieldMove->TickComponent(0.18f, LEVELTICK_All, nullptr);
 							ShieldAttack->FireNextShot();
 						}
+						ShieldAttack->OnFireShot = PreviousFire;
+						TestEqual(TEXT("Reform counter fires exactly three shots"), RecoveryShots, 3);
 						ShieldMove->TickComponent(0.79f, LEVELTICK_All, nullptr);
 						TestTrue(TEXT("Shield stays fixed through burst and recovery"), ShieldMove->IsShieldCommitted() &&
 							!ShieldMove->IsRepositioning() && MirrorBoss->GetActorRotation().Equals(BurstFacing, 0.1) &&
 							MirrorBoss->GetActorLocation().Equals(BurstAnchor, 0.1));
 						ShieldMove->TickComponent(0.02f, LEVELTICK_All, nullptr);
 						TestTrue(TEXT("Strafe resumes after hold"), !ShieldMove->IsShieldCommitted() && ShieldMove->IsRepositioning());
+						ShieldMove->StopAttackStrafe();
+						TestEqual(TEXT("Stationary burst keeps the same delay"), ShieldMove->FinishShieldBurst(2.f), 2.f);
+						ShieldMove->TickComponent(0.81f, LEVELTICK_All, nullptr);
+						TestFalse(TEXT("Second burst holds position"), ShieldMove->IsRepositioning());
+						ShieldMove->FinishShieldBurst(2.f);
+						ShieldMove->TickComponent(0.81f, LEVELTICK_All, nullptr);
+						TestTrue(TEXT("Third burst strafes again"), ShieldMove->IsRepositioning());
+						ShieldMove->StopAttackStrafe();
+						MirrorBoss->PatternIndex = 7;
+						TestTrue(TEXT("Eighth slot fires without charging"), MirrorBoss->TryAlternateAttack() &&
+							!Ram->IsActive() && MirrorBoss->PatternIndex == 0);
 						ShieldAttack->StopFiring();
-						auto BankDamage = [&](int32 Banks)
+						auto BankDamage = [&](int32 Banks, ARLProjectileMirrorWall* Second = nullptr)
 						{
 							auto* PoolForBoss = World->GetSubsystem<URLProjectilePoolSubsystem>();
 							auto* Orb = PoolForBoss->AcquireProjectile(ARLProjectile::StaticClass(),
@@ -1007,8 +1136,15 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 							OrbMotion->OnProjectileBounce.Broadcast(Contact, FVector::ForwardVector);
 							Orb->Reflect(Player, Player, FVector::ForwardVector, {});
 							TestEqual(TEXT("Ignore pre-parry banks"), Orb->GetPlayerRicochets(), 0);
+							if (Second) { Orb->GetFieldResponse()->SetAimedBanks(FreePanel, Second); }
 							for (int32 BounceIndex = 0; BounceIndex < Banks; ++BounceIndex)
 							{
+								if (Second && BounceIndex == 1)
+								{
+									Contact = FHitResult(Second, Cast<UPrimitiveComponent>(Second->GetRootComponent()),
+										Second->GetActorLocation(), -FVector::ForwardVector);
+									Contact.bBlockingHit = true;
+								}
 								OrbMotion->OnProjectileBounce.Broadcast(Contact, FVector::ForwardVector);
 							}
 							const float Applied = MirrorBoss->TakeDamage(4.f * Orb->GetMirrorGrowthMultiplier(), FDamageEvent(), nullptr, Orb);
@@ -1020,7 +1156,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						TestTrue(TEXT("Guard contact also absorbed"), MirrorBoss->TryAbsorbReflectedProjectile());
 						TestEqual(TEXT("Long bank absorbed"), BankDamage(3), 0.f);
 						TestEqual(TEXT("No accidental release"), OccupiedCount(), 1);
-						TestEqual(TEXT("First bank absorbed"), BankDamage(1), 0.f);
+						TestEqual(TEXT("Unplanned double bank only takes one wall"), BankDamage(2), 0.f);
 						TestTrue(TEXT("First capture leaves barrier intact"), MirrorBoss->IsShieldEmitterActive());
 						TestEqual(TEXT("First capture cannot open melee"), MirrorBoss->TakeBatHit(4.f, Player), 0.f);
 						TestEqual(TEXT("All clear"), OccupiedCount(), 0);
@@ -1043,7 +1179,11 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						ShieldAttack->StopFiring();
 						for (TActorIterator<ARLProjectile> ShotIt(World); ShotIt; ++ShotIt)
 						{
-							if (ShotIt->IsPoolActive() && ShotIt->GetOwner() == MirrorBoss) { ShotIt->ReturnToPool(); }
+							if (ShotIt->IsPoolActive() && ShotIt->GetOwner() == MirrorBoss)
+							{
+								// No world ticks here to finish the projectile fade before the next volley.
+								World->GetSubsystem<URLProjectilePoolSubsystem>()->ReleaseProjectile(*ShotIt);
+							}
 						}
 						Chamber->UpdateMirrorPossession(MirrorBoss);
 						TestEqual(TEXT("Only one wall reclaimed"), OccupiedCount(), 1);
@@ -1092,7 +1232,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						auto* PhaseHealth = MirrorBoss->FindComponentByClass<URLHealthComponent>();
 						for (int32 Phase = 1; Phase <= 3; ++Phase)
 						{
-							PhaseHealth->InitializeHealth(80.f, 80.f - 20.f * Phase);
+							PhaseHealth->InitializeHealth(320.f, 320.f - 80.f * Phase);
 							Chamber->MirrorWarningAt = Chamber->Elapsed - URLLinearChamberComponent::MirrorWarningDuration;
 							Chamber->BankVolley.NextBankAction = Chamber->Elapsed;
 							Player->SetActorLocation(ArenaCenter + AcrossWall * 350. + FVector(0,0,96));
@@ -1161,7 +1301,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 							TestTrue(TEXT("Shots match locked guides"), Matches[0] == (bFan ? 1 : 2) && Matches[1] == 1 && Matches[2] == 1);
 							TestEqual(TEXT("Volley completes"), Chamber->BankVolley.BankShotsLeft, 0);
 						}
-						PhaseHealth->InitializeHealth(80.f, 80.f);
+						PhaseHealth->InitializeHealth(320.f, 320.f);
 						const FVector WallHome = FreePanel->GetActorLocation();
 						FVector Inward = FreePanel->GetActorRightVector().GetSafeNormal2D();
 						if ((ArenaCenter - WallHome).Dot(Inward) < 0.) { Inward *= -1.; }
@@ -1196,11 +1336,18 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						auto* CompressedWall = FreePanel;
 						FreePanel = RedPanel; // Bank off the previously released wall.
 						TestEqual(TEXT("Second capture absorbed"), BankDamage(2), 0.f);
-						TestEqual(TEXT("No pre-stagger HP loss"), MirrorHealth->GetCurrentHealth(), 80.f);
+						TestEqual(TEXT("No pre-stagger HP loss"), MirrorHealth->GetCurrentHealth(), 320.f);
 						TestFalse(TEXT("Full stagger drops body barrier"), MirrorBoss->IsShieldEmitterActive());
 						TestTrue(TEXT("Barrier visual and collision off in stagger"), !Body->IsVisible() && Sphere->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
 						TestEqual(TEXT("Second capture clears the single wall"), OccupiedCount(), 0);
 						TestTrue(TEXT("Second capture staggers immediately"), MirrorBoss->IsShieldDisabled());
+						auto ReadHullTint = [&]()
+						{
+							auto* Material = Cast<UMaterialInstanceDynamic>(Hull->GetMaterial(0));
+							return Material ? Material->K2_GetVectorParameterValue(TEXT("Tint")) : FLinearColor::Black;
+						};
+						MirrorBoss->UpdateHoverPresentation(0.016f, false);
+						TestTrue(TEXT("Capture flashes cyan without health loss"), ReadHullTint().G > ReadHullTint().R);
 						Chamber->Elapsed += 0.8f;
 						Chamber->UpdateMirrorCombat(*MirrorBoss, 0.8f);
 						TestTrue(TEXT("Released wall returns home"), CompressedWall->GetActorLocation().Equals(WallHome, 1.));
@@ -1213,6 +1360,9 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						TWeakObjectPtr<ARLExplosiveBossStaggerVisual> Orbit = FindStaggerOrbit();
 						if (TestTrue(TEXT("R02 creates stagger orbit"), Orbit.IsValid()))
 						{
+							TestTrue(TEXT("Stagger stars follow the landed shell"),
+								Orbit->GetRootComponent()->GetAttachParent() == Hull &&
+								FVector::Dist(Orbit->GetActorLocation(), Hull->GetComponentLocation()) < 170.);
 							TInlineComponentArray<UStaticMeshComponent*> Stars(Orbit.Get());
 							TestEqual(TEXT("Three stars above R02"), Stars.Num(), 3);
 							for (auto* Star : Stars)
@@ -1260,14 +1410,19 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						MirrorBoss->UpdateShieldRecovery(6.99f);
 						TestTrue(TEXT("Actual R02 opening lasts through 6.99s"), Orbit.IsValid() && !MirrorBoss->IsReformingBarrier());
 						const float BeforeStagger = MirrorHealth->GetCurrentHealth();
-						for (int32 Swing = 0; Swing < 4; ++Swing)
+						for (int32 Swing = 0; Swing < 14; ++Swing)
 						{
 							TestTrue(TEXT("Shield stays down before threshold"), MirrorBoss->IsShieldDisabled());
-							TestEqual(TEXT("Stagger bat bonus capped on last swing"), MirrorBoss->TakeBatHit(4.f, Player), Swing == 3 ? 2.f : 6.f);
+							TestEqual(TEXT("Stagger bat bonus capped on last swing"), MirrorBoss->TakeBatHit(4.f, Player), Swing == 13 ? 2.f : 6.f);
+							MirrorBoss->UpdateHoverPresentation(0.016f, false);
+							TestTrue(TEXT("Each damaging swing flashes warm"), ReadHullTint().R > ReadHullTint().G);
+							TestTrue(TEXT("Hit recoil leaves capsule stationary"), MirrorBoss->GetActorLocation().Equals(StaggerPosition));
+							MirrorBoss->UpdateHoverPresentation(0.2f, false);
+							TestTrue(TEXT("Hit flash fades"), ReadHullTint().Equals(FLinearColor::White));
 						}
 						TestFalse(TEXT("Stars stop on early recovery"), Orbit.IsValid());
 						CheckBarrierReform();
-						TestEqual(TEXT("Stagger loses at most 25 percent to bat"), BeforeStagger - MirrorHealth->GetCurrentHealth(), 20.f);
+						TestEqual(TEXT("Stagger loses at most 25 percent to bat"), BeforeStagger - MirrorHealth->GetCurrentHealth(), 80.f);
 						TestTrue(TEXT("Barrier returns on damage limit"), MirrorBoss->IsShieldEmitterActive());
 						Chamber->UpdateMirrorPossession(MirrorBoss);
 						TestTrue(TEXT("Warn on actual recovery"), Chamber->MirrorControl == URLLinearChamberComponent::EMirrorControl::Warning);
@@ -1282,14 +1437,14 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						Chamber->Elapsed += 1.1f;
 						Chamber->UpdateMirrorPossession(MirrorBoss);
 						TestEqual(TEXT("Second protected bank is absorbed"), BankDamage(1), 0.f);
-						TestEqual(TEXT("New stagger refreshes cap and clips excess"), MirrorBoss->TakeBatHit(20.f, Player), 20.f);
+						TestEqual(TEXT("New stagger refreshes cap and clips excess"), MirrorBoss->TakeBatHit(80.f, Player), 80.f);
 						CheckBarrierReform();
-						MirrorBoss->FindComponentByClass<URLHealthComponent>()->InitializeHealth(80.f, 60.f);
+						PhaseHealth->InitializeHealth(320.f, 240.f);
 						MirrorBoss->DisableShield(7.f, true);
-						TestEqual(TEXT("Mixed stagger bat damage"), MirrorBoss->TakeBatHit(12.f, Player), 18.f);
-						TestTrue(TEXT("Still staggered after 18 damage"), FindStaggerOrbit() && !MirrorBoss->IsReformingBarrier());
-						TestEqual(TEXT("Ricochet limited to remaining stagger damage"), BankDamage(1), 2.f);
-						TestEqual(TEXT("Mixed attacks stop at 25 percent"), MirrorHealth->GetCurrentHealth(), 40.f);
+						TestEqual(TEXT("Mixed stagger bat damage"), MirrorBoss->TakeBatHit(51.f, Player), 76.5f);
+						TestTrue(TEXT("Still staggered after 76.5 damage"), FindStaggerOrbit() && !MirrorBoss->IsReformingBarrier());
+						TestEqual(TEXT("Ricochet limited to remaining stagger damage"), BankDamage(1), 3.5f);
+						TestEqual(TEXT("Mixed attacks stop at 25 percent"), MirrorHealth->GetCurrentHealth(), 160.f);
 						CheckBarrierReform();
 						MirrorBoss->DisableShield(7.f, true);
 						MirrorBoss->UpdateShieldRecovery(6.99f);
@@ -1301,10 +1456,159 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						TestTrue(TEXT("Warn on actual recovery"), Chamber->MirrorControl == URLLinearChamberComponent::EMirrorControl::Warning);
 						Chamber->Elapsed += 0.61f;
 						Chamber->UpdateMirrorPossession(MirrorBoss);
+						MirrorBoss->SetActorLocation(BossCenter);
+						Player->SetActorLocation(BossCenter + FVector(650, 0, 0));
+						const FTransform HomePlate = Plate->GetRelativeTransform();
+						MirrorBoss->PatternIndex = 2;
+						TestTrue(TEXT("Reform forces a three-shot counter before resuming rotation"),
+							MirrorBoss->IsCounterPending() && !MirrorBoss->TryAlternateAttack() && MirrorBoss->PatternIndex == 2);
+						int32 LeadShots = 0;
+						const auto SavedShotCallback = ShieldAttack->OnShotSpawned;
+						ShieldAttack->OnShotSpawned.BindLambda([&LeadShots]() { ++LeadShots; });
+						TestTrue(TEXT("Throw enters rotation"), MirrorBoss->TryAlternateAttack());
+						TestEqual(TEXT("First shot on throw warning"), LeadShots, 1);
+						MirrorBoss->UpdateShieldRecovery(0.20f);
+						TestEqual(TEXT("Second shot is delayed"), LeadShots, 1);
+						MirrorBoss->UpdateShieldRecovery(0.40f);
+						TestEqual(TEXT("Two shots before shield launches"), LeadShots, 2);
+						ShieldAttack->OnShotSpawned = SavedShotCallback;
+						TestTrue(TEXT("Plate warns before detaching"), WarningDecal->IsVisible() &&
+							Plate->GetRelativeTransform().Equals(HomePlate));
+						MirrorBoss->UpdateShieldRecovery(0.25f);
+						TestTrue(TEXT("Plate leaves the shield emitter behind"), MirrorBoss->IsShieldEmitterActive() &&
+							FVector::Dist2D(Plate->GetComponentLocation(), MirrorBoss->GetShieldShotTransform(16.f).GetLocation()) > 100.);
+						Player->SetActorLocation(BossCenter + FVector(0, 650, 0));
+						bool bRebounded = false;
+						for (int32 Frame = 0; Frame < 300 && MirrorBoss->IsThrowingShield(); ++Frame)
+						{
+							MirrorBoss->UpdateShieldRecovery(0.02f);
+							bRebounded |= MirrorBoss->ThrowPhase == ARLDirectionalShieldBoss::EThrowPhase::Rebound;
+						}
+						TestTrue(TEXT("Shield rebounds at arena wall"), bRebounded);
+						TestTrue(TEXT("Plate returns to socket"), !MirrorBoss->IsThrowingShield() &&
+							Plate->GetRelativeTransform().Equals(HomePlate, 0.01));
+						ARLProjectileMirrorWall* OtherPanel = nullptr;
+						FreePanel = nullptr;
+						for (auto& Panel : Chamber->ChamberMirrors)
+						{
+							if (Panel.Wall->GetPossessor()) { continue; }
+							if (!FreePanel) { FreePanel = Panel.Wall.Get(); }
+							else { OtherPanel = Panel.Wall.Get(); break; }
+						}
+						if (!TestNotNull(TEXT("Second neutral panel"), OtherPanel)) { return false; }
+						const FVector BankAxis = (FreePanel->GetActorLocation() - BossCenter).GetSafeNormal2D();
+						Player->SetActorLocation(BossCenter + BankAxis * 650.);
+						const int32 PreviousClaim = Chamber->PossessionIndex;
+						TestTrue(TEXT("Direct return throw starts"), MirrorBoss->BeginShieldThrow());
+						MirrorBoss->UpdateShieldRecovery(0.85f);
+						TArray<FVector> DirectPlatePath;
+						TestTrue(TEXT("Direct shield aim predicts a body hit without a bank"),
+							MirrorBoss->PreviewPlate(-BankAxis, DirectPlatePath) && DirectPlatePath.Num() == 2);
+						MirrorBoss->ParryPlate(-BankAxis, false);
+						TestFalse(TEXT("Catching the plate alone does not stagger"), MirrorBoss->IsShieldDisabled());
+						MirrorBoss->UpdateShieldRecovery(0.4f);
+						TestTrue(TEXT("Direct plate hit clears the claim and opens full stagger"),
+							!MirrorBoss->IsThrowingShield() && !MirrorBoss->IsShieldEmitterActive() &&
+							FindStaggerOrbit() && !Chamber->bFirstMirrorReleased && OccupiedCount() == 0);
+						MirrorBoss->UpdateShieldRecovery(7.01f);
+						MirrorBoss->UpdateShieldRecovery(0.81f);
+						Chamber->UpdateMirrorPossession(nullptr);
+						TestTrue(TEXT("No mirror claim or warning"), OccupiedCount() == 0 &&
+							Chamber->MirrorControl == URLLinearChamberComponent::EMirrorControl::Rest);
+						MirrorBoss->OnBankHit.ExecuteIfBound(true);
+						TestFalse(TEXT("A normal double bank still requires a claim"), MirrorBoss->IsShieldDisabled());
+						TestTrue(TEXT("Neutral arena throw starts"), MirrorBoss->BeginShieldThrow());
+						MirrorBoss->UpdateShieldRecovery(0.85f);
+						MirrorBoss->ParryPlate(BankAxis, false);
+						for (int32 Frame = 0; Frame < 200 && MirrorBoss->IsThrowingShield(); ++Frame)
+						{
+							MirrorBoss->UpdateShieldRecovery(0.02f);
+						}
+						TestTrue(TEXT("Banked plate staggers without a claim"), !MirrorBoss->IsShieldEmitterActive() &&
+							FindStaggerOrbit() && Chamber->MirrorControl == URLLinearChamberComponent::EMirrorControl::Stagger);
+						MirrorBoss->UpdateShieldRecovery(7.01f);
+						MirrorBoss->UpdateShieldRecovery(0.81f);
+						Chamber->UpdateMirrorPossession(nullptr);
+						Chamber->PossessionIndex = PreviousClaim;
+						Chamber->UpdateMirrorPossession(MirrorBoss);
+						Player->SetActorLocation(BossCenter + BankAxis * 650.);
+						TestTrue(TEXT("Bank throw starts"), MirrorBoss->BeginShieldThrow());
+						MirrorBoss->UpdateShieldRecovery(0.85f);
+						auto* PlateParry = Player->GetParryComponent();
+						PlateParry->CanPerformParry.BindLambda([] { return true; });
+						Player->SetActorLocation(MirrorBoss->GetPlateLocation() + BankAxis * 100.);
+						Player->SetActorRotation((-BankAxis).Rotation());
+						PlateParry->bParryActive = PlateParry->bParryAttemptInProgress = true;
+						PlateParry->BeginAimInput();
+						PlateParry->UpdateParry();
+						TestTrue(TEXT("Parry window catches thrown plate"), MirrorBoss->IsPlateHeld());
+						Controller->SetControlRotation(BankAxis.Rotation());
+						PlateParry->PressedAt -= 0.25;
+						PlateParry->UpdateAim();
+						TestTrue(TEXT("Held plate previews bank into body"), PlateParry->IsDoubleBankOnTarget() &&
+							PlateParry->GetAimPath().Num() == 3);
+						TestTrue(TEXT("Releasing aim launches plate"), PlateParry->ReleaseAimInput());
+						PlateParry->CanPerformParry.Unbind();
+						for (int32 Frame = 0; Frame < 200 && MirrorBoss->IsThrowingShield(); ++Frame)
+						{
+							MirrorBoss->UpdateShieldRecovery(0.02f);
+						}
+						TestTrue(TEXT("Banked shield opens full stagger"), !MirrorBoss->IsShieldEmitterActive() &&
+							FindStaggerOrbit() && !Chamber->bFirstMirrorReleased);
+						MirrorBoss->UpdateShieldRecovery(7.01f);
+						MirrorBoss->UpdateShieldRecovery(0.81f);
+						Chamber->UpdateMirrorPossession(nullptr);
+						Chamber->UpdateMirrorPossession(MirrorBoss);
+						const FVector RedAxis = (RedPanel->GetActorLocation() - BossCenter).GetSafeNormal2D();
+						Player->SetActorLocation(BossCenter + RedAxis * 650.);
+						TestTrue(TEXT("Red return throw starts"), MirrorBoss->BeginShieldThrow());
+						MirrorBoss->UpdateShieldRecovery(0.85f);
+						MirrorBoss->ParryPlate(RedAxis, false);
+						Player->SetActorLocation(BossCenter);
+						for (int32 Frame = 0; Frame < 100 && MirrorBoss->ThrowPhase == ARLDirectionalShieldBoss::EThrowPhase::Reflected; ++Frame)
+						{
+							MirrorBoss->UpdateShieldRecovery(0.02f);
+						}
+						TestTrue(TEXT("Red wall reclaims thrown shield"), MirrorBoss->CanParryPlate() &&
+							MirrorBoss->ThrowPhase == ARLDirectionalShieldBoss::EThrowPhase::Rebound);
+						MirrorBoss->CancelShieldThrow();
+						Player->SetActorLocation(BossCenter + FVector(650, 0, 0));
+						TestTrue(TEXT("Second throw starts"), MirrorBoss->BeginShieldThrow());
+						MirrorBoss->UpdateShieldRecovery(0.85f);
+						TestEqual(TEXT("Planned bank consumed by barrier"), BankDamage(2, OtherPanel), 0.f);
+						TestTrue(TEXT("Planned double bank interrupts throw and staggers immediately"),
+							!MirrorBoss->IsThrowingShield() && MirrorBoss->IsShieldDisabled() &&
+							!MirrorBoss->IsShieldEmitterActive() && !Chamber->bFirstMirrorReleased && !Plate->IsVisible());
+						MirrorBoss->UpdateShieldRecovery(7.01f);
+						MirrorBoss->UpdateShieldRecovery(0.81f);
+						Chamber->UpdateMirrorPossession(MirrorBoss);
+						Chamber->Elapsed += 0.61f;
+						Chamber->UpdateMirrorPossession(MirrorBoss);
 						Chamber->ReleaseOccupiedMirror();
 						TestTrue(TEXT("First release recorded"), Chamber->bFirstMirrorReleased);
+						MirrorBoss->UpdateShieldRecovery(0.26f);
 						Chamber->UpdateMirrorPossession(nullptr);
 						TestFalse(TEXT("Encounter reset clears progress"), Chamber->bFirstMirrorReleased);
+						Chamber->UpdateMirrorPossession(MirrorBoss);
+						auto* Neutral = OtherPanel == RedPanel ? FreePanel : OtherPanel;
+						const FVector TowardNeutral = (Neutral->GetActorLocation() - Chamber->Origin).GetSafeNormal2D();
+						Player->SetActorLocation(Neutral->GetActorLocation() - TowardNeutral * 210.);
+						Ram->MirrorBounces = 0;
+						int32 ContactShots = 0;
+						ShieldAttack->OnShotSpawned.BindLambda([&ContactShots]() { ++ContactShots; });
+						RamWall(Neutral);
+						ShieldAttack->OnShotSpawned = SavedShotCallback;
+						TestEqual(TEXT("Body contact triggers immediate follow-up shot"), ContactShots, 1);
+						TestTrue(TEXT("Hitting player ends charge without releasing the wall"), !Ram->IsActive() &&
+							!Chamber->bFirstMirrorReleased && OccupiedCount() == 1);
+						Player->SetActorLocation(BossCenter);
+						Ram->MirrorBounces = 0;
+						RamWall(RedPanel);
+						RamWall(Neutral);
+						TestTrue(TEXT("Red then neutral crash brakes without stagger or release"),
+							Ram->Phase == URLBossChargeComponent::EPhase::Braking && !FindStaggerOrbit() &&
+							MirrorBoss->IsShieldEmitterActive() && !MirrorBoss->IsShieldDisabled() &&
+							!Chamber->bFirstMirrorReleased && OccupiedCount() == 1);
 					}
 				}
 				Mode->StopRun();
