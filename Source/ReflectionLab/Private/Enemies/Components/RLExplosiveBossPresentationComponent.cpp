@@ -3,6 +3,7 @@
 #include "Combat/RLExplosiveBossStaggerVisual.h"
 #include "CascadeFunctionLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -185,7 +186,7 @@ void URLExplosiveBossPresentationComponent::UpdateMachinery(float Time, const AP
 	}
 }
 
-void URLExplosiveBossPresentationComponent::StartStagger()
+void URLExplosiveBossPresentationComponent::StartStagger(USceneComponent* HoverAnchor)
 {
 	auto* Boss = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Boss || !GetWorld() || IsValid(StaggerVisual)) { return; }
@@ -196,15 +197,33 @@ void URLExplosiveBossPresentationComponent::StartStagger()
 	}
 
 	const FVector Center = Boss->GetActorLocation();
-	const double HeadHeight = Boss->GetMesh()->Bounds.GetBox().Max.Z;
-	const FVector OrbitCenter(Center.X, Center.Y, FMath::Max(HeadHeight, Center.Z + 65.0) + 32.0);
+	FVector OrbitCenter = Center;
+	FRotator OrbitRotation = FRotator::ZeroRotator;
+	if (HoverAnchor)
+	{
+		// The hover chassis descends independently of the hidden character mesh.
+		const auto* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
+		if (Camera) { OrbitRotation.Yaw = Camera->GetCameraRotation().Yaw - 90.f; }
+		OrbitCenter = HoverAnchor->GetComponentLocation() + OrbitRotation.RotateVector(FVector(0, 62, 150));
+	}
+	else
+	{
+		OrbitCenter.Z = FMath::Max(Boss->GetMesh()->Bounds.GetBox().Max.Z, Center.Z + 65.0) + 32.0;
+	}
 	FActorSpawnParameters Spawn;
 	Spawn.Owner = Boss;
-	StaggerVisual = GetWorld()->SpawnActor<ARLExplosiveBossStaggerVisual>(OrbitCenter, FRotator::ZeroRotator, Spawn);
+	StaggerVisual = GetWorld()->SpawnActor<ARLExplosiveBossStaggerVisual>(OrbitCenter, OrbitRotation, Spawn);
 	if (StaggerVisual)
 	{
-		StaggerVisual->AttachToActor(Boss, FAttachmentTransformRules::KeepWorldTransform);
-		StaggerVisual->Initialize(StaggerStarMesh, StaggerEffectMaterial);
+		if (HoverAnchor)
+		{
+			StaggerVisual->AttachToComponent(HoverAnchor, FAttachmentTransformRules::KeepWorldTransform);
+			StaggerVisual->GetRootComponent()->SetAbsolute(false, true, true);
+			StaggerVisual->SetActorRotation(OrbitRotation);
+			StaggerVisual->SetActorScale3D(FVector::OneVector);
+		}
+		else { StaggerVisual->AttachToActor(Boss, FAttachmentTransformRules::KeepWorldTransform); }
+		StaggerVisual->Initialize(StaggerStarMesh, StaggerEffectMaterial, HoverAnchor ? FVector2D(54, 26) : FVector2D(68, 88));
 		StaggerVisual->PlayShieldShatter(Center, FMath::Max(95.0f, Boss->GetSimpleCollisionRadius() * 1.4f),
 			ShieldShardMesh, StaggerEffectMaterial);
 	}

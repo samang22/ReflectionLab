@@ -32,13 +32,17 @@ def material(name='M_R02Shell'):
     if name == 'M_R02Field':
         mat.set_editor_property('blend_mode',u.BlendMode.BLEND_TRANSLUCENT)
         mat.set_editor_property('shading_model',u.MaterialShadingModel.MSM_UNLIT)
-        # Keep the optical assembly readable through the shield at gameplay distance.
+        # Leave a visible gap around the hull without scaling the attached hit sphere.
+        normal=node('VertexNormalWS',-640,520)
+        shell=node('Multiply',-320,520,const_b=25.0)
+        feed(normal,'',shell,'A')
+        out(shell,'WORLD_POSITION_OFFSET')
         tint=node('VectorParameter',-640,-300,parameter_name='ProjectileColor',default_value=u.LinearColor(.06,.7,1,1))
         light=node('Multiply',-280,-300,const_b=2.6)
         feed(tint,'',light,'A')
         out(light,'EMISSIVE_COLOR')
-        edge=node('Fresnel',-990,60,exponent=2.3,base_reflect_fraction=.025)
-        strength=node('Multiply',-720,60,const_b=7.5)
+        edge=node('Fresnel',-990,60,exponent=1.65,base_reflect_fraction=.045)
+        strength=node('Multiply',-720,60,const_b=10.0)
         feed(edge,'',strength,'A')
         opacity=node('ScalarParameter',-720,300,parameter_name='FadeOpacity',default_value=.12)
         fade=node('Multiply',-320,90)

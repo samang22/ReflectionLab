@@ -3,6 +3,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "RLDirectionalShieldBoss.generated.h"
 
+class USoundBase;
 class URLMirrorBossPresentationComponent;
 class ARLProjectileMirrorWall;
 class URLExplosiveBossPresentationComponent;
@@ -20,9 +21,18 @@ public:
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 	virtual bool TryAbsorbReflectedProjectile(const FVector& Incoming = FVector::ZeroVector, const ARLProjectile* Shot = nullptr) override;
 	virtual float TakeBatHit(float DamageAmount, APawn* Attacker) override;
-	FSimpleDelegate OnBankHit;
+	TDelegate<void(bool)> OnBankHit;
+	FSimpleDelegate OnMirrorCounter;
+	void PlayMirrorClaimSound() const;
 	void ReleaseMirror(ARLProjectileMirrorWall& Wall);
 	void BeginCaptureCounter();
+	bool IsThrowingShield() const { return ThrowPhase != EThrowPhase::Idle; }
+	bool CanParryPlate() const;
+	FVector GetPlateLocation() const;
+	void ParryPlate(const FVector& Direction, bool bHold);
+	bool IsPlateHeld() const { return ThrowPhase == EThrowPhase::Held; }
+	void LaunchPlate(const FVector& Direction, bool bDiscard);
+	bool PreviewPlate(const FVector& Direction, TArray<FVector>& Path) const;
 	bool IsCounterPending() const { return bCounterBurst; }
 	void FireAfterCharge();
 	void DisableShield(float Duration, bool bFullStagger);
@@ -40,6 +50,28 @@ protected:
 	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const override;
 
 private:
+	friend class FRLTutorialRewardTest;
+	enum class EThrowPhase : uint8 { Idle, Warning, Outbound, Rebound, Returning, Held, Reflected, Banked };
+	enum class EPlateHit : uint8 { None, Body, Neutral, Hostile, Solid };
+	EPlateHit TracePlate(const FVector& Start, const FVector& Direction, float Distance, FHitResult& Hit) const;
+	void UpdateReturnedPlate(float DeltaSeconds);
+	void SetPlateTint(const FLinearColor& Tint);
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> PlateMaterial;
+	EThrowPhase ThrowPhase = EThrowPhase::Idle;
+	FTransform ShieldHome;
+	FVector ThrowDirection = FVector::ZeroVector;
+	float ThrowTime = 0.f;
+	float ThrowWindup = 0.f;
+	static constexpr float PlateLaunchSpeed = 2080.f;
+	static constexpr float LeadShotSpeed = 1600.f;
+	static constexpr float LeadShotInterval = 0.24f;
+	bool bThrowContact = false;
+	int32 PlateBanks = 0;
+	static constexpr int32 MaxPlateBanks = 2;
+	bool BeginShieldThrow();
+	void UpdateShieldThrow(float DeltaSeconds);
+	void CancelShieldThrow();
 	bool TryAlternateAttack();
 	bool IsFacingIncoming(const FVector& TowardSource) const;
 	UPROPERTY(VisibleAnywhere, Category="Shield")
@@ -66,12 +98,18 @@ private:
 	TObjectPtr<UStaticMeshComponent> HoverRams;
 	UPROPERTY(VisibleAnywhere, Category="Hover")
 	TObjectPtr<URLMirrorBossPresentationComponent> HoverPresentation;
+	UPROPERTY(EditDefaultsOnly, Category="Mirror|Audio")
+	TObjectPtr<USoundBase> MirrorClaimSound;
+	UPROPERTY(EditDefaultsOnly, Category="Mirror|Audio")
+	TObjectPtr<USoundBase> MirrorReclaimSound;
+
 	float CounterDelay = 0.f;
 	bool bCounterBurst = false;
 	void FacePlayer();
 	void ResumeMirrorAttacks();
 	static constexpr float ReformDuration = 0.8f;
 	float ReformRemaining = 0.f;
+	TWeakObjectPtr<class ARLExpandingRingAttack> ReformRing;
 	float RecoveryRemaining = 0.f;
 	bool bStaggered = false;
 	float StaggerEndHealth = 0.f;

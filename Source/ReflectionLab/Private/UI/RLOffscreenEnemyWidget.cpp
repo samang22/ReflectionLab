@@ -54,6 +54,7 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	Indicators.Reset();
 	AimPath.Reset();
+	bDoubleBankOnTarget = false;
 	// Positions change as the camera moves, even when the widget layout is cached.
 	if (const TSharedPtr<SWidget> SlateWidget = GetCachedWidget())
 	{
@@ -84,7 +85,9 @@ void URLOffscreenEnemyWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	const FVector2D PixelToLocal(Size.X / ViewportWidth, Size.Y / ViewportHeight);
 	if (const auto* Player = Cast<ARLPlayerCharacter>(PlayerController->GetPawn()))
 	{
-		for (const FVector& Point : Player->GetParryComponent()->GetAimPath())
+		const auto* Parry = Player->GetParryComponent();
+		bDoubleBankOnTarget = Parry->IsDoubleBankOnTarget();
+		for (const FVector& Point : Parry->GetAimPath())
 		{
 			FVector2D Screen;
 			if (!PlayerController->ProjectWorldLocationToScreen(Point, Screen, true)) { break; }
@@ -176,10 +179,12 @@ int32 URLOffscreenEnemyWidget::NativePaint(
 		for (int32 i = 1; i < AimPath.Num(); ++i)
 		{
 			const TArray<FVector2D> Segment = {AimPath[i - 1], AimPath[i]};
+			const FLinearColor GuideColor = bDoubleBankOnTarget ? FLinearColor(1.f, 0.64f, 0.035f)
+				: (i == 1 ? FLinearColor::White : FLinearColor(0.04f, 1.f, 0.88f));
 			FSlateDrawElement::MakeLines(OutDrawElements, BaseLayer + 2, AllottedGeometry.ToPaintGeometry(),
 				Segment, ESlateDrawEffect::None, FLinearColor(0.f, 0.03f, 0.06f, 0.75f), true, 5.f);
 			FSlateDrawElement::MakeLines(OutDrawElements, BaseLayer + 3, AllottedGeometry.ToPaintGeometry(),
-				Segment, ESlateDrawEffect::None, i == 1 ? FLinearColor::White : FLinearColor(0.04f, 1.f, 0.88f), true, 2.f);
+				Segment, ESlateDrawEffect::None, GuideColor, true, 2.f);
 		}
 		return BaseLayer + 3;
 	}

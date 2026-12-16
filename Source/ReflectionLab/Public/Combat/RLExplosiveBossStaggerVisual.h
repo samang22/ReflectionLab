@@ -15,7 +15,7 @@ class REFLECTIONLAB_API ARLExplosiveBossStaggerVisual : public AActor
 
 public:
 	ARLExplosiveBossStaggerVisual();
-	void Initialize(UStaticMesh* StarMesh, UMaterialInterface* EffectMaterial);
+	void Initialize(UStaticMesh* StarMesh, UMaterialInterface* EffectMaterial, FVector2D InRadii);
 	void PlayShieldShatter(const FVector& ShieldCenter, float ShieldRadius,
 		UStaticMesh* ShardMesh, UMaterialInterface* EffectMaterial);
 	virtual void Tick(float DeltaTime) override;
@@ -26,5 +26,6 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Stars;
 
+	FVector2D OrbitRadii = FVector2D::ZeroVector;
 	float OrbitPhase = 0.0f;
 };

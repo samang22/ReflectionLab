@@ -11,8 +11,6 @@ namespace
 {
 	constexpr int32 StarCount = 3;
 	constexpr float OrbitSeconds = 1.05f;
-	constexpr float RadiusX = 68.0f;
-	constexpr float RadiusY = 88.0f;
 }
 
 ARLExplosiveBossStaggerVisual::ARLExplosiveBossStaggerVisual()
@@ -35,8 +33,9 @@ ARLExplosiveBossStaggerVisual::ARLExplosiveBossStaggerVisual()
 	}
 }
 
-void ARLExplosiveBossStaggerVisual::Initialize(UStaticMesh* StarMesh, UMaterialInterface* EffectMaterial)
+void ARLExplosiveBossStaggerVisual::Initialize(UStaticMesh* StarMesh, UMaterialInterface* EffectMaterial, FVector2D InRadii)
 {
+	OrbitRadii = InRadii;
 	if (!StarMesh || !EffectMaterial) { return; }
 	auto* Gold = UMaterialInstanceDynamic::Create(EffectMaterial, this);
 	if (Gold)
@@ -85,7 +84,7 @@ void ARLExplosiveBossStaggerVisual::UpdateOrbit()
 		float Sine, Cosine;
 		FMath::SinCos(&Sine, &Cosine, Angle);
 		auto* Star = Stars[Index].Get();
-		Star->SetRelativeLocation(FVector(RadiusX * Cosine, RadiusY * Sine, 5.0f * Sine));
+		Star->SetRelativeLocation(FVector(OrbitRadii.X * Cosine, OrbitRadii.Y * Sine, 5.0f * Sine));
 		Star->SetRelativeRotation(FRotator(0.0f, FMath::RadiansToDegrees(Angle), 0.0f));
 	}
 }

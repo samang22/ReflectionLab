@@ -49,8 +49,19 @@ void URLEnemyMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		ShieldHold = FMath::Max(0.f, ShieldHold - DeltaTime);
 		if (ShieldHold > 0.f) { return; }
-		BeginReposition(DeferredStrafe);
+		const float Recovery = DeferredStrafe;
 		DeferredStrafe = 0.f;
+		if (bStrafeNextBurst)
+		{
+			bStrafeNextBurst = false;
+			BeginReposition(Recovery);
+		}
+		else
+		{
+			// Keep the follow-up shot and the original burst interval while holding position.
+			bStrafeNextBurst = true;
+			if (auto* Attack = ShieldAttack.Get()) { Attack->Fire(); }
+		}
 		return;
 	}
 	if (IsShieldBurst()) { return; }
@@ -314,6 +325,7 @@ void URLEnemyMovementComponent::ConfigureSweepingStrafe(const FVector& RoomCente
 {
 	StrafeRoomCenter = RoomCenter;
 	StrafePreview = Preview;
+	bStrafeNextBurst = true;
 	ShieldAttack = GetOwner()->FindComponentByClass<URLEnemyAttackComponent>();
 	bReturning = false;
 }

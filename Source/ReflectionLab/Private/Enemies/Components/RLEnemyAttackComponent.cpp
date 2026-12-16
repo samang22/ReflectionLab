@@ -474,7 +474,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	URLProjectileDefinitionDataAsset* ProjectileDefinition,
 	ERLShotPattern ShotPattern,
 	float CrossLateralOffset,
-	float CrossTargetOffset)
+	float CrossTargetOffset, float SpeedOverride)
 {
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy) { return false; }
@@ -498,12 +498,12 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		{
 			const TWeakObjectPtr<URLProjectileDefinitionDataAsset> Definition = ProjectileDefinition;
 			FSimpleDelegate Shot;
-			Shot.BindWeakLambda(this, [this, Definition, ShotPattern, CrossLateralOffset, CrossTargetOffset]()
+			Shot.BindWeakLambda(this, [this, Definition, ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride]()
 			{
 				const auto* OwnerEnemy = Cast<ARLEnemyCharacter>(GetOwner());
 				if (!Definition.IsValid() || !OwnerEnemy || !OwnerEnemy->IsPoolActive() || OwnerEnemy->IsSpawning()) { return; }
 				TGuardValue<bool> AlignedGuard(bExecutingAlignedShot, true);
-				SpawnProjectile(Definition.Get(), ShotPattern, CrossLateralOffset, CrossTargetOffset);
+				SpawnProjectile(Definition.Get(), ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride);
 			});
 			return Aim->RequestShot(MoveTemp(Shot));
 		}
@@ -544,13 +544,17 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		Enemy,
 		PoolSubsystem,
 		ProjectileDefinition,
-		TargetPawn](const FTransform& SpawnTransform)
+		SpeedOverride, TargetPawn](const FTransform& SpawnTransform)
 	{
 		ARLProjectile* Projectile = PoolSubsystem->AcquireProjectile(
 			ProjectileClass, SpawnTransform, Enemy, Enemy);
 		if (Projectile)
 		{
 			Projectile->InitializeFromDefinition(ProjectileDefinition, TargetPawn);
+			if (SpeedOverride > 0.f && Projectile->IsPoolActive())
+			{
+				Projectile->SetProjectileSpeed(SpeedOverride, SpawnTransform.GetUnitAxis(EAxis::X));
+			}
 			PlayLaunchSound(ProjectileDefinition, SpawnTransform.GetLocation());
 		}
 		return Projectile != nullptr;
@@ -616,6 +620,13 @@ void URLEnemyAttackComponent::SetTutorialCombatControlled(bool bControlled)
 	{
 		StartFiring();
 	}
+}
+
+bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride)
+{
+	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	return Enemy && Enemy->IsPoolActive() && !Enemy->IsSpawning() && bTutorialCombatControlled &&
+		SpawnProjectile(DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, SpeedOverride);
 }
 
 bool URLEnemyAttackComponent::FireTutorialProjectile(

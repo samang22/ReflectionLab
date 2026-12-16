@@ -1,13 +1,20 @@
 #include "Enemies/RLDirectionalShieldBoss.h"
 
 #include "Combat/RLProjectile.h"
+#include "Combat/RLExpandingRingAttack.h"
+#include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Enemies/Components/RLExplosiveBossPresentationComponent.h"
 #include "Combat/RLProjectileSpecialComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SphereComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Player/RLPlayerCharacter.h"
 #include "Enemies/Components/RLMirrorBossPresentationComponent.h"
 #include "Enemies/Components/RLBossChargeComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
@@ -64,7 +71,8 @@ void ARLDirectionalShieldBoss::BeginPlay()
 	Super::BeginPlay();
 	if (HoverHull->GetStaticMesh())
 	{
-		HoverPresentation->InitializeMaterials(*HoverIris, *HoverLift);
+		HoverPresentation->InitializeMaterials(*HoverHull, *HoverIris, *HoverLift);
+		PlateMaterial = HoverFrame->CreateDynamicMaterialInstance(0);
 	}
 	// Apply the channel at runtime so existing Blueprint defaults migrate too.
 	FrontalShield->SetCollisionObjectType(URLEnemyShieldComponent::CollisionChannel);
@@ -76,6 +84,7 @@ void ARLDirectionalShieldBoss::BeginPlay()
 
 void ARLDirectionalShieldBoss::ConfigureChamberStrafe(const FVector& RoomCenter)
 {
+	CancelShieldThrow();
 	// Always start from the Blueprint width, including on pooled retries.
 	FVector ShieldScale = FrontalShield->GetRelativeScale3D();
 	ShieldScale.Y = GetClass()->GetDefaultObject<ARLDirectionalShieldBoss>()->FrontalShield->GetRelativeScale3D().Y * 0.8;
@@ -91,11 +100,13 @@ void ARLDirectionalShieldBoss::ConfigureChamberStrafe(const FVector& RoomCenter)
 
 FTransform ARLDirectionalShieldBoss::GetShieldShotTransform(float ProjectileRadius) const
 {
-	const FVector Forward = FrontalShield->GetForwardVector().GetSafeNormal2D();
+	// Shots always originate at the chassis, even while the plate is airborne.
+	const FTransform Socket = IsThrowingShield() ? ShieldHome * GetActorTransform() : FrontalShield->GetComponentTransform();
+	const FVector Forward = Socket.GetUnitAxis(EAxis::X).GetSafeNormal2D();
 	const FBox LocalBounds = FrontalShield->CalcLocalBounds().GetBox();
 	FVector Face = LocalBounds.GetCenter();
 	Face.X = LocalBounds.Max.X;
-	const FVector Origin = FrontalShield->GetComponentTransform().TransformPosition(Face);
+	const FVector Origin = Socket.TransformPosition(Face);
 	return FTransform(Forward.Rotation(), Origin + Forward * (ProjectileRadius + 2.0f));
 }
 
@@ -127,7 +138,10 @@ bool ARLDirectionalShieldBoss::TryAbsorbReflectedProjectile(const FVector& Incom
 	if (!IsShieldEmitterActive()) { return false; }
 	// The chamber removes this barrier only on full stagger. Even the triggering bank is absorbed.
 	const int32 Banks = Shot && Shot->IsReflected() ? Shot->GetPlayerRicochets() : 0;
-	if (Banks == 1 || Banks == 2) { OnBankHit.ExecuteIfBound(); }
+	if (Banks == 1 || Banks == 2)
+	{
+		OnBankHit.ExecuteIfBound(Shot->GetFieldResponse()->HasAimedDoubleBank());
+	}
 	return true;
 }
 
@@ -141,7 +155,12 @@ float ARLDirectionalShieldBoss::TakeBatHit(float DamageAmount, APawn* Attacker)
 
 void ARLDirectionalShieldBoss::ApplyCombatDamage(float DamageAmount)
 {
+	const float Before = HealthComponent->GetCurrentHealth();
 	Super::ApplyCombatDamage(DamageAmount);
+	if (IsPoolActive() && !HealthComponent->IsDead() && HealthComponent->GetCurrentHealth() < Before)
+	{
+		HoverPresentation->PlayDamageHit();
+	}
 	// Melee and ricochets share the same per-stagger damage limit.
 	if (bStaggered && IsPoolActive() && !HealthComponent->IsDead() &&
 		HealthComponent->GetCurrentHealth() <= StaggerEndHealth + KINDA_SMALL_NUMBER)
@@ -150,8 +169,18 @@ void ARLDirectionalShieldBoss::ApplyCombatDamage(float DamageAmount)
 	}
 }
 
+void ARLDirectionalShieldBoss::PlayMirrorClaimSound() const
+{
+	if (MirrorClaimSound) { UGameplayStatics::PlaySound2D(this, MirrorClaimSound, 0.8f); }
+}
+
 void ARLDirectionalShieldBoss::ReleaseMirror(ARLProjectileMirrorWall& Wall)
 {
+	HoverPresentation->PlayMirrorRelease();
+	if (Wall.GetPossessor() == this && MirrorReclaimSound)
+	{
+		UGameplayStatics::PlaySound2D(this, MirrorReclaimSound, 0.9f);
+	}
 	Wall.SetPossession(nullptr);
 	if (!IsShieldDisabled())
 	{
@@ -182,18 +211,21 @@ void ARLDirectionalShieldBoss::FireAfterCharge()
 
 void ARLDirectionalShieldBoss::BeginCaptureCounter()
 {
+	// A crash already owns the return movement and follow-up attack.
+	if (IsShieldDisabled()) { return; }
+	CancelShieldThrow();
 	ShieldCharge->Cancel();
 	EnemyMovementComponent->CancelShieldReturn();
 	SetTutorialCombatControlled(true);
 	SetTutorialMovementLocked(true);
 	EnemyMovementComponent->SetFacingLocked(true);
-	// Never shorten the exposed window if a bank lands during a wall crash.
-	CounterDelay = IsShieldDisabled() ? 0.f : 0.25f;
+	CounterDelay = 0.25f;
 	bCounterBurst = true;
 }
 
 void ARLDirectionalShieldBoss::DisableShield(float Duration, bool bFullStagger)
 {
+	CancelShieldThrow();
 	CounterDelay = 0.f;
 	bCounterBurst = false;
 	ShieldCharge->Cancel();
@@ -209,8 +241,8 @@ void ARLDirectionalShieldBoss::DisableShield(float Duration, bool bFullStagger)
 		SetShieldEmitter(false);
 		bStaggered = true;
 		StaggerEndHealth = HealthComponent->GetCurrentHealth() - HealthComponent->GetMaxHealth() * 0.25f;
-		// A brief wall crash only exposes the boss. Reserve stars for the two-bank reward.
-		StaggerPresentation->StartStagger();
+		// Only full stagger opens the barrier and displays stars.
+		StaggerPresentation->StartStagger(HoverHull->GetStaticMesh() ? HoverHull.Get() : nullptr);
 	}
 	UE_LOG(LogTemp, Display, TEXT("[R02Shield] begin=%s duration=%.2f hp=%.2f"),
 		bStaggered ? TEXT("Stagger") : TEXT("WallCrash"), RecoveryRemaining, HealthComponent->GetCurrentHealth());
@@ -218,14 +250,28 @@ void ARLDirectionalShieldBoss::DisableShield(float Duration, bool bFullStagger)
 
 void ARLDirectionalShieldBoss::UpdateShieldRecovery(float DeltaSeconds)
 {
+	if (IsThrowingShield()) { UpdateShieldThrow(DeltaSeconds); return; }
 	if (IsReformingBarrier())
 	{
 		ReformRemaining = FMath::Max(0.f, ReformRemaining - DeltaSeconds);
-		ShieldComponent->ShowFormingShield(1.f - ReformRemaining / ReformDuration);
+		const float Progress = 1.f - ReformRemaining / ReformDuration;
+		ShieldComponent->ShowFormingShield(Progress);
+		if (auto* Ring = ReformRing.Get(); Ring && Ring->GetOwner() == this)
+		{
+			Ring->ShowWarning(Progress);
+		}
 		if (!IsReformingBarrier())
 		{
 			SetShieldEmitter(true);
 			SetTutorialInvulnerable(false);
+			auto* Ring = ReformRing.Get();
+			ReformRing.Reset();
+			bCounterBurst = true;
+			if (Ring && Ring->GetOwner() == this && Ring->IsPoolActive())
+			{
+				Ring->StartAttackAtSpeed(1.6f);
+				if (!IsPoolActive() || !OnMirrorCounter.IsBound()) { return; }
+			}
 			ResumeMirrorAttacks();
 		}
 		return;
@@ -258,6 +304,8 @@ void ARLDirectionalShieldBoss::FinishShieldRecovery()
 		ReformRemaining = ReformDuration;
 		SetTutorialInvulnerable(true);
 		ShieldComponent->ShowFormingShield(0.f);
+		ReformRing = PrepareScriptedRingAttack();
+		if (ReformRing.IsValid()) { ReformRing->ShowWarning(0.f); }
 		return;
 	}
 	ResumeMirrorAttacks();
@@ -286,6 +334,9 @@ void ARLDirectionalShieldBoss::UpdateHoverPresentation(float DeltaTime, bool bOc
 
 void ARLDirectionalShieldBoss::StopMirrorFight()
 {
+	if (auto* Ring = ReformRing.Get(); Ring && Ring->GetOwner() == this) { Ring->ReturnToPool(); }
+	ReformRing.Reset();
+	CancelShieldThrow();
 	CounterDelay = 0.f;
 	bCounterBurst = false;
 	if (IsReformingBarrier())
@@ -295,6 +346,7 @@ void ARLDirectionalShieldBoss::StopMirrorFight()
 		SetShieldEmitter(false);
 	}
 	OnBankHit.Unbind();
+	OnMirrorCounter.Unbind();
 	ShieldCharge->Cancel();
 	StaggerPresentation->StopStagger();
 	RecoveryRemaining = 0.f;
@@ -306,6 +358,272 @@ void ARLDirectionalShieldBoss::StopMirrorFight()
 	EnemyMovementComponent->SetFacingLocked(false);
 }
 
+bool ARLDirectionalShieldBoss::BeginShieldThrow()
+{
+	const auto* Target = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (IsThrowingShield() || IsShieldDisabled() || ShieldCharge->IsActive() ||
+		!FrontalShield->GetStaticMesh() || !Target) { return false; }
+
+	FacePlayer();
+	ShieldHome = FrontalShield->GetRelativeTransform();
+	ThrowDirection = GetActorForwardVector().GetSafeNormal2D();
+	ThrowPhase = EThrowPhase::Warning;
+	SetPlateTint(FLinearColor(2.f, 0.42f, 0.06f));
+	ThrowTime = 0.f;
+	bThrowContact = false;
+	SetTutorialCombatControlled(true);
+	SetTutorialMovementLocked(true);
+	EnemyMovementComponent->SetFacingLocked(true);
+
+	// Reuse the charge decal. Lock the line before launch so the player can roll across it.
+	const FVector Start = FrontalShield->GetComponentLocation();
+	FVector End = Start + ThrowDirection * 3400.f;
+	FHitResult Wall;
+	FCollisionQueryParams Query(NAME_None, false, this);
+	if (GetWorld()->LineTraceSingleByObjectType(Wall, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Query))
+	{
+		End = Wall.ImpactPoint;
+	}
+	FVector Center = (Start + End) * 0.5;
+	Center.Z = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.;
+	ShieldChargeWarning->SetWorldLocationAndRotation(Center, FRotator(-90., ThrowDirection.Rotation().Yaw, 0.));
+	ShieldChargeWarning->DecalSize = FVector(64., FrontalShield->CalcLocalBounds().BoxExtent.Y *
+		FMath::Abs(FrontalShield->GetComponentScale().Y), FVector::Dist2D(Start, End) * 0.5);
+	ShieldChargeWarning->SetVisibility(true);
+	// Keep the faster plate behind the second shot at the original target distance.
+	const float Distance = FVector::Dist2D(Start, Target->GetActorLocation());
+	ThrowWindup = FMath::Max(0.65f, LeadShotInterval + 0.30f +
+		Distance * (1.f / LeadShotSpeed - 1.f / PlateLaunchSpeed));
+	AttackComponent->FireControlledShot(LeadShotSpeed);
+	return true;
+}
+
+void ARLDirectionalShieldBoss::CancelShieldThrow()
+{
+	if (!IsThrowingShield()) { return; }
+	ThrowPhase = EThrowPhase::Idle;
+	SetPlateTint(FLinearColor::White);
+	ShieldChargeWarning->SetVisibility(false);
+	FrontalShield->SetAbsolute(false, false, false);
+	FrontalShield->SetRelativeTransform(ShieldHome);
+}
+
+void ARLDirectionalShieldBoss::SetPlateTint(const FLinearColor& Tint)
+{
+	if (PlateMaterial) { PlateMaterial->SetVectorParameterValue(TEXT("Tint"), Tint); }
+}
+
+bool ARLDirectionalShieldBoss::CanParryPlate() const
+{
+	return IsPoolActive() && !bThrowContact &&
+		(ThrowPhase == EThrowPhase::Outbound || ThrowPhase == EThrowPhase::Rebound || ThrowPhase == EThrowPhase::Returning);
+}
+
+FVector ARLDirectionalShieldBoss::GetPlateLocation() const
+{
+	return FrontalShield->GetComponentLocation();
+}
+
+void ARLDirectionalShieldBoss::ParryPlate(const FVector& Direction, bool bHold)
+{
+	if (!CanParryPlate()) { return; }
+	ThrowDirection = Direction.GetSafeNormal2D();
+	ThrowPhase = EThrowPhase::Held;
+	SetPlateTint(FLinearColor(0.03f, 2.f, 2.5f));
+	if (!bHold) { LaunchPlate(Direction, false); }
+}
+
+void ARLDirectionalShieldBoss::LaunchPlate(const FVector& Direction, bool bDiscard)
+{
+	if (!IsPlateHeld()) { return; }
+	if (bDiscard)
+	{
+		CancelShieldThrow();
+		ResumeMirrorAttacks();
+		return;
+	}
+	if (!Direction.IsNearlyZero()) { ThrowDirection = Direction.GetSafeNormal2D(); }
+	ThrowPhase = EThrowPhase::Reflected;
+	PlateBanks = 0;
+	ThrowTime = 0.f;
+	FrontalShield->SetWorldRotation(ThrowDirection.Rotation());
+}
+
+// The reticle and flight share the same swept plate, including its full width at a glancing hit.
+ARLDirectionalShieldBoss::EPlateHit ARLDirectionalShieldBoss::TracePlate(
+	const FVector& Start, const FVector& Direction, float Distance, FHitResult& Hit) const
+{
+	const FVector Extent = FrontalShield->CalcLocalBounds().BoxExtent * FrontalShield->GetComponentScale().GetAbs();
+	const FVector End = Start + Direction * Distance;
+	const bool bWall = GetWorld()->SweepSingleByObjectType(Hit, Start, End, Direction.Rotation().Quaternion(),
+		FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeBox(FVector(Extent.X, Extent.Y, 8.)),
+		FCollisionQueryParams(NAME_None, false, this));
+	const FVector ToBody = ShieldCollision->GetComponentLocation() - Start;
+	const double Along = ToBody.Dot(Direction);
+	const double Across = FMath::Max(0., FMath::Abs(ToBody.Dot(FVector::CrossProduct(FVector::UpVector, Direction))) - Extent.Y);
+	const double Radius = ShieldCollision->GetScaledSphereRadius();
+	if (Across <= Radius)
+	{
+		const double Reach = Extent.X + FMath::Sqrt(Radius * Radius - Across * Across);
+		const double Entry = FMath::Max(0., Along - Reach);
+		if (Along >= -Reach && Entry <= (bWall ? Hit.Distance : Distance))
+		{
+			Hit.Location = Start + Direction * Entry;
+			return EPlateHit::Body;
+		}
+	}
+	if (!bWall) { Hit.Location = End; return EPlateHit::None; }
+	auto* Wall = Cast<ARLProjectileMirrorWall>(Hit.GetActor());
+	if (!Wall || Hit.bStartPenetrating || !Wall->ActorHasTag(TEXT("DeployableMirror"))) { return EPlateHit::Solid; }
+	return Wall->GetPossessor() ? EPlateHit::Hostile : EPlateHit::Neutral;
+}
+
+bool ARLDirectionalShieldBoss::PreviewPlate(const FVector& Direction, TArray<FVector>& Path) const
+{
+	Path.Reset();
+	FVector From = GetPlateLocation();
+	FVector Ray = Direction;
+	Path.Add(From);
+	for (int32 Leg = 0; Leg <= MaxPlateBanks; ++Leg)
+	{
+		FHitResult Hit;
+		const EPlateHit Result = TracePlate(From, Ray, 5500.f, Hit);
+		Path.Add(Hit.Location);
+		if (Result != EPlateHit::Neutral) { return Result == EPlateHit::Body; }
+		const FVector Normal = Hit.ImpactNormal.GetSafeNormal2D();
+		From = Hit.Location + Normal * 2.f;
+		Ray = Ray.MirrorByVector(Normal);
+	}
+	return false;
+}
+
+void ARLDirectionalShieldBoss::UpdateReturnedPlate(float DeltaSeconds)
+{
+	ThrowTime += DeltaSeconds;
+	FHitResult Hit;
+	const EPlateHit Result = TracePlate(GetPlateLocation(), ThrowDirection, DeltaSeconds * 2300.f, Hit);
+	FrontalShield->SetWorldLocation(Hit.Location);
+	if (Result == EPlateHit::Body)
+	{
+		CancelShieldThrow();
+		OnMirrorCounter.ExecuteIfBound();
+		if (!IsShieldDisabled()) { ResumeMirrorAttacks(); }
+		return;
+	}
+	if (Result == EPlateHit::Hostile || (Result == EPlateHit::Neutral && PlateBanks < MaxPlateBanks))
+	{
+		CastChecked<ARLProjectileMirrorWall>(Hit.GetActor())->PlayRicochetFeedback(Hit, ThrowDirection * 2300.f);
+		const FVector Normal = Hit.ImpactNormal.GetSafeNormal2D();
+		ThrowDirection = ThrowDirection.MirrorByVector(Normal);
+		FrontalShield->SetWorldLocationAndRotation(Hit.Location + Normal * 2.f, ThrowDirection.Rotation());
+		++PlateBanks;
+		ThrowPhase = EThrowPhase::Banked;
+		if (Result == EPlateHit::Hostile)
+		{
+			SetPlateTint(FLinearColor(2.f, 0.06f, 0.02f));
+			ThrowPhase = EThrowPhase::Rebound;
+			ThrowTime = ThrowWindup + 0.45f;
+		}
+		return;
+	}
+	if (Result != EPlateHit::None || ThrowTime >= 4.f)
+	{
+		bThrowContact = true;
+		ThrowPhase = EThrowPhase::Returning;
+		ThrowTime = 3.f;
+	}
+}
+
+void ARLDirectionalShieldBoss::UpdateShieldThrow(float DeltaSeconds)
+{
+	if (IsPlateHeld()) { return; }
+	if (ThrowPhase == EThrowPhase::Reflected || ThrowPhase == EThrowPhase::Banked)
+	{
+		UpdateReturnedPlate(DeltaSeconds);
+		return;
+	}
+	const float Windup = ThrowWindup;
+	constexpr float FlightLimit = 2.2f;
+	constexpr float LaunchSpeed = PlateLaunchSpeed;
+	constexpr float RecallSpeed = 2300.f;
+	const float PreviousTime = ThrowTime;
+	ThrowTime += DeltaSeconds;
+	if (ThrowPhase == EThrowPhase::Warning)
+	{
+		if (PreviousTime < LeadShotInterval && ThrowTime >= LeadShotInterval)
+		{
+			AttackComponent->FireControlledShot(LeadShotSpeed);
+			if (ThrowPhase != EThrowPhase::Warning) { return; }
+		}
+		if (ThrowTime < Windup) { return; }
+		ShieldChargeWarning->SetVisibility(false);
+		const FTransform InitialPose = FrontalShield->GetComponentTransform();
+		FrontalShield->SetAbsolute(true, true, false);
+		FrontalShield->SetWorldLocationAndRotation(InitialPose.GetLocation(), InitialPose.GetRotation());
+		ThrowPhase = EThrowPhase::Outbound;
+		SetPlateTint(FLinearColor::White);
+		DeltaSeconds = ThrowTime - Windup;
+	}
+	const FVector Start = FrontalShield->GetComponentLocation();
+	const FVector Home = GetActorTransform().TransformPosition(ShieldHome.GetLocation());
+	const FVector Extent = FrontalShield->CalcLocalBounds().BoxExtent * FrontalShield->GetComponentScale().GetAbs();
+	if (ThrowTime >= Windup + FlightLimit) { ThrowPhase = EThrowPhase::Returning; }
+	FVector End;
+	const bool bReturning = ThrowPhase == EThrowPhase::Returning;
+	if (bReturning)
+	{
+		End = FMath::VInterpConstantTo(Start, Home, DeltaSeconds, RecallSpeed);
+		ThrowDirection = (Home - Start).GetSafeNormal2D();
+	}
+	else
+	{
+		End = Start + ThrowDirection * LaunchSpeed * DeltaSeconds;
+		FHitResult Hit;
+		FCollisionQueryParams Query(NAME_None, false, this);
+		if (GetWorld()->SweepSingleByObjectType(Hit, Start, End, ThrowDirection.Rotation().Quaternion(),
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeBox(FVector(Extent.X, Extent.Y, 8.)), Query))
+		{
+			End = Hit.Location;
+			if (ThrowPhase == EThrowPhase::Outbound && Hit.GetActor() && Hit.GetActor()->IsA<ARLProjectileMirrorWall>() &&
+				!Hit.bStartPenetrating)
+			{
+				ThrowDirection = ThrowDirection.MirrorByVector(Hit.ImpactNormal).GetSafeNormal2D();
+				End += Hit.ImpactNormal * 2.;
+				ThrowPhase = EThrowPhase::Rebound;
+			}
+			else { ThrowPhase = EThrowPhase::Returning; }
+		}
+	}
+	FrontalShield->SetWorldLocationAndRotation(End, ThrowDirection.Rotation());
+	if (!bThrowContact)
+	{
+		if (auto* Player = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+		{
+			// Sweep the full width through this frame. One hit or perfect dodge consumes the throw.
+			const FVector Travel = (End - Start).GetSafeNormal2D();
+			const FVector Offset = Player->GetActorLocation() - Start;
+			const double Along = FVector::DotProduct(Offset, Travel);
+			const double Across = FVector::DotProduct(Offset, FVector::CrossProduct(FVector::UpVector, Travel));
+			const double Dx = Along - FMath::Clamp(Along, -Extent.X, FVector::Dist2D(Start, End) + Extent.X);
+			const double Dy = FMath::Max(0., FMath::Abs(Across) - Extent.Y);
+			if (!Travel.IsNearlyZero() && Dx * Dx + Dy * Dy <= FMath::Square(Player->GetCapsuleComponent()->GetScaledCapsuleRadius()))
+			{
+				bThrowContact = true;
+				if (!Player->TryRewardPerfectDodge(1.f))
+				{
+					UGameplayStatics::ApplyDamage(Player, 1.f, GetController(), this, nullptr);
+				}
+				if (!IsPoolActive() || !IsThrowingShield()) { return; }
+			}
+		}
+	}
+	if (bReturning && End.Equals(Home, 1.))
+	{
+		CancelShieldThrow();
+		ResumeMirrorAttacks();
+	}
+}
+
 bool ARLDirectionalShieldBoss::TryAlternateAttack()
 {
 	if (bCounterBurst)
@@ -314,9 +632,18 @@ bool ARLDirectionalShieldBoss::TryAlternateAttack()
 		FacePlayer();
 		return false;
 	}
-	const int32 AttackIndex = PatternIndex;
-	PatternIndex = (PatternIndex + 1) % 4;
+	// Repeat the four attack slots twice, replacing every other charge with a stationary shot.
+	const int32 AttackIndex = PatternIndex % 4;
+	const bool bStationaryShot = PatternIndex == 7;
+	PatternIndex = (PatternIndex + 1) % 8;
+	if (bStationaryShot)
+	{
+		FacePlayer();
+		AttackComponent->Fire();
+		return true;
+	}
 	if (AttackIndex == 1) { AttackComponent->FireStandaloneRing(); } // Continue into the standard three shots.
+	if (AttackIndex == 2) { return BeginShieldThrow(); }
 	if (AttackIndex == 3) { return ShieldCharge->StartShieldCharge(); }
 	return false;
 }

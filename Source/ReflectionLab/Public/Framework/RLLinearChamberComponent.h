@@ -49,7 +49,7 @@ public:
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
 	void BeginMirrorDeployment(float CountdownSeconds);
 	void ResetMirrorDeployment();
-	bool PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index = 0);
+	bool PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index = 0, bool bStartAtBoss = false);
 	bool GatherApproachSpawns(const FRLChamberApproachDefinition& Approach,
 		TArray<FRLChamberApproachSpawn>& OutSpawns) const;
 	void SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
@@ -92,6 +92,11 @@ public:
 	void BeginCrossfire(const FRLCoverCrossfireSettings& Settings, bool bApproach);
 	void ClearEncounter();
 	ARLEnemyCharacter* GetBoss() const { return ActiveBoss.Get(); }
+#if WITH_EDITOR
+	bool CanDebugStagger() const;
+	void DebugStaggerBoss();
+	void DebugApproachWall(const FRLChamberApproachDefinition& Stage, bool bRestore);
+#endif
 	bool IsExplosiveBossExposed() const { return CoreState == ECoreState::Exposed; }
 	bool IsExplosiveBossRecovering() const { return CoreState == ECoreState::Recovering; }
 	bool IsExplosiveBossFinal() const { return bExplosiveFinal; }
@@ -170,6 +175,7 @@ private:
 	FBox2D ProjectilePlayArea = FBox2D(ForceInit);
 	void ApplyProjectileBounds(const AActor& Bounds);
 	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr, float DistanceMultiplier = 1.0f, const AActor* Frame = nullptr);
+	bool PrepareBossRoom(bool bAnimateDoor);
 	void SetDoor(int32 Index, FName Tag, bool bOpen, bool bAnimate = false);
 	void UpdateMirrorDeployment();
 	void UpdateMirrorPossession(APawn* Boss);
@@ -177,7 +183,10 @@ private:
 	void StopPracticePossession();
 	FTimerHandle PracticePossessionTimer;
 	TWeakObjectPtr<ARLProjectileMirrorWall> TriggeredPracticeWall;
-	void ReleaseOccupiedMirror();
+	void ReleaseOccupiedMirror(bool bAimedDoubleBank = false);
+	void HandleMirrorCounter();
+	void ForceMirrorStagger(ARLDirectionalShieldBoss& Boss);
+	static constexpr float MirrorStaggerSeconds = 7.f;
 	void UpdateMirrorCombat(ARLDirectionalShieldBoss& Boss, float DeltaTime);
 	FRLBankVolley BankVolley;
 	bool bCompressing = false;

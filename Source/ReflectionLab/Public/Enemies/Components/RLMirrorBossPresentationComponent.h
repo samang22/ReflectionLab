@@ -23,12 +23,18 @@ class REFLECTIONLAB_API URLMirrorBossPresentationComponent : public UActorCompon
 {
 	GENERATED_BODY()
 public:
-	void InitializeMaterials(UStaticMeshComponent& Iris, UStaticMeshComponent& Lift);
+	void InitializeMaterials(UStaticMeshComponent& Hull, UStaticMeshComponent& Iris, UStaticMeshComponent& Lift);
+	void PlayMirrorRelease();
+	void PlayDamageHit();
 	void ResetMotion();
 	void Update(float DeltaTime, const FRLMirrorHoverPose& Pose, UStaticMeshComponent& Hull,
 		UStaticMeshComponent& Rams, UStaticMeshComponent& Rotor, UStaticMeshComponent& Iris);
 
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> HullMaterial;
+	float HitRemaining = 0.f;
+	bool bDamageHit = false;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> IrisMaterial;
 	UPROPERTY(Transient)

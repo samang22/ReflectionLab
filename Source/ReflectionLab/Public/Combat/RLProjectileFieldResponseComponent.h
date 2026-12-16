@@ -14,6 +14,8 @@ class REFLECTIONLAB_API URLProjectileFieldResponseComponent : public UActorCompo
 public:
 	void BeginLaunch(const FVector& Position);
 	void ClearPlayerBanks();
+	void SetAimedBanks(ARLProjectileMirrorWall* First, ARLProjectileMirrorWall* Second);
+	bool HasAimedDoubleBank() const { return PlayerRicochets == 2 && AimedBanks[0].IsValid() && AimedBanks[1].IsValid(); }
 	void RemoveMirrorGrowth(AActor& Projectile);
 	APawn* ApplyMirrorBounce(ARLProjectileMirrorWall& Mirror, const FHitResult& Hit,
 		const FVector& ImpactVelocity, UProjectileMovementComponent& Movement, bool bPlayerShot);
@@ -34,6 +36,7 @@ public:
 private:
 	int32 MirrorRicochets = 0;
 	int32 PlayerRicochets = 0;
+	TWeakObjectPtr<ARLProjectileMirrorWall> AimedBanks[2];
 	TWeakObjectPtr<ARLProjectileMirrorWall> LastPlayerMirror;
 	int32 MirrorBounceCount = 0;
 	bool bAccelerationCharged = false;

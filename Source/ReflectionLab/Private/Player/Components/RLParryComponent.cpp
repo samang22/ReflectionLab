@@ -7,6 +7,7 @@
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Data/RLPlayerStatsDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLDirectionalShieldBoss.h"
 #include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -125,7 +126,7 @@ void URLParryComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (!HeldShots.IsEmpty()) { UpdateAim(); return; }
+	if (HasHeldReturn()) { UpdateAim(); return; }
 	if (bParryActive && CanParry())
 	{
 		UpdateParry();
@@ -201,7 +202,7 @@ bool URLParryComponent::CanUseBatFollowUp() const
 
 void URLParryComponent::ClearBatFollowUp()
 {
-	if (BatFollowUpUntil >= 0.0 && !bParryActive && HeldShots.IsEmpty()) { SetComponentTickEnabled(false); }
+	if (BatFollowUpUntil >= 0.0 && !bParryActive && !HasHeldReturn()) { SetComponentTickEnabled(false); }
 	BatFollowUpUntil = -1.0;
 	BufferedBatSwingUntil = -1.0;
 }
@@ -308,7 +309,7 @@ void URLParryComponent::UpdateParry()
 	const int32 ResultingCombo = ProgressionComponent->GetChainCount() + 1;
 	const bool bOverdrive = ProgressionComponent->GetEnhancementLevel() >= 4;
 	// Collision overlap queries have a Z extent. Enumerate projectiles instead
-	// and let IsProjectileWithinParryArc perform the exact XY-only filtering.
+	// and let IsWithinParryArc perform the exact XY-only filtering.
 	for (TActorIterator<ARLProjectile> Iterator(World); Iterator; ++Iterator)
 	{
 		if (!CanParry() || !bParryActive) { return; }
@@ -337,6 +338,18 @@ void URLParryComponent::UpdateParry()
 	auto* Mode = World->GetAuthGameMode<ARLGameModeBase>();
 	auto* ChamberBoss = Mode ? Mode->GetChamberBoss() : nullptr;
 	auto& Player = *CastChecked<ACharacter>(GetOwner());
+	if (auto* Boss = Cast<ARLDirectionalShieldBoss>(ChamberBoss);
+		Boss && Boss->CanParryPlate() && IsWithinParryArc(Boss->GetPlateLocation()))
+	{
+		ParrySoundLocation = Boss->GetPlateLocation();
+		const float Distance = FVector::Dist2D(ParrySoundLocation, Player.GetActorLocation());
+		bPerfectParry |= Stats.PerfectParryOuterBandWidth > 0.f &&
+			Distance >= Stats.ReflectionRange - Stats.PerfectParryOuterBandWidth;
+		bCloseRangeParry |= Stats.CloseRangeThreshold > 0.f && Distance <= Stats.CloseRangeThreshold;
+		Boss->ParryPlate(Player.GetActorForwardVector().GetSafeNormal2D(), PressedAt >= 0.);
+		if (Boss->IsPlateHeld()) { HeldPlate = Boss; }
+		++ParriedProjectileCount;
+	}
 	FHitResult BatHit;
 	const bool bHitBoss = Mode && Mode->TryStrikeChamberBoss(&Player, BatHit);
 	if (bHitBoss)
@@ -407,14 +420,9 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter*
 	return bHit;
 }
 
-bool URLParryComponent::IsProjectileWithinParryArc(const ARLProjectile* Projectile) const
+bool URLParryComponent::IsWithinParryArc(const FVector& Location) const
 {
-	if (!IsValid(Projectile))
-	{
-		return false;
-	}
-
-	const FVector OffsetToProjectile = Projectile->GetActorLocation() - GetOwner()->GetActorLocation();
+	const FVector OffsetToProjectile = Location - GetOwner()->GetActorLocation();
 	if (OffsetToProjectile.SizeSquared2D() > FMath::Square(Stats.ReflectionRange))
 	{
 		return false;
@@ -436,7 +444,7 @@ bool URLParryComponent::TryParryProjectile(
 	bOutPerfectParry = false;
 	bOutCloseRangeParry = false;
 	if (!IsValid(Projectile) || Projectile->IsReflected() ||
-		Projectile->IsExcludedFromParryAttempt(ParryAttemptId) || !IsProjectileWithinParryArc(Projectile))
+		Projectile->IsExcludedFromParryAttempt(ParryAttemptId) || !IsWithinParryArc(Projectile->GetActorLocation()))
 	{
 		return false;
 	}
@@ -600,7 +608,7 @@ void URLParryComponent::EndParry(bool bSucceeded, bool bBatFollowUp, bool bPerfe
 	bParryAttemptInProgress = false;
 	bParryActive = false;
 	bBatFollowUpInProgress = false;
-	SetComponentTickEnabled(!HeldShots.IsEmpty());
+	SetComponentTickEnabled(HasHeldReturn());
 	GetWorld()->GetTimerManager().ClearTimer(ParryAttemptTimerHandle);
 
 	if (!bSucceeded)

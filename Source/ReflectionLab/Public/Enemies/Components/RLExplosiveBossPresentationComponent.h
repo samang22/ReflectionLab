@@ -24,7 +24,7 @@ public:
 	void EndMachinery();
 	void KickCore() { CoreKick = 1.f; }
 	void KickMount(const ARLExplosiveBossPart* Part);
-	void StartStagger();
+	void StartStagger(USceneComponent* HoverAnchor = nullptr);
 	void StopStagger();
 	UMaterialInterface* GetPartWarningMaterial() const { return PartWarningMaterial; }
 	float GetShieldFadeInSeconds() const { return ShieldFadeInSeconds; }

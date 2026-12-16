@@ -41,5 +41,6 @@ private:
 	};
 
 	TArray<FVector2D> AimPath;
+	bool bDoubleBankOnTarget = false;
 	TArray<FDirectionIndicator> Indicators;
 };

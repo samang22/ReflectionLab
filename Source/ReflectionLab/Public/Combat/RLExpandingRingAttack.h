@@ -24,6 +24,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ring Attack")
 	bool StartAttack();
 	bool StartAttackAtSpeed(float SpeedMultiplier);
+	void ShowWarning(float Progress);
 	void ActivateFromPool(const FTransform& Transform, AActor* NewOwner, APawn* NewInstigator,
 		URLRingAttackDataAsset* Data, bool bStartAutomatically);
 	void DeactivateForPool();
@@ -51,6 +52,7 @@ private:
 	static bool IntersectsSweptRing(const FVector2D& Start, const FVector2D& End,
 		float PreviousRadius, float NextRadius, float Padding);
 	bool IsCombatActive() const;
+	void PrepareVisual();
 	void UpdateVisual();
 	void CheckPlayerHit(float PreviousRadius);
 	bool bPoolManaged = false;

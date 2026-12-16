@@ -69,7 +69,7 @@ void FRLBankVolley::Update(const FRLBankVolleyFrame& Frame)
 	// Leave the wall stationary through the telegraph, burst and flight to the first bounce.
 	if (!Candidate || !Player || !Frame.NormalShot || Boss.IsShieldDisabled() ||
 		Elapsed < NextBankAction || Frame.bAdvancing ||
-		Boss.IsCounterPending() || Frame.Movement.IsShieldCommitted() || Boss.FindComponentByClass<URLBossChargeComponent>()->IsActive()) { return; }
+		Boss.IsThrowingShield() || Boss.IsCounterPending() || Frame.Movement.IsShieldCommitted() || Boss.FindComponentByClass<URLBossChargeComponent>()->IsActive()) { return; }
 	static constexpr EBankPattern PhasePatterns[] = { EBankPattern::Burst, EBankPattern::Fan, EBankPattern::Retarget, EBankPattern::RingFan };
 	BankPattern = PhasePatterns[Frame.Phase()];
 	const float LatestStart = BankPattern == EBankPattern::Retarget ? 0.95f : 1.45f;

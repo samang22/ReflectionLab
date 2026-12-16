@@ -1,9 +1,11 @@
 #include "Player/Components/RLParryComponent.h"
 
 #include "Combat/RLProjectile.h"
+#include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Components/SphereComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
+#include "Enemies/RLDirectionalShieldBoss.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -44,7 +46,8 @@ void URLParryComponent::UpdateAim()
 		auto* Shot = Held.Shot.Get();
 		return !Shot || Shot->GetLaunchSerial() != Held.Serial || !Shot->IsPoolActive() || Shot->IsFadingOut();
 	});
-	if (HeldShots.IsEmpty() || !Mode || !Mode->CanAimParry() || !CanParry())
+	if (!HeldPlate.IsValid() || !HeldPlate->IsPlateHeld()) { HeldPlate.Reset(); }
+	if ((HeldShots.IsEmpty() && !HeldPlate.IsValid()) || !Mode || !Mode->CanAimParry() || !CanParry())
 	{
 		FinishAim(true);
 		return;
@@ -61,6 +64,12 @@ void URLParryComponent::UpdateAim()
 
 	const auto* Pawn = CastChecked<APawn>(GetOwner());
 	const FVector Forward = Pawn->GetControlRotation().Vector().GetSafeNormal2D();
+	if (HeldPlate.IsValid())
+	{
+		bDoubleBankOnTarget = HeldPlate->PreviewPlate(Forward, AimPath);
+		if (Age >= AimLimit) { FinishAim(false); }
+		return;
+	}
 	FVector Start = Pawn->GetActorLocation();
 	Start.Z = HeldShots[0].Shot->GetActorLocation().Z;
 	float Radius = 0.f;
@@ -90,7 +99,9 @@ void URLParryComponent::UpdateAim()
 void URLParryComponent::BuildAimPath(const FVector& Start, const FVector& Direction, float Radius)
 {
 	AimPath.Reset();
+	bDoubleBankOnTarget = false;
 	AimPath.Add(Start);
+	for (auto& Bank : PreviewBanks) { Bank.Reset(); }
 	FVector From = Start;
 	FVector Ray = Direction;
 	FCollisionQueryParams Query(NAME_None, false, GetOwner());
@@ -110,9 +121,18 @@ void URLParryComponent::BuildAimPath(const FVector& Start, const FVector& Direct
 			break;
 		}
 		AimPath.Add(Hit.Location);
-		const auto* Wall = Cast<ARLProjectileMirrorWall>(Hit.GetActor());
+		if (Bounce == 2)
+		{
+			// The returning plate and the body barrier belong to the same actor.
+			const auto* Boss = Cast<ARLDirectionalShieldBoss>(Hit.GetActor());
+			bDoubleBankOnTarget = Boss && Boss->IsPoolActive() && Boss->IsShieldEmitterActive() &&
+				Boss->OnBankHit.IsBound() && !Boss->IsFrontalShield(Hit.GetComponent());
+			break;
+		}
+		auto* Wall = Cast<ARLProjectileMirrorWall>(Hit.GetActor());
 		if (!Wall || Wall->GetPossessor() || !Wall->AllowsBounce(true) || Hit.bStartPenetrating ||
 			Bounce >= Wall->GetBounceLimit()) { break; }
+		PreviewBanks[Bounce] = Wall;
 		const FVector Normal = Hit.ImpactNormal.GetSafeNormal2D();
 		Ray = Wall->AssistPlayerBank(Hit.Location, Ray.MirrorByVector(Normal));
 		From = Hit.Location + Normal * (Radius * 0.1f + 1.f);
@@ -135,8 +155,15 @@ bool URLParryComponent::FinishAim(bool bDiscard)
 	const FVector Axis = bRedirect ? (AimPath[1] - AimPath[0]).GetSafeNormal2D() : FVector::ZeroVector;
 	bAiming = false;
 	AimPath.Reset();
+	bDoubleBankOnTarget = false;
 	auto Pending = MoveTemp(HeldShots);
 	bool bReleased = false;
+	if (HeldPlate.IsValid() && HeldPlate->IsPlateHeld())
+	{
+		HeldPlate->LaunchPlate(Axis, bDiscard);
+		bReleased = !bDiscard;
+	}
+	HeldPlate.Reset();
 	if (!bParryActive && BatFollowUpUntil < 0.0) { SetComponentTickEnabled(false); }
 	for (const auto& Held : Pending)
 	{
@@ -144,9 +171,14 @@ bool URLParryComponent::FinishAim(bool bDiscard)
 		if (!Shot || !Shot->IsPoolActive() || Shot->GetLaunchSerial() != Held.Serial || Shot->IsFadingOut()) { continue; }
 		if (bDiscard) { Shot->ReturnToPool(); continue; }
 		const FVector Ray = Axis.IsNearlyZero() ? Held.Direction : Axis.RotateAngleAxis(Held.Offset, FVector::UpVector);
+		if (bRedirect && PreviewBanks[0].IsValid() && PreviewBanks[1].IsValid())
+		{
+			Shot->GetFieldResponse()->SetAimedBanks(PreviewBanks[0].Get(), PreviewBanks[1].Get());
+		}
 		Shot->SetProjectileSpeed(Held.Speed, Ray);
 		Shot->SetAimHeld(false);
 		bReleased = true;
 	}
+	for (auto& Bank : PreviewBanks) { Bank.Reset(); }
 	return bReleased && bRedirect;
 }

@@ -59,6 +59,31 @@ void ARLOverloadRallyBoss::BeginOrdinaryCombat(float Delay)
 	NextActionTime = GetWorld()->GetTimeSeconds() + Delay;
 }
 
+#if WITH_EDITOR
+void ARLOverloadRallyBoss::DebugExpose()
+{
+	if (Phase == EPhase::Inactive || IsExposed()) { return; }
+	Evasion->StopDodge(*this);
+	if (auto* Audio = ChargeAudio.Get()) { Audio->Stop(); }
+	FadeOrdinaryRing();
+	ClearHostileOrdinaryShots();
+	PendingSpeed = 0.f;
+	OverloadCount = GetRequiredReturns();
+	EnterExposed();
+}
+#endif
+
+void ARLOverloadRallyBoss::EnterExposed()
+{
+	if (HasLiveRallyShot()) { RallyShot->ReturnToPool(); }
+	RallyShot.Reset();
+	RallyShotSerial = 0;
+	Phase = EPhase::Exposed;
+	SetShieldEmitter(false);
+	StaggerPresentation->StartStagger();
+	NextActionTime = GetWorld()->GetTimeSeconds() + ExposedSeconds;
+}
+
 void ARLOverloadRallyBoss::FadeOrdinaryRing()
 {
 	if (auto* Ring = OrdinaryRing.Get(); Ring && Ring->IsPoolActive() && Ring->GetOwner() == this)
@@ -191,13 +216,7 @@ bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectil
 	++OverloadCount;
 	if (OverloadCount >= GetRequiredReturns())
 	{
-		Projectile.ReturnToPool();
-		RallyShot.Reset();
-		RallyShotSerial = 0;
-		Phase = EPhase::Exposed;
-		SetShieldEmitter(false);
-		StaggerPresentation->StartStagger();
-		NextActionTime = GetWorld()->GetTimeSeconds() + ExposedSeconds;
+		EnterExposed();
 		return true;
 	}
 	PendingSpeed = FMath::Min(static_cast<float>(Projectile.GetTravelSpeed()) * FMath::Max(1.0f, ReturnSpeedMultiplier),

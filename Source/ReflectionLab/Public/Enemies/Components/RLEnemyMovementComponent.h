@@ -60,6 +60,7 @@ private:
 	FVector2D ArenaLimits = FVector2D::ZeroVector;
 	float ShieldHold = 0.f;
 	float DeferredStrafe = 0.f;
+	bool bStrafeNextBurst = true;
 	bool bReturning = false;
 	void SelectMovingEnemy();
 	void RequestReposition();

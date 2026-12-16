@@ -46,6 +46,7 @@ public:
 	void SetExperimentAttackAllowed(bool bAllowed, bool bResume = true);
 	bool IsExperimentAttackAllowed() const { return bExperimentAttackAllowed; }
 	void Fire();
+	bool FireControlledShot(float SpeedOverride = 0.f);
 	void SetAimMirror(ARLProjectileMirrorWall* Mirror);
 	void PlayLaunchSound(const URLProjectileDefinitionDataAsset* Definition, const FVector& Location) const;
 	void SetTutorialCombatControlled(bool bControlled);
@@ -74,7 +75,7 @@ private:
 	ARLExpandingRingAttack* SpawnRingAttack(bool bAutoStart = true);
 	bool SpawnProjectile(URLProjectileDefinitionDataAsset* ProjectileDefinition,
 		ERLShotPattern ShotPattern = ERLShotPattern::Single,
-		float CrossLateralOffset = 90.0f, float CrossTargetOffset = 110.0f);
+		float CrossLateralOffset = 90.0f, float CrossTargetOffset = 110.0f, float SpeedOverride = 0.f);
 
 	UPROPERTY(Transient)
 	TSubclassOf<ARLProjectile> ProjectileClass;

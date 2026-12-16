@@ -136,9 +136,18 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 {
 	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	const FVector Start = Enemy->GetActorLocation();
-	const float Step = FMath::Min(TravelRemaining, FMath::Max(1.0f, Settings->Speed) * DeltaTime);
+	auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Enemy);
+	const float Speed = FMath::Max(1.f, Settings->Speed) * (ShieldBoss ? 1.3f : 1.f);
+	const float Step = FMath::Min(TravelRemaining, Speed * DeltaTime);
+	auto* PlayerCharacter = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	auto* Capsule = Enemy->GetCapsuleComponent();
+	// Allow a roll through the boss. The contact test below still awards perfect dodge.
+	const bool bPassThrough = ShieldBoss && PlayerCharacter && PlayerCharacter->IsRolling() &&
+		!Capsule->GetMoveIgnoreActors().Contains(PlayerCharacter);
+	if (bPassThrough) { Capsule->IgnoreActorWhenMoving(PlayerCharacter, true); }
 	FHitResult Hit;
 	Enemy->SetActorLocation(Start + ChargeDirection * Step, true, &Hit);
+	if (bPassThrough) { Capsule->IgnoreActorWhenMoving(PlayerCharacter, false); }
 	// Swept root collision prevents tunnelling and stops the charge at obstacles.
 	if (!Enemy->IsPoolActive()) { Cancel(); return; }
 	const FVector End = Enemy->GetActorLocation();
@@ -148,7 +157,7 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 	TravelRemaining = FMath::Max(0.0f, TravelRemaining - FVector::Dist2D(Start, End));
 	if (!bContactAttempted)
 	{
-		if (auto* PlayerCharacter = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+		if (PlayerCharacter)
 		{
 			const float Radius = Enemy->GetCapsuleComponent()->GetScaledCapsuleRadius() +
 				PlayerCharacter->GetCapsuleComponent()->GetScaledCapsuleRadius();
@@ -160,6 +169,7 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 			{
 				bContactAttempted = true;
 				const bool bPerfect = PlayerCharacter->TryRewardPerfectDodge(Settings->ContactDamage);
+				const bool bBodyHit = ShieldBoss && !bPerfect && !PlayerCharacter->IsRolling();
 				if (bAssaultCharge && bPerfect)
 				{
 					// The stagger callback cancels the charge and starts the vulnerable window.
@@ -169,17 +179,20 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 				UGameplayStatics::ApplyDamage(PlayerCharacter, FMath::Max(0.0f, Settings->ContactDamage),
 					Enemy->GetController(), Enemy, nullptr);
 				if (!Enemy->IsPoolActive() || Phase != EPhase::Charging) { return; }
+				if (bBodyHit)
+				{
+					Cancel(true);
+					ShieldBoss->FireAfterCharge();
+					return;
+				}
 			}
 		}
 	}
 	auto* Mirror = Cast<ARLProjectileMirrorWall>(Hit.GetActor());
-	auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Enemy);
 	const bool bArenaHit = ShieldBoss && Mirror && Hit.IsValidBlockingHit() && Mirror->ActorHasTag(TEXT("DeployableMirror"));
 	if (bArenaHit && !Mirror->GetPossessor())
 	{
-		Mirror->PlayRicochetFeedback(Hit, ChargeDirection * Settings->Speed);
-		ShieldBoss->DisableShield(1.f, false);
-		return;
+		Mirror->PlayRicochetFeedback(Hit, ChargeDirection * Speed);
 	}
 	const bool bRedRebound = bArenaHit && Mirror->GetPossessor() == Enemy && MirrorBounces == 0;
 	if (bRedRebound || (bMirrorCharge && Mirror && !bContactAttempted && Hit.IsValidBlockingHit() && MirrorBounces < 2))
@@ -188,11 +201,22 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 		if (FVector::DotProduct(ChargeDirection, Normal) < -0.01)
 		{
 			++MirrorBounces;
-			Mirror->PlayRicochetFeedback(Hit, ChargeDirection * Settings->Speed);
+			Mirror->PlayRicochetFeedback(Hit, ChargeDirection * Speed);
+			if (bRedRebound)
+			{
+				// Track the second pass separately, including a fresh contact check.
+				Enemy->GetCharacterMovement()->StopMovementImmediately();
+				bContactAttempted = false;
+				Phase = EPhase::Preparing;
+				Remaining = 0.6f;
+				Decal->SetVisibility(true);
+				if (!UpdatePreview()) { Cancel(true); }
+				return;
+			}
 			ChargeDirection = ChargeDirection.MirrorByVector(Normal).GetSafeNormal2D();
 			Enemy->SetActorRotation(ChargeDirection.Rotation());
 			// The capsule sweep already stopped just outside the surface.
-			TravelRemaining = bRedRebound ? 4000.f : 1600.f;
+			TravelRemaining = 1600.f;
 			return;
 		}
 	}
@@ -256,9 +280,11 @@ void URLBossChargeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 	else if (Phase == EPhase::Preparing)
 	{
-		// Track for 0.6 s, then keep the last 0.3 s readable even if a frame crosses the boundary.
-		constexpr float LockedSeconds = 0.3f;
-		if (!bGuardCharge && (!bAssaultCharge || Remaining + StepTime > LockedSeconds) && !UpdatePreview()) { Cancel(true); return; }
+		const bool bShieldBoss = Enemy->IsA<ARLDirectionalShieldBoss>();
+		const float LockedSeconds = bShieldBoss ? 0.25f : 0.3f;
+		const bool bTrack = !bGuardCharge &&
+			(!(bAssaultCharge || bShieldBoss) || Remaining + StepTime > LockedSeconds);
+		if (bTrack && !UpdatePreview()) { Cancel(true); return; }
 		if (Remaining <= 0.0f)
 		{
 			Phase = EPhase::Charging;

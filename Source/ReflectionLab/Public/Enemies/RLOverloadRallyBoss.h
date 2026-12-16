@@ -17,6 +17,9 @@ public:
 	ARLOverloadRallyBoss();
 	void StartRallyEncounter(URLProjectileDefinitionDataAsset* Definition);
 	void StopRallyEncounter();
+#if WITH_EDITOR
+	void DebugExpose();
+#endif
 	bool IsExposed() const { return Phase == EPhase::Exposed; }
 	bool IsRallyInProgress() const { return Phase == EPhase::Rally; }
 	bool IsRallyOpportunity() const { return Phase == EPhase::Charging || Phase == EPhase::OpeningShot; }
@@ -35,6 +38,7 @@ private:
 	void UpdateOrdinaryCombat(APawn& Player, float Now);
 	bool PrepareRallyShot(APawn& Player);
 	void FadeOrdinaryRing();
+	void EnterExposed();
 	void ClearHostileOrdinaryShots();
 	bool HasLiveRallyShot() const;
 	void UpdateShieldTint(float DeltaSeconds);

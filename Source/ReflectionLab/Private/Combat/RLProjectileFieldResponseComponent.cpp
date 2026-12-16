@@ -14,7 +14,14 @@ void URLProjectileFieldResponseComponent::BeginLaunch(const FVector& Position)
 void URLProjectileFieldResponseComponent::ClearPlayerBanks()
 {
 	PlayerRicochets = 0;
+	SetAimedBanks(nullptr, nullptr);
 	LastPlayerMirror.Reset();
+}
+
+void URLProjectileFieldResponseComponent::SetAimedBanks(ARLProjectileMirrorWall* First, ARLProjectileMirrorWall* Second)
+{
+	AimedBanks[0] = First;
+	AimedBanks[1] = Second;
 }
 
 void URLProjectileFieldResponseComponent::RemoveMirrorGrowth(AActor& Projectile)
@@ -38,6 +45,11 @@ APawn* URLProjectileFieldResponseComponent::ApplyMirrorBounce(ARLProjectileMirro
 	APawn* Possessor = Mirror.GetPossessor();
 	if (bPlayerShot)
 	{
+		// A split shot earns the shortcut only if it follows both previewed panels in order.
+		if (PlayerRicochets >= 2 || AimedBanks[PlayerRicochets].Get() != &Mirror || Possessor)
+		{
+			SetAimedBanks(nullptr, nullptr);
+		}
 		++PlayerRicochets;
 		LastPlayerMirror = &Mirror;
 		const FVector Adjusted = Mirror.AssistPlayerBank(Hit.Location, Movement.Velocity);

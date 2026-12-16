@@ -114,16 +114,39 @@ bool ARLExpandingRingAttack::StartAttackAtSpeed(float SpeedMultiplier)
 	bPlayerDodged = false;
 	TrackedPlayer = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (TrackedPlayer.IsValid()) { PreviousPlayerLocation = TrackedPlayer->GetActorLocation(); }
-	RingVisual->ClearInstances();
-	for (int32 Index = 0; Index < (bRadialSurface ? 1 : SegmentCount); ++Index)
-	{
-		RingVisual->AddInstance(FTransform::Identity);
-
-	}
-	RingVisual->SetVisibility(true);
+	PrepareVisual();
 	UpdateVisual();
 	CheckPlayerHit(CurrentRadius);
 	return true;
+}
+
+void ARLExpandingRingAttack::PrepareVisual()
+{
+	if (!RingVisual->GetInstanceCount())
+	{
+		for (int32 Index = 0; Index < (bRadialSurface ? 1 : SegmentCount); ++Index)
+		{
+			RingVisual->AddInstance(FTransform::Identity);
+		}
+	}
+	RingVisual->SetVisibility(true);
+}
+
+void ARLExpandingRingAttack::ShowWarning(float Progress)
+{
+	if (!bPoolActive || bActive || bFadingOut || bAutoStart) { return; }
+	// Preview only. StartAttackAtSpeed initializes the real hit radius and enables ticking.
+	const float Alpha = FMath::Clamp(Progress, 0.f, 1.f);
+	ActiveSettings = AttackData ? AttackData->Settings : FRLRingAttackSettings();
+	ActiveSettings.RingThickness = 12.f;
+	CurrentRadius = FMath::Lerp(380.f, FMath::Max(150.f, ActiveSettings.StartRadius), Alpha);
+	if (RingMaterial)
+	{
+		RingMaterial->SetScalarParameterValue(TEXT("FadeOpacity"), 0.4f + 0.5f * Alpha);
+		RingMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), 3.f + 7.f * Alpha);
+	}
+	PrepareVisual();
+	UpdateVisual();
 }
 
 void ARLExpandingRingAttack::Tick(float DeltaSeconds)

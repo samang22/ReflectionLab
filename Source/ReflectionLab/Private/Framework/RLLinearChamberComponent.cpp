@@ -389,7 +389,7 @@ void URLLinearChamberComponent::ApplyProjectileBounds(const AActor& Bounds)
 	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);
 }
 
-bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index)
+bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index, bool bStartAtBoss)
 {
 	const auto& Approach = Round.GetChamberApproach(Index);
 	const AActor* Bounds = FindRoomMarker(Approach.GetRoomTag(TEXT("Bounds")));
@@ -422,6 +422,7 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 			}
 		}
 	}
+	if (bStartAtBoss) { return PrepareBossRoom(false); }
 	SetDoor(ActiveRoomIndex, TEXT("BossRoomDoor"), false);
 	ApplyProjectileBounds(*Bounds);
 	const float* DistanceMultiplier = ApproachCameraDistanceMultipliers.Find(Approach.RoomTagPrefix);
@@ -767,12 +768,15 @@ bool URLLinearChamberComponent::TryEnterApproachRoom(const FRLRoundDefinition& R
 
 bool URLLinearChamberComponent::TryEnterBossRoom(const APawn* Player)
 {
-	if (!IsInsideChamberEntry(BossRoomEntry.Get(), Player)) { return false; }
+	return IsInsideChamberEntry(BossRoomEntry.Get(), Player) && PrepareBossRoom(true);
+}
 
+bool URLLinearChamberComponent::PrepareBossRoom(bool bAnimateDoor)
+{
 	const AActor* Bounds = FindRoomMarker(TEXT("RoomBounds"));
 	if (!Bounds) { return false; }
 	const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
-	SetDoor(ActiveRoomIndex, Door, false, true);
+	SetDoor(ActiveRoomIndex, Door, false, bAnimateDoor);
 	ApplyProjectileBounds(*Bounds);
 	ApplyRoomCamera(RoomCameraLengths[ActiveRoomIndex], FindRoomMarker(TEXT("CameraBounds")), 1.0f, FindRoomMarker(TEXT("CombatCameraFrame")));
 	return true;
@@ -953,8 +957,10 @@ void URLLinearChamberComponent::UpdateMirrorPossession(APawn* Boss)
 		{
 			// Preserve the release pulse on the previous wall during the next warning.
 			if (Boss && Index != PossessionIndex) { continue; }
+			const bool bClaimed = MirrorControl == EMirrorControl::Occupied && Wall->GetPossessor() != Boss;
 			Wall->SetPossession(MirrorControl == EMirrorControl::Occupied ? Boss : nullptr,
 				MirrorControl == EMirrorControl::Warning);
+			if (bClaimed) { CastChecked<ARLDirectionalShieldBoss>(Boss)->PlayMirrorClaimSound(); }
 		}
 	}
 }
@@ -1055,24 +1061,78 @@ void URLLinearChamberComponent::UpdateMirrorCombat(ARLDirectionalShieldBoss& Bos
 		Elapsed, Age, Progress, bAdvancing, [this]() { return BossPhase(); }, Radius, MakeGuide, Fire});
 }
 
-void URLLinearChamberComponent::ReleaseOccupiedMirror()
+#if WITH_EDITOR
+void URLLinearChamberComponent::DebugApproachWall(const FRLChamberApproachDefinition& Stage, bool bRestore)
+{
+	if (auto* Wall = Cast<ARLBreakableWall>(FindMutableRoomMarker(Stage.GetRoomTag(TEXT("RequiredWall")))))
+	{
+		if (bRestore) { Wall->RestoreHealth(); }
+		else { Wall->HitByExplosion(Wall->GetActorLocation()); }
+	}
+}
+
+bool URLLinearChamberComponent::CanDebugStagger() const
+{
+	const auto* Boss = ActiveBoss.Get();
+	if (!Boss || !Boss->IsPoolActive() || Boss->IsSpawning()) { return false; }
+	if (ActiveEncounter == ERLChamberEncounter::Explosion) { return CoreState == ECoreState::Active; }
+	if (const auto* Mirror = Cast<ARLDirectionalShieldBoss>(Boss)) { return !Mirror->IsShieldDisabled(); }
+	if (const auto* Rally = Cast<ARLOverloadRallyBoss>(Boss)) { return !Rally->IsExposed(); }
+	return false;
+}
+
+void URLLinearChamberComponent::DebugStaggerBoss()
+{
+	if (!CanDebugStagger()) { return; }
+	if (ActiveEncounter == ERLChamberEncounter::Explosion)
+	{
+		// No real part was broken, so do not assign a new laser lane.
+		HandleExplosivePartBroken(nullptr);
+	}
+	else if (auto* Mirror = Cast<ARLDirectionalShieldBoss>(ActiveBoss.Get()))
+	{
+		ForceMirrorStagger(*Mirror);
+	}
+	else if (auto* Rally = Cast<ARLOverloadRallyBoss>(ActiveBoss.Get())) { Rally->DebugExpose(); }
+}
+#endif
+
+void URLLinearChamberComponent::ForceMirrorStagger(ARLDirectionalShieldBoss& Boss)
+{
+	UpdateMirrorPossession(nullptr);
+	MirrorControl = EMirrorControl::Stagger;
+	Boss.DisableShield(MirrorStaggerSeconds, true);
+}
+
+void URLLinearChamberComponent::HandleMirrorCounter()
 {
 	auto* Boss = Cast<ARLDirectionalShieldBoss>(ActiveBoss.Get());
-	if (!Boss || MirrorControl != EMirrorControl::Occupied || !ChamberMirrors.IsValidIndex(PossessionIndex)) { return; }
-	auto* Wall = ChamberMirrors[PossessionIndex].Wall.Get();
-	if (!Wall || Wall->GetPossessor() != Boss) { return; }
+	if (!Boss || !Boss->IsPoolActive() || Boss->IsShieldDisabled()) { return; }
 
-	constexpr float StaggerTime = 7.f;
+	// Preserve the release cue and wall rotation when there is a claim to interrupt.
+	ReleaseOccupiedMirror(true);
+	if (MirrorControl != EMirrorControl::Stagger) { ForceMirrorStagger(*Boss); }
+}
+
+void URLLinearChamberComponent::ReleaseOccupiedMirror(bool bAimedDoubleBank)
+{
+	auto* Boss = Cast<ARLDirectionalShieldBoss>(ActiveBoss.Get());
+	const bool bInterruptWarning = bAimedDoubleBank && MirrorControl == EMirrorControl::Warning;
+	if (!Boss || (!bInterruptWarning && MirrorControl != EMirrorControl::Occupied) ||
+		!ChamberMirrors.IsValidIndex(PossessionIndex)) { return; }
+	auto* Wall = ChamberMirrors[PossessionIndex].Wall.Get();
+	if (!Wall || (!bInterruptWarning && Wall->GetPossessor() != Boss)) { return; }
+
 	MirrorControl = EMirrorControl::Rest;
 	PossessionIndex = (PossessionIndex + 1) % ChamberMirrors.Num();
-	const bool bStagger = bFirstMirrorReleased;
+	const bool bStagger = bFirstMirrorReleased || bAimedDoubleBank;
 	bFirstMirrorReleased = !bStagger;
 	BankVolley.Stop(*Boss, false, Elapsed);
 	Boss->ReleaseMirror(*Wall);
 	if (bStagger)
 	{
 		MirrorControl = EMirrorControl::Stagger;
-		Boss->DisableShield(StaggerTime, true);
+		Boss->DisableShield(MirrorStaggerSeconds, true);
 	}
 	else
 	{
@@ -1259,6 +1319,7 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 				if (auto* Wall = Panel.Wall.Get()) { Wall->SetBankTarget(ShieldBoss); }
 			}
 			ShieldBoss->OnBankHit.BindUObject(this, &ThisClass::ReleaseOccupiedMirror);
+			ShieldBoss->OnMirrorCounter.BindUObject(this, &ThisClass::HandleMirrorCounter);
 			// Mirror arena registration locks its standard enemies in place.
 			ShieldBoss->SetTutorialMovementLocked(false);
 		}

@@ -9,6 +9,8 @@
 class ACharacter;
 class APawn;
 class ARLProjectile;
+class ARLProjectileMirrorWall;
+class ARLDirectionalShieldBoss;
 class ARLEnemyCharacter;
 class UAnimMontage;
 class URLPlayerStatsDataAsset;
@@ -34,11 +36,12 @@ public:
 	void BeginAimInput();
 	bool ReleaseAimInput();
 	const TArray<FVector>& GetAimPath() const { return AimPath; }
+	bool IsDoubleBankOnTarget() const { return bDoubleBankOnTarget; }
 	void BeginParryWindow();
 	void EndParryWindow();
 	void CancelParry(bool bDowngradeEnhancement);
 	void ResetForRetry();
-	bool IsAttemptInProgress() const { return bParryAttemptInProgress || !HeldShots.IsEmpty(); }
+	bool IsAttemptInProgress() const { return bParryAttemptInProgress || HasHeldReturn(); }
 	bool IsActive() const { return bParryActive; }
 	bool IsOnCooldown() const { return bParryOnCooldown; }
 	FRLParryViewState GetViewState() const;
@@ -66,7 +69,11 @@ private:
 		float Offset;
 	};
 	TArray<FHeldShot> HeldShots;
+	TWeakObjectPtr<ARLDirectionalShieldBoss> HeldPlate;
+	bool HasHeldReturn() const { return !HeldShots.IsEmpty() || HeldPlate.IsValid() || bAiming; }
 	TArray<FVector> AimPath;
+	bool bDoubleBankOnTarget = false;
+	TWeakObjectPtr<ARLProjectileMirrorWall> PreviewBanks[2];
 	double PressedAt = -1.;
 	float PreviousDilation = 1.f;
 	bool bAiming = false;
@@ -78,7 +85,7 @@ private:
 	float ParryAnimationStartTime = 0.08f;
 	bool CanParry() const;
 	void UpdateParry();
-	bool IsProjectileWithinParryArc(const ARLProjectile* Projectile) const;
+	bool IsWithinParryArc(const FVector& Location) const;
 	bool TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss) const;
 	bool TryParryProjectile(ARLProjectile* Projectile, int32 ResultingCombo,
 		bool& bOutPerfectParry, bool& bOutCloseRangeParry);
