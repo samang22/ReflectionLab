@@ -1,7 +1,8 @@
 #include "Combat/RLProjectile.h"
-#include "Enemies/RLOverloadRallyBoss.h"
+#include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
+#include "Enemies/RLOverloadRallyBoss.h"
 #include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Combat/RLAccelerationBarrier.h"
@@ -182,6 +183,7 @@ void ARLProjectile::ActivateProjectile(
 	LaunchOrigin = NewOwner;
 	const auto* EnemyOrigin = Cast<ARLEnemyCharacter>(NewOwner);
 	LaunchOriginSerial = EnemyOrigin ? EnemyOrigin->GetPoolActivationSerial() : 0;
+	bOvercharged = false;
 	bBossRallyShot = false;
 	LastPlayerParryAttempt.Invalidate();
 	LifeSeconds = GlobalProjectileLifeSeconds;
@@ -385,6 +387,7 @@ bool ARLProjectile::Reflect(
 	ReflectionState.ReflectionChain = FMath::Max(0, ReflectionParams.ReflectionChain);
 	ReflectionState.DamageMultiplier = FMath::IsFinite(ReflectionParams.DamageMultiplier)
 		? FMath::Max(1.0f, ReflectionParams.DamageMultiplier) : 1.0f;
+	if (bOvercharged) { ReflectionState.DamageMultiplier *= 2.f; }
 	ReflectionState.bWasPerfectParried = ReflectionParams.bPerfectParry;
 	ReflectionState.bWasCloseRangeParried = ReflectionParams.bCloseRangeParry;
 	ReflectionState.bWasOverdriveReflected = ReflectionParams.bOverdrive;
@@ -394,6 +397,7 @@ bool ARLProjectile::Reflect(
 	float ReflectedScale;
 	float CollisionScale;
 	SpecialComponent->CalculateReturnScales(RequestedVisualScale, ReflectedScale, CollisionScale);
+	if (bOvercharged) { ReflectedScale *= 1.3f; }
 	if (bBossRallyShot)
 	{
 		CollisionScale = GetDefinitionScale();
@@ -421,7 +425,11 @@ bool ARLProjectile::Reflect(
 		false);
 	if (bBossRallyShot && IsValid(OriginalOwner))
 	{
-		if (auto* Boss = Cast<ARLOverloadRallyBoss>(OriginalOwner))
+		if (auto* Practice = OriginalOwner->FindComponentByClass<URLChamberPracticeComponent>())
+		{
+			Practice->OnRallyParry(*this, *NewInstigator);
+		}
+		else if (auto* Boss = Cast<ARLOverloadRallyBoss>(OriginalOwner))
 		{
 			Boss->OnRallyParry(*this, *NewInstigator);
 		}
@@ -506,6 +514,7 @@ void ARLProjectile::DeactivateForPool()
 	FanCounter.Reset();
 	LaunchOrigin.Reset();
 	LaunchOriginSerial = 0;
+	bOvercharged = false;
 	bBossRallyShot = false;
 	LastPlayerParryAttempt.Invalidate();
 	bIsFadingOut = false;
@@ -584,6 +593,12 @@ bool ARLProjectile::WasLaunchedBy(const AActor* Shooter) const
 
 bool ARLProjectile::GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const
 {
+	if (bOvercharged && !bIsReflected)
+	{
+		OutTint = URLChamberPracticeComponent::OverchargeMagenta;
+		OutIcon = FText::GetEmpty();
+		return true;
+	}
 	const auto* Enemy = Cast<ARLEnemyCharacter>(LaunchOrigin.Get());
 	if (!WasLaunchedBy(Enemy) || !Enemy->GetProjectileOriginTint(OutTint)) { return false; }
 	OutIcon = Enemy->GetProjectileOriginIcon();
@@ -599,6 +614,15 @@ void ARLProjectile::HoldForBossReturn()
 float ARLProjectile::GetDefinitionScale() const
 {
 	return ActiveDefinition ? FMath::Max(0.1f, ActiveDefinition->VisualScale) : 1.0f;
+}
+
+void ARLProjectile::Overcharge()
+{
+	if (bOvercharged || !bIsActive || bIsReflected) { return; }
+	bOvercharged = true;
+	ProjectileMesh->SetRelativeScale3D(DefaultProjectileMeshScale * (GetDefinitionScale() * 1.3f));
+	SetProjectileSpeed(GetTravelSpeed() * 1.35f, GetActorForwardVector());
+	VisualComponent->UpdateProjectileMaterial();
 }
 
 void ARLProjectile::MarkBossRallyShot()

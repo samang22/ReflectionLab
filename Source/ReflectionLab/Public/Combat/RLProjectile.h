@@ -158,6 +158,7 @@ public:
 	bool GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const;
 	uint64 GetLaunchSerial() const { return LaunchSerial; }
 	bool IsBossRallyShot() const { return bBossRallyShot; }
+	void Overcharge();
 	void MarkBossRallyShot();
 	void HoldForBossReturn();
 	void ReleaseBossRallyShot(const FVector& Direction, float Speed);
@@ -249,6 +250,7 @@ private:
 	uint64 LaunchOriginSerial = 0;
 	uint64 LaunchSerial = 0;
 	TSharedPtr<FFanCounter> FanCounter;
+	bool bOvercharged = false;
 	bool bBossRallyShot = false;
 	FGuid LastPlayerParryAttempt;
 	UPROPERTY(VisibleAnywhere, Category="Projectile|Components")

@@ -6,6 +6,8 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Components/SphereComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
@@ -49,6 +51,9 @@ void URLEnemyAttackComponent::Configure(const FRLEnemyCombatRow& Config,
 
 void URLEnemyAttackComponent::ResetPoolState()
 {
+	if (auto* Marker = ChargeMarker.Get()) { Marker->DestroyComponent(); }
+	ChargeMarker.Reset();
+	bOvercharged = false;
 	CrossfireRoom.Reset();
 	BankShotsUntilRing = 0;
 	ClearCleanupPressure();
@@ -181,8 +186,20 @@ void URLEnemyAttackComponent::SetChamberBurst(int32 ShotCount, float ShotGap)
 	Cadence.SetChamberBurst(ShotCount, ShotGap);
 }
 
+void URLEnemyAttackComponent::EnableOvercharge(int32 Order)
+{
+	if (bOvercharged) { return; }
+	bOvercharged = true;
+	Cadence.SetOpeningDelay(0.2f + 0.18f * Order);
+	auto* Marker = URLChamberPracticeComponent::CreateMarker(*GetOwner(), 145.f, 52.f);
+	Marker->SetText(FText::FromString(TEXT("+")));
+	Marker->SetTextRenderColor(URLChamberPracticeComponent::OverchargeMagenta.ToFColorSRGB());
+	ChargeMarker = Marker;
+}
+
 void URLEnemyAttackComponent::StopFiring()
 {
+	if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(52.f); }
 	if (auto* Aim = GetOwner()->FindComponentByClass<URLBossAimComponent>()) { Aim->CancelShot(); }
 	if (URLEnemyMovementComponent* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
 	{
@@ -275,6 +292,12 @@ void URLEnemyAttackComponent::BeginBurst()
 		return;
 	}
 	Cadence.BeginShots(ShotsPerBurst);
+	if (bOvercharged)
+	{
+		if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(105.f); }
+		Cadence.QueueShot(GetWorld()->GetTimerManager(), FTimerDelegate::CreateUObject(this, &ThisClass::FireNextShot), 0.35f);
+		return;
+	}
 	FireNextShot();
 }
 
@@ -289,6 +312,7 @@ void URLEnemyAttackComponent::FireNextShot()
 		return;
 	}
 
+	if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(52.f); }
 	Cadence.ConsumeShot();
 	OnFireShot.ExecuteIfBound();
 	// Fire can synchronously end a round and stop this enemy's timers.
@@ -551,7 +575,11 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		if (Projectile)
 		{
 			Projectile->InitializeFromDefinition(ProjectileDefinition, TargetPawn);
-			if (SpeedOverride > 0.f && Projectile->IsPoolActive())
+			if (bOvercharged && Projectile->IsPoolActive() && ProjectileDefinition->Behavior == ERLProjectileBehavior::Normal)
+			{
+				Projectile->Overcharge();
+			}
+			else if (SpeedOverride > 0.f && Projectile->IsPoolActive())
 			{
 				Projectile->SetProjectileSpeed(SpeedOverride, SpawnTransform.GetUnitAxis(EAxis::X));
 			}

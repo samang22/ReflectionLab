@@ -128,7 +128,16 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 			const int32 SpawnerIndex = (EnemyIndex + Attempt) % ValidSpawners.Num();
 			if (Layout.bApproach)
 			{
-				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(ApproachSpawns[EnemyIndex].Transform);
+				FTransform Spawn = ApproachSpawns[EnemyIndex].Transform;
+				if (Layout.bAuthoredApproach && Approach.Rule == ERLChamberApproachRule::Rally && EnemyIndex == 0)
+				{
+					// Scale before spawn presentation and keep the capsule bottom on the floor.
+					constexpr float MiniBossScale = 1.3f;
+					const float HalfHeight = GetDefault<ARLEnemyCharacter>()->GetSimpleCollisionHalfHeight();
+					Spawn.AddToTranslation(FVector::UpVector * HalfHeight * Spawn.GetScale3D().Z * (MiniBossScale - 1.f));
+					Spawn.MultiplyScale3D(FVector(MiniBossScale));
+				}
+				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(Spawn);
 			}
 			else if (Plan.bLinear)
 			{
@@ -241,8 +250,8 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 		switch (ApproachEnemies.IsEmpty() ? ERLChamberApproachRule::Standard : Approach.Rule)
 		{
 		case ERLChamberApproachRule::Rally:
-			bConfigured = ApproachEnemies.IsValidIndex(0) && URLChamberPracticeComponent::StartRally(
-				*ApproachEnemies[0], WaveDefinition.DefaultProjectileDefinition);
+			bConfigured = URLChamberPracticeComponent::StartRallyGroup(
+				MakeArrayView(ApproachEnemies), WaveDefinition.DefaultProjectileDefinition, WaveIndex > 0);
 			break;
 		case ERLChamberApproachRule::CrossReturn:
 			bConfigured = ApproachEnemies.IsValidIndex(1) && URLChamberPracticeComponent::StartCrossReturn(

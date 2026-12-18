@@ -399,6 +399,7 @@ void ARLEnemyCharacter::Die()
 {
 	if (auto* Mirror = FindComponentByClass<URLMirrorEnemyComponent>()) { Mirror->OnKilled(); }
 	if (auto* Assault = FindComponentByClass<URLAssaultEnemyComponent>()) { Assault->OnKilled(); }
+	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>()) { Practice->OnDefeated(); }
 	URLEnemyPoolSubsystem* Pool = GetWorld()->GetSubsystem<URLEnemyPoolSubsystem>();
 	if (DeathParts.IsEmpty() || !Pool || !Pool->ScatterParts(*GetMesh(), DeathParts, DeathDirection))
 	{
@@ -518,6 +519,7 @@ void ARLEnemyCharacter::DeactivateForPool()
 		Practice->DestroyComponent();
 		ShieldComponent->SetPersonalColor(ShieldColor);
 	}
+	if (AttackComponent->IsOvercharged()) { ShieldComponent->SetPersonalColor(ShieldColor); }
 	ShieldComponent->SetSupportSource(nullptr);
 	ResetOptionalCombatComponents();
 	SpawnVisualComponent->CancelSpawn();

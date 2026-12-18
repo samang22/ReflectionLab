@@ -18,10 +18,14 @@ class REFLECTIONLAB_API URLChamberPracticeComponent : public UActorComponent
 
 public:
 	URLChamberPracticeComponent();
-	static bool StartRally(ARLEnemyCharacter& Enemy, URLProjectileDefinitionDataAsset* Definition);
+	inline static const FLinearColor OverchargeMagenta{1.f, 0.01f, 0.32f};
+	static bool StartRally(ARLEnemyCharacter& Enemy, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced = false);
+	static bool StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced);
 	static bool StartCrossReturn(ARLEnemyCharacter& Receiver, ARLEnemyCharacter& Source);
 
 	bool HandleProjectile(ARLProjectile& Projectile);
+	void OnDefeated();
+	void OnRallyParry(ARLProjectile& Shot, APawn& Player);
 	bool IsBarrierLocked() const { return bBarrierLocked; }
 	bool GetProjectileTint(FLinearColor& OutTint) const;
 	FText GetProjectileIcon() const;
@@ -33,7 +37,7 @@ protected:
 
 private:
 	enum class ERole : uint8 { Rally, CrossSource, CrossReceiver };
-	enum class ERallyPhase : uint8 { Ready, Charging, Incoming, HeldReturn, Outgoing };
+	enum class ERallyPhase : uint8 { Ready, Charging, Incoming, HeldReturn };
 
 	static URLChamberPracticeComponent* Attach(ARLEnemyCharacter& Enemy, ERole Role);
 	void OpenBarrier(const FVector& Incoming);
@@ -41,6 +45,27 @@ private:
 	void UpdateRally(ARLEnemyCharacter& Enemy, APawn& Player, double Now);
 	void PrepareRallyShot(ARLEnemyCharacter& Enemy, APawn& Player, double Now);
 	ARLProjectile* GetLiveShot() const;
+	void UpdateWarning(ARLProjectile& Shot, const FVector& Direction, float Length);
+	UPROPERTY(Transient)
+	TObjectPtr<class UStaticMeshComponent> Warning;
+	bool bWarningEmphasized = false;
+	float OriginalMaxHealth = 0.f;
+	FVector OriginalMeshScale = FVector::OneVector;
+	int32 Returns = 0;
+	int32 CounterStage = 0;
+	bool bRetryCounter = false;
+	TWeakObjectPtr<class ARLExpandingRingAttack> BreakRing;
+	void FireFlanks(ARLEnemyCharacter& Enemy, const FVector& Spawn, const FVector& Direction, float Speed);
+	bool bAdvancedRally = false;
+	bool bSuccessor = false;
+	struct FEscort
+	{
+		TWeakObjectPtr<ARLEnemyCharacter> Enemy;
+		uint64 Serial;
+	};
+	TArray<FEscort> Escorts;
+	TWeakObjectPtr<class URLRallyFocusComponent> Focus;
+	bool bInDuel = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<URLProjectileDefinitionDataAsset> RallyDefinition;

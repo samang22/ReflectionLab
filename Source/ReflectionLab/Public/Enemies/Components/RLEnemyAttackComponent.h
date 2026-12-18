@@ -33,6 +33,8 @@ public:
 	void SetOpeningShotDelay(float DelaySeconds);
 	void SetCrossfireRoom(URLLinearChamberComponent* Room);
 	bool TryStartCrossfireAttack(bool bSniper = false);
+	void EnableOvercharge(int32 Order);
+	bool IsOvercharged() const { return bOvercharged; }
 	void EnableBankRings() { BankShotsUntilRing = 3; }
 	void SetChamberBurst(int32 ShotCount, float ShotGap);
 	bool FireStandaloneRing() { return SpawnRingAttack() != nullptr; }
@@ -105,6 +107,8 @@ private:
 	double NextRingAttackTime = 0.0;
 	int32 DefaultProjectileWeight = 12;
 	bool bUseWeightedPatterns = false;
+	bool bOvercharged = false;
+	TWeakObjectPtr<class UTextRenderComponent> ChargeMarker;
 	int32 BankShotsUntilRing = 0;
 	int32 ShotsFiredSinceActivation = 0;
 	int32 PatternShotOffset = 0;
