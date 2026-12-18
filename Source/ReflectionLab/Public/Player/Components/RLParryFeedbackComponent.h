@@ -34,6 +34,7 @@ public:
 	void PlayParryImpactSound(const FVector& SoundLocation, int32 EnhancementLevel, bool bPerfectParry);
 	void PlayBatHit(const FVector& Location);
 	void PlayBatImpactSound() const;
+	void PlayOverloadBurst(const FVector& Location);
 	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive);
 	bool IsHitStopActive() const { return bParryHitStopActive; }
 	void RestoreTimeDilation();

@@ -126,6 +126,7 @@ void URLParryComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (IsInBacklash()) { TickBacklash(DeltaTime); return; }
 	if (HasHeldReturn()) { UpdateAim(); return; }
 	if (bParryActive && CanParry())
 	{
@@ -176,6 +177,7 @@ void URLParryComponent::ResetForRetry()
 
 void URLParryComponent::CancelParry(bool bDowngradeEnhancement)
 {
+	BacklashRemaining = 0.f;
 	FinishAim(true);
 	ClearBatFollowUp();
 	if (bParryAttemptInProgress || bParryActive)
@@ -369,7 +371,10 @@ void URLParryComponent::UpdateParry()
 		RewardComponent->ApplyPerfectRecovery(Result);
 		ProgressionComponent->RegisterSuccess(Result);
 		FeedbackComponent->PlayParryImpactSound(ParrySoundLocation, ProgressionComponent->GetEnhancementLevel(), bPerfectParry);
-		FeedbackComponent->TriggerParryHitStop(bPerfectParry, bOverdrive);
+		if (!HeldShots.ContainsByPredicate([](const FHeldShot& Held) { return Held.IsOverload(); }))
+		{
+			FeedbackComponent->TriggerParryHitStop(bPerfectParry, bOverdrive);
+		}
 		EndParry(true, bBatHit, bPerfectParry);
 		if (bOverdrive)
 		{
@@ -517,10 +522,14 @@ bool URLParryComponent::TryParryProjectile(
 		ReflectionParams.PierceCount = FMath::Clamp(ReflectionParams.PierceCount, 0, 1);
 	}
 	TArray<FVector> SplitDirections;
-	SplitDirections.Reserve(SplitCount);
+	SplitDirections.Reserve(SplitCount + 1);
 	const FVector ParryDirection = GetOwner()->GetActorForwardVector().GetSafeNormal();
+	// Keep the original projectile on aim. Even fans need a center shot, odd fans already have one.
+	const bool bCenterPerfectFan = bPerfectParry && SplitSpreadAngle > 0.f;
+	if (bCenterPerfectFan) { SplitDirections.Add(ParryDirection); }
 	for (int32 SplitIndex = 0; SplitIndex < SplitCount; ++SplitIndex)
 	{
+		if (bCenterPerfectFan && SplitIndex * 2 == SplitCount - 1) { continue; }
 		const float SplitAlpha = SplitCount > 1
 			? static_cast<float>(SplitIndex) / static_cast<float>(SplitCount - 1)
 			: 0.5f;
@@ -531,13 +540,14 @@ bool URLParryComponent::TryParryProjectile(
 		SplitDirections.Add(ParryDirection.RotateAngleAxis(SplitAngle, FVector::UpVector));
 	}
 
+	const FVector Incoming = Projectile->IsBossRallyShot() ? Projectile->GetVelocity().GetSafeNormal2D() : FVector::ZeroVector;
 	const float IncomingExplosiveSpeed = bExplosive ? Projectile->GetTravelSpeed() : 0.0f;
 	if (!Projectile->Reflect(GetOwner(), CastChecked<ACharacter>(GetOwner()), SplitDirections[0], ReflectionParams))
 	{
 		return false;
 	}
 	SpawnAdditionalReflectedProjectiles(Projectile, SplitDirections, ReflectionParams, IncomingExplosiveSpeed);
-	HoldReturn(Projectile, SplitDirections[0]);
+	HoldReturn(Projectile, SplitDirections[0], Incoming);
 	bOutPerfectParry = bPerfectParry;
 	bOutCloseRangeParry = bCloseRangeParry;
 

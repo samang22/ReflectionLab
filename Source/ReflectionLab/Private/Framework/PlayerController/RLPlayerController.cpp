@@ -562,6 +562,10 @@ void ARLPlayerController::UpdateAimRotation()
 
 bool ARLPlayerController::IsGameplayInputAllowed() const
 {
+	if (const auto* CharacterOwner = Cast<ARLPlayerCharacter>(GetPawn()); CharacterOwner && CharacterOwner->GetParryComponent()->IsInBacklash())
+	{
+		return false;
+	}
 	const ARLGameModeBase* GameMode = GetWorld()
 		? GetWorld()->GetAuthGameMode<ARLGameModeBase>()
 		: nullptr;

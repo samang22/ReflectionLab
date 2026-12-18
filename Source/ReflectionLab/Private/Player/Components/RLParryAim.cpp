@@ -1,6 +1,8 @@
 #include "Player/Components/RLParryComponent.h"
 
 #include "Combat/RLProjectile.h"
+#include "Combat/RLProjectileVisualComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Components/SphereComponent.h"
@@ -13,6 +15,9 @@
 
 namespace
 {
+	constexpr double OverloadHoldLimit = 0.18;
+	constexpr float BacklashDuration = 0.25f;
+	constexpr float BacklashDistance = 300.f;
 	constexpr double HoldThreshold = 0.14;
 	constexpr double AimLimit = 2.5;
 	constexpr float AimDilation = 0.15f;
@@ -27,7 +32,7 @@ void URLParryComponent::BeginAimInput()
 	}
 }
 
-void URLParryComponent::HoldReturn(ARLProjectile* Shot, const FVector& Direction)
+void URLParryComponent::HoldReturn(ARLProjectile* Shot, const FVector& Direction, FVector Incoming)
 {
 	if (PressedAt < 0. || !Shot->IsPoolActive() || Shot->IsFadingOut() || !Shot->IsReflected() ||
 		Shot->IsRallyProjectile()) { return; }
@@ -35,6 +40,56 @@ void URLParryComponent::HoldReturn(ARLProjectile* Shot, const FVector& Direction
 	const float Offset = FMath::FindDeltaAngleDegrees(GetOwner()->GetActorRotation().Yaw, Direction.Rotation().Yaw);
 	HeldShots.Add(FHeldShot{Shot, Shot->GetLaunchSerial(), Direction, Shot->GetTravelSpeed(), Offset});
 	Shot->SetAimHeld(true);
+	if (Shot->IsBossRallyShot())
+	{
+		auto& Held = HeldShots.Last();
+		Held.CaughtAt = GetWorld()->GetRealTimeSeconds();
+		Held.Incoming = Incoming.IsNearlyZero() ? -Direction : Incoming;
+		Shot->GetVisualComponent()->ApplySpecialColor(FLinearColor(0.62f, 0.07f, 1.f), 8.f);
+	}
+}
+
+// Count from actual contact, not the input or the start of the parry montage.
+bool URLParryComponent::UpdateOverloadHold(bool bReleasing)
+{
+	for (const auto& Held : HeldShots)
+	{
+		auto* Shot = Held.Shot.Get();
+		if (!Held.IsOverload() || !Shot || Shot->GetLaunchSerial() != Held.Serial ||
+			!Shot->IsPoolActive() || Shot->IsFadingOut()) { continue; }
+		const double Age = GetWorld()->GetRealTimeSeconds() - Held.CaughtAt;
+		auto* Character = CastChecked<ACharacter>(GetOwner());
+		const FVector Contact = Character->GetActorLocation() - Held.Incoming * 95.;
+		if (Age < OverloadHoldLimit)
+		{
+			if (bReleasing) { return false; }
+			const float Pulse = FMath::Sin(Age * 145.);
+			Shot->SetActorLocation(Contact + Character->GetActorRightVector() * (Pulse * 5.f));
+			Shot->GetVisualComponent()->ApplySpecialColor(FLinearColor(0.62f, 0.07f, 1.f), 10.f + Pulse * 5.f);
+			return true;
+		}
+		BacklashDirection = Held.Incoming;
+		BacklashRemaining = BacklashDuration;
+		Character->GetCharacterMovement()->StopMovementImmediately();
+		Character->ConsumeMovementInputVector();
+		ClearBatFollowUp();
+		FeedbackComponent->RestoreTimeDilation();
+		FeedbackComponent->PlayOverloadBurst(Contact);
+		FinishAim(false);
+		SetComponentTickEnabled(true);
+		return true;
+	}
+	return false;
+}
+
+void URLParryComponent::TickBacklash(float DeltaSeconds)
+{
+	const float Step = FMath::Min(BacklashRemaining, DeltaSeconds);
+	BacklashRemaining -= Step;
+	FHitResult Hit;
+	GetOwner()->AddActorWorldOffset(BacklashDirection * (BacklashDistance * Step / BacklashDuration), true, &Hit);
+	if (Hit.bBlockingHit) { BacklashDirection = FVector::ZeroVector; }
+	if (!IsInBacklash()) { SetComponentTickEnabled(false); }
 }
 
 void URLParryComponent::UpdateAim()
@@ -52,6 +107,7 @@ void URLParryComponent::UpdateAim()
 		FinishAim(true);
 		return;
 	}
+	if (UpdateOverloadHold()) { return; }
 	const double Age = World->GetRealTimeSeconds() - PressedAt;
 	if (Age < HoldThreshold) { return; }
 	if (!bAiming)
@@ -141,6 +197,8 @@ void URLParryComponent::BuildAimPath(const FVector& Start, const FVector& Direct
 
 bool URLParryComponent::ReleaseAimInput()
 {
+	// Releasing between ticks must still enforce the limit without moving a tapped shot.
+	if (UpdateOverloadHold(true)) { return false; }
 	return FinishAim(false);
 }
 
@@ -164,12 +222,13 @@ bool URLParryComponent::FinishAim(bool bDiscard)
 		bReleased = !bDiscard;
 	}
 	HeldPlate.Reset();
-	if (!bParryActive && BatFollowUpUntil < 0.0) { SetComponentTickEnabled(false); }
+	if (!IsInBacklash() && !bParryActive && BatFollowUpUntil < 0.0) { SetComponentTickEnabled(false); }
 	for (const auto& Held : Pending)
 	{
 		auto* Shot = Held.Shot.Get();
 		if (!Shot || !Shot->IsPoolActive() || Shot->GetLaunchSerial() != Held.Serial || Shot->IsFadingOut()) { continue; }
-		if (bDiscard) { Shot->ReturnToPool(); continue; }
+		if (bDiscard || (IsInBacklash() && Held.IsOverload())) { Shot->ReturnToPool(); continue; }
+		if (Held.IsOverload()) { Shot->GetVisualComponent()->UpdateProjectileMaterial(); }
 		const FVector Ray = Axis.IsNearlyZero() ? Held.Direction : Axis.RotateAngleAxis(Held.Offset, FVector::UpVector);
 		if (bRedirect && PreviewBanks[0].IsValid() && PreviewBanks[1].IsValid())
 		{

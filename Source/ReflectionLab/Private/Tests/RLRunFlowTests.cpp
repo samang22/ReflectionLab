@@ -725,6 +725,35 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						Player->FindComponentByClass<URLParryFeedbackComponent>());
 					Aim->CanPerformParry.BindLambda([] { return true; });
 					auto* Shots = World->GetSubsystem<URLProjectilePoolSubsystem>();
+					if (!Wave)
+					{
+						const auto SavedStats = Aim->Stats;
+						const FVector FanAxis = Player->GetActorForwardVector();
+						for (int32 FanCount : {3, 4})
+						{
+							Aim->Stats.PerfectSplitProjectileCount = FanCount;
+							Aim->Stats.PerfectSplitAngleDegrees = 40.f;
+							Aim->Stats.PerfectParryOuterBandWidth = 40.f;
+							const FVector Contact = Player->GetActorLocation() + FanAxis * (Aim->Stats.ReflectionRange - 10.f);
+							auto* Original = Shots->AcquireProjectile(ARLProjectile::StaticClass(), FTransform(Contact), nullptr, nullptr);
+							if (!TestNotNull(TEXT("Perfect return source"), Original)) { return false; }
+							Aim->PressedAt = World->GetRealTimeSeconds();
+							bool bPerfect = false, bClose = false;
+							TestTrue(TEXT("Perfect contact reflects"), Aim->TryParryProjectile(Original, 1, bPerfect, bClose) && bPerfect);
+							const auto& Fan = Aim->HeldShots;
+							TestEqual(TEXT("Keep fan plus missing center"), Fan.Num(), FanCount == 3 ? 3 : 5);
+							TestEqual(TEXT("One aimed return"), Fan.FilterByPredicate([](const auto& Shot)
+							{
+								return FMath::IsNearlyZero(Shot.Offset, 0.01f);
+							}).Num(), 1);
+							TestTrue(TEXT("Original stays on axis"), Fan.ContainsByPredicate([&](const auto& Shot)
+							{
+								return Shot.Shot.Get() == Original && Shot.Direction.Equals(FanAxis, 0.001);
+							}));
+							Aim->FinishAim(true);
+						}
+						Aim->Stats = SavedStats;
+					}
 					auto* Ball = Shots->AcquireProjectile(ARLProjectile::StaticClass(), FTransform(RoomSpawn), nullptr, nullptr);
 					if (!TestNotNull(TEXT("Aim test projectile"), Ball)) { break; }
 					TestTrue(TEXT("Reflect before holding"), Ball->Reflect(Player, Player, FVector::ForwardVector, {}));
@@ -744,6 +773,40 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Releasing an aimed shot completes the action"), Aim->ReleaseAimInput());
 					TestTrue(TEXT("Release redirects shot"), Ball->GetVelocity().Y > 0);
 					TestEqual(TEXT("Time restored"), UGameplayStatics::GetGlobalTimeDilation(World), Dilation);
+					if (!Wave)
+					{
+						auto* Purple = Shots->AcquireProjectile(ARLProjectile::StaticClass(), FTransform(RoomSpawn), nullptr, nullptr);
+						if (!TestNotNull(TEXT("Overload shot"), Purple)) { return false; }
+						Purple->MarkBossRallyShot();
+						Purple->ReleaseBossRallyShot(-FVector::ForwardVector, 1050.f);
+						Purple->Reflect(Player, Player, FVector::ForwardVector, {});
+						Aim->PressedAt = World->GetRealTimeSeconds();
+						Aim->HoldReturn(Purple, FVector::ForwardVector, -FVector::ForwardVector);
+						TestEqual(TEXT("Purple shot caught"), Aim->HeldShots.Num(), 1);
+						Aim->PressedAt -= 0.3;
+						Aim->UpdateAim();
+						TestFalse(TEXT("Age before contact cannot trigger backlash or aim"), Aim->IsInBacklash() || Aim->bAiming);
+						Aim->ReleaseAimInput();
+						TestTrue(TEXT("Tap releases purple at original speed"), Purple->IsPoolActive() &&
+							FMath::IsNearlyEqual(Purple->GetVelocity().X, 1050., 0.1));
+						const FVector Before = Player->GetActorLocation();
+						const float HP = Player->GetCurrentHealth();
+						Aim->PressedAt = World->GetRealTimeSeconds();
+						Aim->HoldReturn(Ball, FVector::RightVector);
+						Aim->HoldReturn(Purple, FVector::ForwardVector, -FVector::ForwardVector);
+						if (!TestEqual(TEXT("Both shots caught"), Aim->HeldShots.Num(), 2)) { return false; }
+						Aim->HeldShots.Last().CaughtAt -= 0.19;
+						Aim->UpdateAim();
+						TestTrue(TEXT("Only purple is lost"), (!Purple->IsPoolActive() || Purple->IsFadingOut()) && Ball->IsPoolActive() && Ball->GetVelocity().Y > 0);
+						TestEqual(TEXT("No overload slow motion"), UGameplayStatics::GetGlobalTimeDilation(World), Dilation);
+						Aim->ReleaseAimInput();
+						TestTrue(TEXT("Backlash locks input through release"), Aim->IsInBacklash() && Aim->IsComponentTickEnabled());
+						Aim->TickComponent(0.25f, LEVELTICK_All, nullptr);
+						TestFalse(TEXT("Backlash ends"), Aim->IsInBacklash());
+						TestTrue(TEXT("Backlash follows incoming trajectory"), Player->GetActorLocation().X < Before.X);
+						TestEqual(TEXT("Backlash has no damage"), Player->GetCurrentHealth(), HP);
+						Player->SetActorLocation(Before);
+					}
 					if (!Wave)
 					{
 						FEditorScriptExecutionGuard AllowHitCallbacks;

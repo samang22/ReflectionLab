@@ -55,6 +55,13 @@ void URLParryFeedbackComponent::PlayBatImpactSound() const
 	}
 }
 
+void URLParryFeedbackComponent::PlayOverloadBurst(const FVector& Location)
+{
+	PlayBatHit(Location);
+	if (ParryImpactSound) { UGameplayStatics::PlaySound2D(this, ParryImpactSound, 0.85f, 0.52f); }
+	if (ParrySwingSound) { UGameplayStatics::PlaySound2D(this, ParrySwingSound, 0.65f, 1.65f); }
+}
+
 void URLParryFeedbackComponent::ShowBatFlash(const FVector& Location)
 {
 	if (!IndicatorPlaneMesh || !BatImpactMaterial) { return; }

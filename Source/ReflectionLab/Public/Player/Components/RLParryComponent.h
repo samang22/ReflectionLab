@@ -41,7 +41,8 @@ public:
 	void EndParryWindow();
 	void CancelParry(bool bDowngradeEnhancement);
 	void ResetForRetry();
-	bool IsAttemptInProgress() const { return bParryAttemptInProgress || HasHeldReturn(); }
+	bool IsInBacklash() const { return BacklashRemaining > 0.f; }
+	bool IsAttemptInProgress() const { return bParryAttemptInProgress || HasHeldReturn() || IsInBacklash(); }
 	bool IsActive() const { return bParryActive; }
 	bool IsOnCooldown() const { return bParryOnCooldown; }
 	FRLParryViewState GetViewState() const;
@@ -67,6 +68,9 @@ private:
 		FVector Direction;
 		float Speed;
 		float Offset;
+		FVector Incoming = FVector::ZeroVector;
+		double CaughtAt = 0.;
+		bool IsOverload() const { return !Incoming.IsNearlyZero(); }
 	};
 	TArray<FHeldShot> HeldShots;
 	TWeakObjectPtr<ARLDirectionalShieldBoss> HeldPlate;
@@ -77,7 +81,11 @@ private:
 	double PressedAt = -1.;
 	float PreviousDilation = 1.f;
 	bool bAiming = false;
-	void HoldReturn(ARLProjectile* Shot, const FVector& Direction);
+	void HoldReturn(ARLProjectile* Shot, const FVector& Direction, FVector Incoming = FVector::ZeroVector);
+	bool UpdateOverloadHold(bool bReleasing = false);
+	void TickBacklash(float DeltaSeconds);
+	FVector BacklashDirection = FVector::ZeroVector;
+	float BacklashRemaining = 0.f;
 	void UpdateAim();
 	void BuildAimPath(const FVector& Start, const FVector& Direction, float Radius);
 	bool FinishAim(bool bDiscard);
