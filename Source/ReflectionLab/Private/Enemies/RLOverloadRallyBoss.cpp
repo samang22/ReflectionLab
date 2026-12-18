@@ -1,6 +1,15 @@
 #include "Enemies/RLOverloadRallyBoss.h"
 
 #include "Combat/RLExpandingRingAttack.h"
+#include "Combat/RLProjectileVisualComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLRallyFocusComponent.h"
+#include "Player/RLPlayerCharacter.h"
+#include "Player/Components/RLHealthComponent.h"
 #include "Enemies/Components/RLProjectileEvasionComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -15,6 +24,8 @@
 
 ARLOverloadRallyBoss::ARLOverloadRallyBoss()
 {
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	LaneMesh = Cube.Object;
 	Evasion = CreateDefaultSubobject<URLProjectileEvasionComponent>(TEXT("ProjectileEvasion"));
 	StaggerPresentation = CreateDefaultSubobject<URLExplosiveBossPresentationComponent>(TEXT("RallyStaggerPresentation"));
 }
@@ -29,8 +40,23 @@ void ARLOverloadRallyBoss::StartRallyEncounter(URLProjectileDefinitionDataAsset*
 	BeginOrdinaryCombat(0.65f);
 }
 
+void ARLOverloadRallyBoss::OnRallyParry(ARLProjectile& Shot, APawn& Player)
+{
+	if (Phase != EPhase::OpeningShot || RallyShot.Get() != &Shot || !HasLiveRallyShot() || !Player.IsPlayerControlled()) { return; }
+	if (Focus.IsValid()) { Focus->DestroyComponent(); }
+	auto* Effect = NewObject<URLRallyFocusComponent>(&Player);
+	Focus = Effect;
+	Effect->RegisterComponent();
+	Effect->Start(*this, {});
+}
+
 void ARLOverloadRallyBoss::StopRallyEncounter()
 {
+	if (Focus.IsValid()) { Focus->DestroyComponent(); }
+	Focus.Reset();
+	ClearCues();
+	Attack = EAttack::Strafe;
+	bStrafeLeft = false;
 	Evasion->Reset(*this);
 	if (HasLiveRallyShot()) { RallyShot->ReturnToPool(); }
 	RallyShot.Reset();
@@ -53,7 +79,8 @@ void ARLOverloadRallyBoss::StopRallyEncounter()
 void ARLOverloadRallyBoss::BeginOrdinaryCombat(float Delay)
 {
 	Phase = EPhase::Combat;
-	OrdinaryAttackIndex = 0;
+	PatternStep = 0;
+	PatternsLeft = 2;
 	SetRequiresBatHit(true);
 	SetShieldEmitter(true);
 	NextActionTime = GetWorld()->GetTimeSeconds() + Delay;
@@ -78,19 +105,66 @@ void ARLOverloadRallyBoss::EnterExposed()
 	if (HasLiveRallyShot()) { RallyShot->ReturnToPool(); }
 	RallyShot.Reset();
 	RallyShotSerial = 0;
+	ClearCues();
 	Phase = EPhase::Exposed;
-	SetShieldEmitter(false);
+	if (Focus.IsValid()) { Focus->ReleaseAfter(0.4f, true); }
+	StaggerEndHealth = FMath::Max(0.f, HealthComponent->GetCurrentHealth() - HealthComponent->GetMaxHealth() * 0.25f);
+	ShieldComponent->BreakBarrier(GetActorForwardVector());
 	StaggerPresentation->StartStagger();
 	NextActionTime = GetWorld()->GetTimeSeconds() + ExposedSeconds;
 }
 
 void ARLOverloadRallyBoss::FadeOrdinaryRing()
 {
-	if (auto* Ring = OrdinaryRing.Get(); Ring && Ring->IsPoolActive() && Ring->GetOwner() == this)
+	for (const auto& Weak : OrdinaryRings)
 	{
-		Ring->BeginFadeOut();
+		if (auto* Ring = Weak.Get(); Ring && Ring->IsPoolActive() && Ring->GetOwner() == this) { Ring->BeginFadeOut(); }
 	}
-	OrdinaryRing.Reset();
+	OrdinaryRings.Reset();
+}
+
+int32 ARLOverloadRallyBoss::HealthPhase() const
+{
+	const float Ratio = HealthComponent->GetCurrentHealth() / FMath::Max(1.f, HealthComponent->GetMaxHealth());
+	return Ratio <= 0.35f ? 3 : (Ratio <= 0.70f ? 2 : 1);
+}
+
+int32 ARLOverloadRallyBoss::GetRequiredReturns() const
+{
+	return FMath::Max(1, RequiredReturns) + HealthPhase() - 1;
+}
+
+float ARLOverloadRallyBoss::TakeBatHit(float DamageAmount, APawn* Attacker)
+{
+	if (!IsExposed() || !FMath::IsFinite(DamageAmount)) { return 0.f; }
+	const float Remaining = HealthComponent->GetCurrentHealth() - StaggerEndHealth;
+	const float Applied = Super::TakeBatHit(FMath::Min(Remaining, DamageAmount), Attacker);
+	if (Applied > 0.f && IsExposed() && IsPoolActive() && HealthComponent->GetCurrentHealth() <= StaggerEndHealth + KINDA_SMALL_NUMBER)
+	{
+		BeginRecovery();
+	}
+	return Applied;
+}
+
+void ARLOverloadRallyBoss::BeginRecovery()
+{
+	Phase = EPhase::Recovery;
+	OverloadCount = 0;
+	StaggerPresentation->StopStagger();
+	ShieldTintProgress = 0.f;
+	ShieldComponent->SetPersonalColor(ShieldColor);
+	ShieldComponent->ShowFormingShield(0.f);
+	NextActionTime = GetWorld()->GetTimeSeconds() + 0.8f;
+}
+
+void ARLOverloadRallyBoss::ClearCues()
+{
+	TravelSeconds = 0.f;
+	PendingSpeed = 0.f;
+	if (Lane) { Lane->SetVisibility(false); }
+	if (Arcs) { Arcs->SetVisibility(false); }
+	if (auto* Audio = ChargeAudio.Get()) { Audio->Stop(); }
+	ChargeAudio.Reset();
 }
 
 void ARLOverloadRallyBoss::ClearHostileOrdinaryShots()
@@ -127,28 +201,13 @@ void ARLOverloadRallyBoss::UpdateShieldTint(float DeltaSeconds)
 	ShieldComponent->SetPersonalColor(FLinearColor::LerpUsingHSV(ShieldColor, FLinearColor(1, 0.24f, 0.02f), ShieldTintProgress));
 }
 
-FVector ARLOverloadRallyBoss::ChooseReturnDirection(const APawn& Player, const FVector& ShotLocation) const
+FVector ARLOverloadRallyBoss::AimRallyShot(ARLProjectile& Shot, const APawn& Player) const
 {
-	const FVector Target(Player.GetActorLocation().X, Player.GetActorLocation().Y, ShotLocation.Z);
-	const FVector Direct = (Target - ShotLocation).GetSafeNormal2D();
-	const float Distance = FVector::Dist2D(ShotLocation, Target);
-	const float Offset = ReturnLateralOffset * FMath::Clamp((Distance - 350.0f) / 500.0f, 0.0f, 1.0f);
-	if (Direct.IsNearlyZero() || Offset <= 0.0f) { return Direct; }
-
-	const FVector Side = FVector::CrossProduct(FVector::UpVector, Direct) * (OverloadCount % 2 ? 1.0f : -1.0f);
-	const FCollisionObjectQueryParams Walls(ECC_WorldStatic);
-	const FCollisionQueryParams Query(SCENE_QUERY_STAT(RallyReturnLane), false, this);
-	for (const float Sign : {1.0f, -1.0f})
-	{
-		const FVector Candidate = Target + Side * (Offset * Sign);
-		FHitResult Hit;
-		if (!GetWorld()->LineTraceSingleByObjectType(Hit, Target, Candidate, Walls, Query) &&
-			!GetWorld()->LineTraceSingleByObjectType(Hit, ShotLocation, Candidate, Walls, Query))
-		{
-			return (Candidate - ShotLocation).GetSafeNormal2D();
-		}
-	}
-	return Direct;
+	const FVector Offset = Player.GetActorLocation() - GetActorLocation();
+	const FVector Direction = Offset.GetSafeNormal2D();
+	const double Reach = FMath::Min(GetSimpleCollisionRadius() + 28.0, Offset.Size2D() * 0.9);
+	Shot.SetActorLocation(GetActorLocation() + Direction * Reach);
+	return Direction;
 }
 
 bool ARLOverloadRallyBoss::PrepareRallyShot(APawn& Player)
@@ -164,37 +223,10 @@ bool ARLOverloadRallyBoss::PrepareRallyShot(APawn& Player)
 	Shot->MarkBossRallyShot();
 	Shot->HoldForBossReturn();
 	Shot->SetParryEnabled(false);
-	PendingDirection = Direction;
 	RallyShot = Shot;
 	RallyShotSerial = Shot->GetLaunchSerial();
 	if (RallyChargeSound) { ChargeAudio = UGameplayStatics::SpawnSoundAtLocation(this, RallyChargeSound, Spawn); }
 	return true;
-}
-
-void ARLOverloadRallyBoss::UpdateOrdinaryCombat(APawn& Player, float Now)
-{
-	if (OrdinaryAttackIndex < 2)
-	{
-		FireTutorialProjectile(RallyDefinition);
-		++OrdinaryAttackIndex;
-		NextActionTime = Now + 1.1f;
-		return;
-	}
-	if (OrdinaryAttackIndex == 2)
-	{
-		if (auto* Ring = PrepareScriptedRingAttack(); Ring && Ring->StartAttack()) { OrdinaryRing = Ring; }
-		++OrdinaryAttackIndex;
-		NextActionTime = Now + 2.75f;
-		return;
-	}
-	if (PrepareRallyShot(Player))
-	{
-		FadeOrdinaryRing();
-		Phase = EPhase::Charging;
-		NextActionTime = Now + 0.65f;
-		return;
-	}
-	NextActionTime = Now + 0.25f;
 }
 
 bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectile)
@@ -219,71 +251,349 @@ bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectil
 		EnterExposed();
 		return true;
 	}
-	PendingSpeed = FMath::Min(static_cast<float>(Projectile.GetTravelSpeed()) * FMath::Max(1.0f, ReturnSpeedMultiplier),
-		FMath::Max(OpeningSpeed, MaximumReturnSpeed));
-	const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	PendingDirection = Player ? ChooseReturnDirection(*Player, Projectile.GetActorLocation()) : FVector::ZeroVector;
-	Projectile.HoldForBossReturn();
-	if (!PendingDirection.IsNearlyZero()) { Projectile.SetActorRotation(PendingDirection.Rotation()); }
-	NextActionTime = GetWorld()->GetTimeSeconds() + 0.2f;
+	if (auto* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		StartCounter(Projectile, *Player, GetWorld()->GetTimeSeconds());
+	}
+	else { Projectile.ReturnToPool(); }
 	return true;
+}
+
+void ARLOverloadRallyBoss::FireVolley(const FVector& Direction, int32 Count, float Spacing)
+{
+	auto* Pool = GetWorld()->GetSubsystem<URLProjectilePoolSubsystem>();
+	if (!Pool || !RallyDefinition || !ProjectileClass || Direction.IsNearlyZero()) { return; }
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		const FVector Ray = Direction.RotateAngleAxis((Index - (Count - 1) * 0.5f) * Spacing, FVector::UpVector);
+		const FVector Origin = GetActorLocation() + Ray * (GetSimpleCollisionRadius() + 28.f);
+		if (auto* Shot = Pool->AcquireProjectile(ProjectileClass, FTransform(Ray.Rotation(), Origin), this, this))
+		{
+			Shot->InitializeFromDefinition(RallyDefinition, nullptr, false);
+		}
+	}
+	AttackComponent->PlayLaunchSound(RallyDefinition, GetActorLocation());
+}
+
+void ARLOverloadRallyBoss::ShowLane(const FVector& From, const FVector& To, float Width)
+{
+	if (!LaneMesh || !RallyDefinition || !RallyDefinition->HostileMaterial) { return; }
+	if (!Lane)
+	{
+		Lane = NewObject<UStaticMeshComponent>(this);
+		Lane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Lane->SetGenerateOverlapEvents(false);
+		Lane->SetCanEverAffectNavigation(false);
+		Lane->SetCastShadow(false);
+		Lane->SetStaticMesh(LaneMesh);
+		Lane->RegisterComponent();
+		if (auto* Glow = Lane->CreateDynamicMaterialInstance(0, RallyDefinition->HostileMaterial))
+		{
+			Glow->SetVectorParameterValue(TEXT("ProjectileColor"), FLinearColor(0.65f, 0.025f, 1.f));
+			Glow->SetScalarParameterValue(TEXT("EmissiveIntensity"), 3.f);
+			Glow->SetScalarParameterValue(TEXT("FadeOpacity"), 0.65f);
+		}
+	}
+	Lane->SetVisibility(true);
+	Lane->SetWorldLocationAndRotation((From + To) * 0.5, (To - From).Rotation());
+	Lane->SetWorldScale3D(FVector(FVector::Dist(From, To), Width, 3.) / 100.);
+}
+
+void ARLOverloadRallyBoss::ShowArcs(const FVector& End, float Charge)
+{
+	if (!Lane) { return; }
+	constexpr int32 Segments = 12;
+	if (!Arcs)
+	{
+		Arcs = NewObject<UInstancedStaticMeshComponent>(this);
+		Arcs->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Arcs->SetGenerateOverlapEvents(false);
+		Arcs->SetCanEverAffectNavigation(false);
+		Arcs->SetCastShadow(false);
+		Arcs->SetStaticMesh(LaneMesh);
+		Arcs->SetMaterial(0, Lane->GetMaterial(0));
+		Arcs->RegisterComponent();
+		for (int32 Index = 0; Index < Segments; ++Index) { Arcs->AddInstance(FTransform::Identity); }
+	}
+	Arcs->SetVisibility(true);
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, (End - DashStart).GetSafeNormal2D());
+	FVector Point = DashStart;
+	for (int32 Index = 0; Index < Segments; ++Index)
+	{
+		FVector Next;
+		if (Charge >= 0.f)
+		{
+			const FVector Ray = FVector::ForwardVector.RotateAngleAxis(Index * 30.f + Charge * 55.f, FVector::UpVector);
+			Point = End + Ray * ((1.f - Charge) * (170.f + (Index % 3) * 40.f) + 38.f);
+			Next = Point + Ray * (34.f - 24.f * Charge);
+		}
+		else
+		{
+			Next = FMath::Lerp(DashStart, End, (Index + 1.f) / Segments);
+			if (Index + 1 < Segments) { Next += Side * (Index % 2 ? -24.f : 24.f); }
+		}
+		const FTransform Segment((Next - Point).Rotation(), (Point + Next) * 0.5,
+			FVector(FVector::Dist(Point, Next), 6., 5.) / 100.);
+		Arcs->UpdateInstanceTransform(Index, Segment, true, Index == Segments - 1, true);
+		Point = Next;
+	}
+}
+
+void ARLOverloadRallyBoss::StartTravel(const FVector& Direction, float Distance, float Duration, bool bSide)
+{
+	TravelSeconds = 0.f;
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Direction);
+	const FVector Start = GetActorLocation();
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(RallyTravel), false, this);
+	const auto Shape = FCollisionShape::MakeCapsule(GetSimpleCollisionRadius(), GetSimpleCollisionHalfHeight() - 2.f);
+	for (int32 Attempt = 0; Attempt < (bSide ? 2 : 1); ++Attempt)
+	{
+		const FVector Ray = bSide ? Side * (bStrafeLeft ? -1. : 1.) : Direction;
+		if (bSide) { bStrafeLeft = !bStrafeLeft; }
+		FHitResult Hit;
+		const bool bBlocked = GetWorld()->SweepSingleByObjectType(Hit, Start, Start + Ray * Distance,
+			FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), Shape, Query);
+		const float Available = bBlocked ? FMath::Max(0.f, Hit.Distance - 4.f) : Distance;
+		if (Available < 60.f) { continue; }
+		TravelVelocity = Ray * (Available / Duration);
+		TravelSeconds = Duration;
+		return;
+	}
+}
+
+void ARLOverloadRallyBoss::AdvanceTravel(float Dt, APawn& Player)
+{
+	if (TravelSeconds <= 0.f) { return; }
+	const FVector Start = GetActorLocation();
+	const float Step = FMath::Min(Dt, TravelSeconds);
+	TravelSeconds -= Step;
+	FHitResult Hit;
+	AddActorWorldOffset(TravelVelocity * Step, true, &Hit);
+	if (Hit.bBlockingHit) { TravelSeconds = 0.f; }
+	if (Phase != EPhase::Combat || Attack != EAttack::Dash) { return; }
+	ShowArcs(GetActorLocation());
+	FVector Target = Player.GetActorLocation();
+	Target.Z = Start.Z;
+	if (!bDashContact && (Hit.GetActor() == &Player || FMath::PointDistToSegmentSquared(Target, Start, GetActorLocation()) <=
+		FMath::Square(GetSimpleCollisionRadius() + Player.GetSimpleCollisionRadius())))
+	{
+		bDashContact = true;
+		auto* Character = Cast<ARLPlayerCharacter>(&Player);
+		if (Character && Character->IsRolling()) { Character->TryRewardPerfectDodge(1.f); }
+		else { UGameplayStatics::ApplyDamage(&Player, 1.f, GetController(), this, nullptr); }
+	}
+}
+
+void ARLOverloadRallyBoss::FinishPattern(float Now, float Delay)
+{
+	TravelSeconds = 0.f;
+	PatternStep = 0;
+	--PatternsLeft;
+	Attack = Attack == EAttack::Fan ? EAttack::Strafe : static_cast<EAttack>(static_cast<int32>(Attack) + 1);
+	NextActionTime = Now + Delay;
+}
+
+void ARLOverloadRallyBoss::UpdateOrdinaryCombat(APawn& Player, float Now)
+{
+	const FVector Offset = Player.GetActorLocation() - GetActorLocation();
+	const FVector Aim = Offset.GetSafeNormal2D();
+	if (PatternsLeft <= 0)
+	{
+		if (PrepareRallyShot(Player))
+		{
+			FadeOrdinaryRing();
+			ClearHostileOrdinaryShots();
+			Phase = EPhase::Charging;
+			NextActionTime = Now + 0.65f;
+		}
+		else { NextActionTime = Now + 0.25f; }
+		return;
+	}
+	switch (Attack)
+	{
+	case EAttack::Strafe:
+		if (PatternStep == 0) { StartTravel(Aim, 560.f, 0.92f, true); }
+		FireVolley(PatternStep == 4 ? (Offset + Player.GetVelocity() * 0.32).GetSafeNormal2D() : Aim, 1, 0.f);
+		if (++PatternStep == 5) { FinishPattern(Now, 1.25f); }
+		else { NextActionTime = Now + 0.23f; }
+		break;
+	case EAttack::Rings:
+		if (auto* Ring = PrepareScriptedRingAttack())
+		{
+			if (Ring->StartAttackAtSpeed(PatternStep == 0 ? 1.15f : 0.92f)) { OrdinaryRings.Add(Ring); }
+			else { Ring->ReturnToPool(); }
+		}
+		if (++PatternStep == 2) { FinishPattern(Now, 2.75f); }
+		else { NextActionTime = Now + 1.9f; }
+		break;
+	case EAttack::Dash:
+		if (PatternStep == 0)
+		{
+			PendingDirection = Aim;
+			DashStart = GetActorLocation();
+			ShowLane(DashStart, DashStart + Aim * 1150., 10.f);
+			PatternStep = 1;
+			NextActionTime = Now + 0.8f;
+		}
+		else if (PatternStep == 1)
+		{
+			if (Lane) { Lane->SetVisibility(false); }
+			bDashContact = false;
+			StartTravel(PendingDirection, 1150.f, 0.42f, false);
+			PatternStep = 2;
+			NextActionTime = Now + 0.55f;
+		}
+		else
+		{
+			ClearCues();
+			FireVolley(Aim, 12, 30.f);
+			FinishPattern(Now, 1.5f);
+		}
+		break;
+	case EAttack::Fan:
+		if (PatternStep == 0) { PendingDirection = Aim; }
+		FireVolley(PendingDirection.RotateAngleAxis(PatternStep == 1 ? 7.f : 0.f, FVector::UpVector), 7, 14.f);
+		if (++PatternStep == 3) { FinishPattern(Now, 2.f); }
+		else { NextActionTime = Now + 0.52f; }
+		break;
+	}
+}
+
+ARLOverloadRallyBoss::ECounter ARLOverloadRallyBoss::ChooseCounter() const
+{
+	if (OverloadCount == GetRequiredReturns() - 1) { return ECounter::Final; }
+	if (OverloadCount == 3) { return ECounter::Heavy; }
+	if ((HealthPhase() >= 2 && OverloadCount == 2) || (HealthPhase() == 3 && OverloadCount == 5))
+	{
+		return ECounter::Shift;
+	}
+	return ECounter::Quick;
+}
+
+void ARLOverloadRallyBoss::StartCounter(ARLProjectile& Shot, APawn& Player, float Now)
+{
+	Counter = ChooseCounter();
+	const bool bPower = Counter == ECounter::Heavy || Counter == ECounter::Final;
+	const float Cap = FMath::Max(OpeningSpeed, MaximumReturnSpeed);
+	PendingSpeed = bPower ? Cap : FMath::Min(Shot.GetTravelSpeed() * FMath::Max(1.f, ReturnSpeedMultiplier), Cap);
+	Shot.HoldForBossReturn();
+	Shot.SetParryEnabled(false);
+	CounterStart = Now;
+	PendingDirection = FVector::ZeroVector;
+	ChargeScale = Shot.GetVisualMesh()->GetRelativeScale3D();
+	const bool bFinal = Counter == ECounter::Final;
+	const float Delay = bFinal ? 1.1f : (bPower ? 0.8f : (Counter == ECounter::Shift ? 0.65f : 0.2f));
+	NextActionTime = Now + Delay;
+	Shot.RestartLifetime(5.f + Delay);
+	Shot.GetVisualComponent()->ApplySpecialColor(FLinearColor(0.62f, 0.07f, 1.f), bPower ? 12.f : 7.f);
+	if (Counter == ECounter::Shift)
+	{
+		StartTravel((Player.GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), 430.f, 0.4f, true);
+	}
+	if (bPower && RallyChargeSound)
+	{
+		ChargeAudio = UGameplayStatics::SpawnSoundAtLocation(this, RallyChargeSound, GetActorLocation(),
+			FRotator::ZeroRotator, 1.f, bFinal ? 0.75f : 1.f);
+	}
+}
+
+void ARLOverloadRallyBoss::UpdateCounter(ARLProjectile& Shot, APawn& Player, float Now)
+{
+	const bool bFinal = Counter == ECounter::Final;
+	const bool bPower = bFinal || Counter == ECounter::Heavy;
+	const float Alpha = FMath::Clamp((Now - CounterStart) / (NextActionTime - CounterStart), 0.f, 1.f);
+	const FVector Direction = AimRallyShot(Shot, Player);
+	const FVector Muzzle = Shot.GetActorLocation();
+	const float Size = bFinal ? 1.85f : 1.35f;
+	if (bPower)
+	{
+		Shot.GetVisualMesh()->SetRelativeScale3D(ChargeScale * FMath::Lerp(1.f, Size, Alpha));
+		ShowLane(Muzzle, Muzzle + Direction * FVector::Dist2D(Muzzle, Player.GetActorLocation()), 5.f + Alpha * 6.f);
+		if (bFinal)
+		{
+			ShowArcs(Muzzle, Alpha);
+			const float Pulse = 0.5f + 0.5f * FMath::Sin(Alpha * 30.f);
+			ShieldComponent->SetPersonalColor(FLinearColor(0.35f + Pulse * 1.8f, 0.015f, 0.04f));
+		}
+	}
+	if (Now < NextActionTime) { return; }
+	const float Speed = PendingSpeed;
+	ClearCues();
+	if (!Shot.ReturnFromBossRally(*this, Direction, Speed)) { Shot.ReturnToPool(); return; }
+	if (bPower && Shot.IsPoolActive() && !Shot.IsReflected())
+	{
+		auto* BallMesh = Shot.GetVisualMesh();
+		BallMesh->SetRelativeScale3D(BallMesh->GetRelativeScale3D() * Size);
+		if (RallyDefinition && RallyDefinition->LaunchSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, RallyDefinition->LaunchSound, Muzzle,
+				RallyDefinition->LaunchSoundVolume * 2.f, 0.7f);
+		}
+		auto* Impact = NewObject<URLRallyFocusComponent>(&Player);
+		Impact->RegisterComponent();
+		Impact->StartImpact();
+		Impact->ReleaseAfter(0.42f);
+	}
+	if (bFinal) { ShieldComponent->SetPersonalColor(FLinearColor(1.f, 0.025f, 0.04f)); }
 }
 
 void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (Phase == EPhase::Inactive || !IsPoolActive() || IsSpawning()) { return; }
-	if (!IsExposed()) { UpdateShieldTint(DeltaSeconds); }
 	const float Now = GetWorld()->GetTimeSeconds();
-	Evasion->UpdateDodge(*this, DeltaSeconds, Now, Phase == EPhase::Combat || Phase == EPhase::OpeningShot,
-		DodgeDistance, DodgeDuration);
-	if (Now < NextActionTime) { return; }
 	if (IsExposed())
 	{
-		OverloadCount = 0;
-		StaggerPresentation->StopStagger();
-		ShieldTintProgress = 0.0f;
-		ShieldComponent->SetPersonalColor(ShieldColor);
-		BeginOrdinaryCombat(0.55f);
+		if (Now >= NextActionTime) { BeginRecovery(); }
+		return;
+	}
+	if (IsRecovering())
+	{
+		ShieldComponent->ShowFormingShield(1.f - (NextActionTime - Now) / 0.8f);
+		if (Now >= NextActionTime)
+		{
+			ShieldComponent->SetFadeInSeconds(0.f);
+			BeginOrdinaryCombat(0.55f);
+			ShieldComponent->SetFadeInSeconds(StaggerPresentation->GetShieldFadeInSeconds());
+		}
 		return;
 	}
 	auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!Player) { return; }
+	if (Phase != EPhase::Rally || Counter != ECounter::Final) { UpdateShieldTint(DeltaSeconds); }
+	const bool bCanDodge = Phase == EPhase::Combat && TravelSeconds <= 0.f &&
+		(Attack != EAttack::Dash || PatternStep == 0) && (PatternsLeft > 0 || Now < NextActionTime);
+	Evasion->UpdateDodge(*this, DeltaSeconds, Now, bCanDodge, DodgeDistance, DodgeDuration);
+	AdvanceTravel(DeltaSeconds, *Player);
+	if (Phase == EPhase::Inactive || !IsPoolActive()) { return; }
 	if (Phase == EPhase::Combat)
 	{
-		if (!Evasion->IsDodging()) { UpdateOrdinaryCombat(*Player, Now); }
+		if (Now >= NextActionTime && !Evasion->IsDodging()) { UpdateOrdinaryCombat(*Player, Now); }
 		return;
 	}
 	if (HasLiveRallyShot())
 	{
 		if (Phase == EPhase::Charging)
 		{
+			const FVector Direction = AimRallyShot(*RallyShot, *Player);
+			if (Now < NextActionTime) { return; }
 			Phase = EPhase::OpeningShot;
-			if (auto* Audio = ChargeAudio.Get()) { Audio->FadeOut(0.08f, 0.0f); }
-			ChargeAudio.Reset();
-			RallyShot->ReleaseBossRallyShot(PendingDirection, OpeningSpeed);
-			if (RallyDefinition && RallyDefinition->LaunchSound)
-			{
-				UGameplayStatics::PlaySoundAtLocation(this, RallyDefinition->LaunchSound, GetActorLocation(),
-					RallyDefinition->LaunchSoundVolume, RallyDefinition->LaunchSoundPitch);
-			}
+			ClearCues();
+			RallyShot->ReleaseBossRallyShot(Direction, OpeningSpeed);
+			AttackComponent->PlayLaunchSound(RallyDefinition, GetActorLocation());
 		}
-		else if (PendingSpeed > 0.0f)
-		{
-			if (!RallyShot->ReturnFromBossRally(*this, PendingDirection, PendingSpeed)) { RallyShot->ReturnToPool(); }
-			PendingSpeed = 0.0f;
-			PendingDirection = FVector::ZeroVector;
-		}
+		else if (PendingSpeed > 0.f) { UpdateCounter(*RallyShot, *Player, Now); }
 		return;
 	}
+	const bool bFailed = Phase == EPhase::Rally || Phase == EPhase::OpeningShot;
 	RallyShot.Reset();
-	if (auto* Audio = ChargeAudio.Get()) { Audio->Stop(); }
-	ChargeAudio.Reset();
 	RallyShotSerial = 0;
-	PendingSpeed = 0.0f;
-	PendingDirection = FVector::ZeroVector;
+	ClearCues();
 	OverloadCount = FMath::Max(0, OverloadCount - 1);
-	BeginOrdinaryCombat(0.75f);
+	BeginOrdinaryCombat(0.85f);
+	PatternsLeft = 1;
+	if (Focus.IsValid()) { Focus->ReleaseAfter(0.25f); }
+	if (bFailed) { FireVolley((Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), 10, 36.f); }
 }
 
 void ARLOverloadRallyBoss::Die()

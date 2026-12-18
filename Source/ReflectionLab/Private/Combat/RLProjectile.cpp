@@ -1,4 +1,5 @@
 #include "Combat/RLProjectile.h"
+#include "Enemies/RLOverloadRallyBoss.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
 #include "Combat/RLProjectileFieldResponseComponent.h"
@@ -418,6 +419,13 @@ bool ARLProjectile::Reflect(
 		&ThisClass::ReturnToPool,
 		bBossRallyShot ? 5.0f : FMath::Max(0.1f, LifeSeconds),
 		false);
+	if (bBossRallyShot && IsValid(OriginalOwner))
+	{
+		if (auto* Boss = Cast<ARLOverloadRallyBoss>(OriginalOwner))
+		{
+			Boss->OnRallyParry(*this, *NewInstigator);
+		}
+	}
 	// All five pellets share one counter. A normal return only drops this pellet's claim.
 	auto Counter = MoveTemp(FanCounter);
 	if (ReflectionParams.bPerfectParry && Counter && Counter->IsBound())

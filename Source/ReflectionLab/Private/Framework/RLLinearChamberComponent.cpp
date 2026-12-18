@@ -1575,6 +1575,7 @@ FText URLLinearChamberComponent::GetRallyBossStatus() const
 	{
 		return NSLOCTEXT("ReflectionLab", "RallyCoreExposed", "CORE EXPOSED  /  GET CLOSE AND SWING");
 	}
+	if (Boss && Boss->IsRecovering()) { return FText::GetEmpty(); }
 	if (Boss && Boss->IsRallyOpportunity())
 	{
 		return NSLOCTEXT("ReflectionLab", "RallyOpeningCue", "PARRY THE PURPLE SHOT");
