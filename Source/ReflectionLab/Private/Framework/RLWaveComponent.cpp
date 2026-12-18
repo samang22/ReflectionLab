@@ -128,16 +128,8 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 			const int32 SpawnerIndex = (EnemyIndex + Attempt) % ValidSpawners.Num();
 			if (Layout.bApproach)
 			{
-				FTransform Spawn = ApproachSpawns[EnemyIndex].Transform;
-				if (Layout.bAuthoredApproach && Approach.Rule == ERLChamberApproachRule::Rally && EnemyIndex == 0)
-				{
-					// Scale before spawn presentation and keep the capsule bottom on the floor.
-					constexpr float MiniBossScale = 1.3f;
-					const float HalfHeight = GetDefault<ARLEnemyCharacter>()->GetSimpleCollisionHalfHeight();
-					Spawn.AddToTranslation(FVector::UpVector * HalfHeight * Spawn.GetScale3D().Z * (MiniBossScale - 1.f));
-					Spawn.MultiplyScale3D(FVector(MiniBossScale));
-				}
-				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(Spawn);
+				// Rally leaders and successors share mesh-only scaling in StartRally.
+				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(ApproachSpawns[EnemyIndex].Transform);
 			}
 			else if (Plan.bLinear)
 			{
