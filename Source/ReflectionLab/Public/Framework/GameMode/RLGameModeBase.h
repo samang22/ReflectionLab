@@ -72,6 +72,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
 	TObjectPtr<class UMaterialInterface> ShockwaveMaterial;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
+	TObjectPtr<class USoundBase> RallyPulseSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
+	TObjectPtr<class UMaterialInterface> RallyFocusMaterial;
+
 	ARLEnemyCharacter* GetChamberBoss() const;
 	bool CanAimParry() const;
 	bool TryStrikeChamberBoss(APawn* Player, FHitResult& OutHit);

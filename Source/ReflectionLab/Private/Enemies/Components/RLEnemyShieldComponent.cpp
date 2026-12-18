@@ -123,6 +123,16 @@ void URLEnemyShieldComponent::BeginSpawnReveal()
 	SetComponentTickEnabled(true);
 }
 
+void URLEnemyShieldComponent::SetRallyCharge(float Alpha)
+{
+	// Tint only the live material. Pool reactivation always reads the original shield color.
+	if (MaterialInstance && IsEmitterActive() && !IsSupportProtected())
+	{
+		MaterialInstance->SetVectorParameterValue(TEXT("ProjectileColor"),
+			FMath::Lerp(PersonalColor, FLinearColor(1.f, 0.012f, 0.003f), Alpha));
+	}
+}
+
 void URLEnemyShieldComponent::UpdateVisual()
 {
 	if (!Visual) { return; }

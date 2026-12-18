@@ -22,6 +22,7 @@ public:
 	static constexpr ECollisionChannel CollisionChannel = ECC_GameTraceChannel1;
 	void Configure(UStaticMeshComponent* NewVisual, USphereComponent* NewCollider, float NewVisualRadius, const FLinearColor& Color);
 	void SetEmitter(bool bEnabled);
+	void SetRallyCharge(float Alpha);
 	void SetPersonalColor(FLinearColor Color) { PersonalColor = Color; UpdateVisual(); }
 	void SetFadeInSeconds(float Seconds);
 	void ShowFormingShield(float Progress);
