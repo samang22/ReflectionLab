@@ -5,6 +5,7 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileSpecialComponent.h"
 #include "Combat/RLProjectileRallyComponent.h"
+#include "Components/SphereComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Player/RLPlayerCharacter.h"
@@ -119,6 +120,9 @@ bool URLProjectileContactComponent::ShouldIgnoreActor(const AActor* OtherActor) 
 	}
 
 	const APawn* ProjectileInstigator = Projectile->GetInstigator();
+	// An escort can also initiate an overlap while the focus pulse pushes it across the return.
+	if (Projectile->IsBossRallyShot() && Projectile->IsReflected() &&
+		Projectile->GetCollisionSphere()->GetMoveIgnoreActors().Contains(OtherActor)) { return true; }
 	const bool bFiredByTurret = !Projectile->IsReflected() && Cast<ARLFixedTurret>(Projectile->GetOwner()) != nullptr;
 	return (bFiredByTurret || (ProjectileInstigator &&
 		ProjectileInstigator->IsA<ARLEnemyCharacter>())) &&

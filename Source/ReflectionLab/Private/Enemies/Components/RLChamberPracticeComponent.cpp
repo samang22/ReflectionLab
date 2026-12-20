@@ -8,6 +8,7 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/TextRenderComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -239,15 +240,19 @@ ARLProjectile* URLChamberPracticeComponent::GetLiveShot() const
 
 void URLChamberPracticeComponent::OnRallyParry(ARLProjectile& Shot, APawn& Player)
 {
-	if (bInDuel || Role != ERole::Rally || !bBarrierLocked || RallyPhase != ERallyPhase::Incoming ||
+	if (Role != ERole::Rally || !bBarrierLocked || RallyPhase != ERallyPhase::Incoming ||
 		GetLiveShot() != &Shot || !Player.IsPlayerControlled()) { return; }
-	bInDuel = true;
 	TArray<TWeakObjectPtr<ARLEnemyCharacter>> Active;
 	for (const auto& Entry : Escorts)
 	{
 		auto* Enemy = Entry.Enemy.Get();
-		if (Enemy && Enemy->IsPoolActive() && Enemy->GetPoolActivationSerial() == Entry.Serial) { Active.Add(Enemy); }
+		if (!Enemy || !Enemy->IsPoolActive() || Enemy->GetPoolActivationSerial() != Entry.Serial) { continue; }
+		// Each ownership change clears movement ignores. Keep the duel lane clear on every return.
+		Shot.GetCollisionSphere()->IgnoreActorWhenMoving(Enemy, true);
+		if (!bInDuel) { Active.Add(Enemy); }
 	}
+	if (bInDuel) { return; }
+	bInDuel = true;
 	if (Focus.IsValid()) { Focus->DestroyComponent(); }
 	auto* Effect = NewObject<URLRallyFocusComponent>(&Player);
 	Focus = Effect;

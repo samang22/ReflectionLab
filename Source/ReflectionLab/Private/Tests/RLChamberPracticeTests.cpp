@@ -5,6 +5,7 @@
 #include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/TextRenderComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Data/RLEnemyCombatRow.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
@@ -572,6 +573,9 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	for (int32 Hit = 1; Hit <= 6; ++Hit)
 	{
 		TestTrue(TEXT("Successor shot reflected"), InheritedShot->Reflect(Player, Player, FVector::ForwardVector, {}));
+		TestTrue(TEXT("Each return bypasses escort shields"), InheritedShot->GetCollisionSphere()->GetMoveIgnoreActors().Contains(Squad[2]));
+		InheritedShot->GetContactComponent()->ResolveProjectileContact(Squad[2]);
+		TestTrue(TEXT("Escort overlap preserves the live rally"), InheritedShot->IsPoolActive() && !InheritedShot->IsFadingOut());
 		InheritedShot->GetContactComponent()->ResolveProjectileContact(Squad[1]);
 		TestEqual(TEXT("Only sixth hit opens successor"), Squad[1]->IsShieldEmitterActive(), Hit < 6);
 		if (Hit < 6)
