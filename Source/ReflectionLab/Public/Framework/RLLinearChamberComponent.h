@@ -238,6 +238,9 @@ private:
 	float NextSpecial = 0;
 	float NextPartVolley = 0;
 	int32 NextPartIndex = 0;
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	friend struct FRLLabTuning;
+#endif
 	UPROPERTY() TSubclassOf<ARLProjectile> ProjectileClass;
 	UPROPERTY() TObjectPtr<URLProjectileDefinitionDataAsset> NormalShot;
 	UPROPERTY() TObjectPtr<URLProjectileDefinitionDataAsset> ExplosiveShot;

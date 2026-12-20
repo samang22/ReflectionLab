@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLRingAttackPoolSubsystem.h"
@@ -369,7 +370,11 @@ void URLEnemyAttackComponent::BeginBurst()
 		QueueBurst(0.12f);
 		return;
 	}
-	Cadence.BeginInterval(BurstStart, FRLEnemyAttackVariation::SampleInterval(AttackInterval / (SupportAttackRate * CleanupAttackRate),
+	float Interval = AttackInterval / (SupportAttackRate * CleanupAttackRate);
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	Interval *= FRLLabTuning::Scale(GetWorld(), FRLLabTuning::EnemyDelay);
+#endif
+	Cadence.BeginInterval(BurstStart, FRLEnemyAttackVariation::SampleInterval(Interval,
 		UsesAttackVariation() ? AttackVariation.AttackIntervalJitterRatio : 0.0f, 0.1f));
 	if (Cadence.HasChamberBurst() && OnAlternateAttack.IsBound() && OnAlternateAttack.Execute())
 	{
@@ -677,6 +682,13 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 			{
 				Projectile->SetProjectileSpeed(SpeedOverride, SpawnTransform.GetUnitAxis(EAxis::X));
 			}
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+			const float Factor = FRLLabTuning::Scale(GetWorld(), FRLLabTuning::ShotSpeed);
+			if (Factor != 1.f && Projectile->IsPoolActive() && ProjectileDefinition->Behavior == ERLProjectileBehavior::Normal)
+			{
+				Projectile->SetProjectileSpeed(Projectile->GetTravelSpeed() * Factor, Projectile->GetVelocity());
+			}
+#endif
 			PlayLaunchSound(ProjectileDefinition, SpawnTransform.GetLocation());
 		}
 		return Projectile != nullptr;

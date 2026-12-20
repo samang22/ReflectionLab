@@ -1,6 +1,6 @@
 #include "Framework/PlayerController/RLPlayerController.h"
 
-#if WITH_EDITOR
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/IInputProcessor.h"
@@ -62,7 +62,7 @@ public:
 	bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Event) override
 	{
 		const FKey Key = Event.GetKey();
-		if (Key != EKeys::P && Key != EKeys::F1 && Key != EKeys::F5 && Key != EKeys::F6 &&
+		if (Key != EKeys::F2 && Key != EKeys::P && Key != EKeys::F1 && Key != EKeys::F5 && Key != EKeys::F6 &&
 			Key != EKeys::F7 && Key != EKeys::F8) { return false; }
 		if (Event.IsControlDown() || Event.IsAltDown() || Event.IsCommandDown() || !Viewport.IsValid()) { return false; }
 		const auto View = Viewport->GetGameViewportWidget();
@@ -73,7 +73,11 @@ public:
 			if (!Event.IsRepeat()) { FPlayWorldCommands::GlobalPlayWorldActions->TryExecuteAction(FPlayWorldCommands::Get().PossessEjectPlayer.ToSharedRef()); }
 			return true;
 		}
-		if (!Event.IsRepeat()) { Execute(Key); }
+		if (!Event.IsRepeat())
+		{
+			if (Key == EKeys::F2) { Owner->ToggleLab(); }
+			else { Execute(Key); }
+		}
 		return true;
 	}
 
@@ -107,7 +111,7 @@ private:
 
 	FText Label(FKey Key) const
 	{
-		if (Key == EKeys::F1) { return FText::AsCultureInvariant(bOpen ? TEXT("[F1]  DEVELOPER TOOLS   -") : TEXT("[F1]  DEVELOPER TOOLS   +")); }
+		if (Key == EKeys::F1) { return FText::AsCultureInvariant(bOpen ? TEXT("[F1]  DEVELOPER TOOLS   -") : TEXT("[F1] Tools     [F2] Tuning")); }
 		if (Key == EKeys::P) { return FText::AsCultureInvariant(Player() && Player()->IsInvincibilityEnabled() ? TEXT("[P]    INVINCIBLE    ON") : TEXT("[P]    INVINCIBLE    OFF")); }
 		if (Key == EKeys::F5) { return FText::AsCultureInvariant(TEXT("[F5]  Restart wave")); }
 		if (Key == EKeys::F6) { return FText::AsCultureInvariant(TEXT("[F6]  Clear wave")); }

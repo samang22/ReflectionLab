@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Framework/PlayerController/RLPlayerController.h"
+#include "Framework/PlayerController/RLLabTuning.h"
 #include "Framework/RLTutorialFlowComponent.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -69,7 +70,7 @@ void ARLPlayerController::PlayerTick(float DeltaTime)
 void ARLPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
-#if WITH_EDITOR
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
 	if (IsLocalController() && GetWorld()->WorldType == EWorldType::PIE) { InstallPIETools(); }
 #endif
 
@@ -127,8 +128,12 @@ void ARLPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (PauseMenuWidget) { PauseMenuWidget->RemoveFromParent(); }
 	bPauseMenuVisible = false;
-#if WITH_EDITOR
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
 	RemovePIETools();
+#endif
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	CloseLab();
+	LabTuning.Reset();
 #endif
 	Super::EndPlay(EndPlayReason);
 }
@@ -283,6 +288,19 @@ void ARLPlayerController::OnUnPossess()
 	{
 		PlayerHealthWidget->BindToPlayer(nullptr);
 	}
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	CloseLab();
+	if (LabTuning)
+	{
+		LabTuning->ClearShot();
+		if (auto* Hero = Cast<ARLPlayerCharacter>(GetPawn()); Hero && !Hero->IsActorBeingDestroyed() && LabTuning->HasAppliedTo(Hero))
+		{
+			LabTuning->Reset();
+			LabTuning->Apply(*Hero);
+		}
+		LabTuning.Reset();
+	}
+#endif
 	Super::OnUnPossess();
 }
 
@@ -362,6 +380,9 @@ void ARLPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	if (!InputComponent) { return; }
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	InputComponent->BindKey(EKeys::F2, IE_Pressed, this, &ThisClass::ToggleLab);
+#endif
 	FInputKeyBinding& PauseBinding = InputComponent->BindKey(
 		EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	PauseBinding.bExecuteWhenPaused = true;

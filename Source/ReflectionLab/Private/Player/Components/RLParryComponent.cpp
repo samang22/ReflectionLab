@@ -1,4 +1,5 @@
 #include "Player/Components/RLParryComponent.h"
+#include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
@@ -101,6 +102,16 @@ void URLParryComponent::Configure(const URLPlayerStatsDataAsset* PlayerStatsData
 			180.0f);
 	}
 	if (RewardComponent) { RewardComponent->ApplyModifiers(NewStats); }
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	if (const auto* Lab = FRLLabTuning::Find(GetWorld()))
+	{
+		NewStats.ReflectionRange *= Lab->Get(FRLLabTuning::Range) / 100.f;
+		NewStats.PerfectParryOuterBandWidth = FMath::Min(NewStats.PerfectParryOuterBandWidth, NewStats.ReflectionRange);
+		NewStats.ReflectionCooldown *= Lab->Get(FRLLabTuning::ParryDelay) / 100.f;
+		NewStats.SuccessfulParryCooldown *= Lab->Get(FRLLabTuning::ParryDelay) / 100.f;
+		BatStrikeDamage *= Lab->Get(FRLLabTuning::Bat) / 100.f;
+	}
+#endif
 	Stats = NewStats;
 	OnStateChanged.Broadcast();
 }

@@ -1,4 +1,5 @@
 #include "Player/Components/RLDodgeRollComponent.h"
+#include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -50,7 +51,11 @@ bool URLDodgeRollComponent::TryStartRoll(const FVector& Direction)
 		UE_LOG(LogTemp, Warning, TEXT("Roll requires a root-motion montage and root-motion extraction in its AnimInstance."));
 		return false;
 	}
-	if (Character->PlayAnimMontage(RollMontage, Tuning->RollPlayRate) <= 0.0f)
+	float Rate = Tuning->RollPlayRate;
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	Rate *= FRLLabTuning::Scale(GetWorld(), FRLLabTuning::RollRate);
+#endif
+	if (Character->PlayAnimMontage(RollMontage, Rate) <= 0.0f)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Roll montage could not be played."));
 		return false;
@@ -58,6 +63,9 @@ bool URLDodgeRollComponent::TryStartRoll(const FVector& Direction)
 	RollingCharacter = Character;
 	ActiveRollMontage = RollMontage;
 	ActiveRollCooldown = Tuning->RollCooldown;
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	ActiveRollCooldown *= FRLLabTuning::Scale(GetWorld(), FRLLabTuning::RollDelay);
+#endif
 	bPerfectDodgeRewarded = false;
 	bRolling = true;
 	bPreviousUseControllerDesiredRotation = Movement->bUseControllerDesiredRotation;

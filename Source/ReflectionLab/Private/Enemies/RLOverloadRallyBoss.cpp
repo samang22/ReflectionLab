@@ -1,4 +1,5 @@
 #include "Enemies/RLOverloadRallyBoss.h"
+#include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectileVisualComponent.h"
@@ -118,7 +119,11 @@ void ARLOverloadRallyBoss::EnterExposed()
 	StaggerEndHealth = FMath::Max(0.f, HealthComponent->GetCurrentHealth() - HealthComponent->GetMaxHealth() * 0.25f);
 	ShieldComponent->BreakBarrier(GetActorForwardVector());
 	StaggerPresentation->StartStagger();
-	NextActionTime = GetWorld()->GetTimeSeconds() + ExposedSeconds;
+	double Duration = ExposedSeconds;
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	Duration *= FRLLabTuning::Scale(GetWorld(), FRLLabTuning::Exposure);
+#endif
+	NextActionTime = GetWorld()->GetTimeSeconds() + Duration;
 }
 
 void ARLOverloadRallyBoss::FadeOrdinaryRing()

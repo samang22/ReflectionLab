@@ -1,4 +1,5 @@
 #include "Player/RLPlayerCharacter.h"
+#include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -209,6 +210,9 @@ float ARLPlayerCharacter::TakeDamage(
 		return 0.0f;
 	}
 
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	DamageAmount *= FRLLabTuning::Scale(GetWorld(), FRLLabTuning::Incoming);
+#endif
 	const float AppliedDamage = Super::TakeDamage(
 		DamageAmount,
 		DamageEvent,

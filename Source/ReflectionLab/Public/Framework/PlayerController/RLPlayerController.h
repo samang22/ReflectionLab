@@ -51,6 +51,14 @@ private:
 	void InstallPIETools();
 	void RemovePIETools();
 #endif
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	friend struct FRLLabTuning;
+	friend class SRLLabPanel;
+	TSharedPtr<FRLLabTuning> LabTuning;
+	TSharedPtr<SWidget> LabPanel;
+	void ToggleLab();
+	void CloseLab();
+#endif
 	void OpenPauseMenu();
 	void RestoreModalInputMode();
 	bool PreparePauseMenuTravel();
