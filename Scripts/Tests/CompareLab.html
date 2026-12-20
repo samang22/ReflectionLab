@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflection Lab · 화면 비교</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151c;color:#ecf4fa;font:15px/1.55 system-ui,sans-serif}
+main{max-width:1680px;margin:auto;padding:3vw}header,nav,footer,label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:26px;margin:0 auto 0 0}small{color:#80e6d8;font-weight:bold;letter-spacing:.12em}
+p,output{color:#aec1cf}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:22px 0}
+article{border:1px solid #394757;background:#1b232f;border-radius:12px;overflow:hidden}
+label{padding:14px;color:#8af1df;font-size:18px}input{min-width:0;max-width:100%}
+figure{margin:0;background:#070b10;display:grid;place-items:center;aspect-ratio:16/9}
+figure>*{width:100%;height:100%;object-fit:contain;min-height:0}figure{grid-template-rows:minmax(0,1fr)}
+output{display:block;padding:10px 16px;overflow-wrap:anywhere}
+button,select,input::file-selector-button{background:#283648;color:#ecf4fa;border:1px solid #50657a;border-radius:6px;padding:8px 14px;cursor:pointer}
+button:hover,input::file-selector-button:hover{background:#425770}
+input[type=range]{accent-color:#80e6d8;flex:1}
+textarea{display:block;margin:20px 0 12px;background:#1b232f;color:white;padding:12px;width:100%;border:1px solid #394757;border-radius:8px;font:inherit}
+#save{margin-left:auto;background:#80e6d8;color:#102421;font-weight:bold}section.single{grid-template-columns:1fr}
+@media(max-width:720px){section{grid-template-columns:1fr}}
+</style>
+<main>
+<small>REFLECTION LAB　/　PLAYTEST</small>
+<header><h1>화면 비교</h1><button data-mode="both">나란히</button><button data-mode="A">A만 보기</button><button data-mode="B">B만 보기</button></header>
+<p>두 칸에 이미지나 영상을 놓으세요. 파일은 이 기기에서만 열립니다. 영상은 짧은 쪽의 길이에 맞춰 함께 재생합니다.</p>
+<section></section>
+<nav><button id="play">함께 재생</button><button id="pause">정지</button><input id="seek" type="range" aria-label="재생 위치" min="0" max="0" step=".01" value="0"><span id="time">0.00 s</span><select id="rate" aria-label="재생 속도"><option>1</option><option>0.5</option><option>0.25</option></select>배속</nav>
+<textarea id="note" rows="3" aria-label="관찰 기록" placeholder="같은 조건 / 바꾼 변수 / 달라진 플레이 / 선택 이유와 남은 의문"></textarea>
+<footer>판단<select id="choice"><option>보류</option><option>A</option><option>B</option><option>둘 다 기각</option></select><button id="save">비교 기록 저장</button></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const grid = document.querySelector('section'), clips = {}, names = {}, urls = {};
+const videos = () => Object.values(clips).filter(v => v.tagName === 'VIDEO');
+let running = false;
+function stop(){
+  running = false;
+  videos().forEach(v => v.pause());
+}
+function seek(t){
+  videos().forEach(v => { if(v.readyState) v.currentTime = t; });
+  $('seek').value = t;
+  $('time').textContent = Number(t).toFixed(2)+' s';
+}
+function duration(){
+  const lengths = videos().map(v => v.duration).filter(Number.isFinite);
+  $('seek').max = lengths.length ? Math.min(...lengths) : 0;
+}
+for(const key of ['A','B']){
+  const slot = document.createElement('article');
+  slot.id = key;
+  slot.innerHTML = '<label>'+key+'<input type="file" accept="image/*,video/*"></label><figure>파일을 여기에 놓기</figure><output>선택 대기 중</output>';
+  grid.append(slot);
+  function load(file){
+    if(!file || !/^(image|video)\//.test(file.type)) return;
+    stop();
+    if(urls[key]) URL.revokeObjectURL(urls[key]);
+    const video = file.type.startsWith('video');
+    const el = document.createElement(video ? 'video' : 'img');
+    const info = slot.querySelector('output');
+    clips[key] = el;
+    names[key] = file.name;
+    info.textContent = file.name;
+    el.onerror = () => info.textContent = '브라우저에서 열 수 없는 파일입니다.';
+    if(video){
+      el.muted = true;
+      el.onloadedmetadata = duration;
+      el.onended = stop;
+    }else el.alt = file.name;
+    el.src = urls[key] = URL.createObjectURL(file);
+    slot.querySelector('figure').replaceChildren(el);
+    duration(); seek(0);
+  }
+  slot.querySelector('input').onchange = e => load(e.target.files[0]);
+  slot.ondragover = e => e.preventDefault();
+  slot.ondrop = e => { e.preventDefault(); load(e.dataTransfer.files[0]); };
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  const mode = b.dataset.mode;
+  grid.classList.toggle('single',mode !== 'both');
+  for(const slot of grid.children) slot.hidden = mode !== 'both' && mode !== slot.id;
+});
+$('play').onclick = async () => {
+  const vs = videos();
+  if(!vs.length || running || vs.some(v => !v.readyState)) return;
+  seek(+$('seek').value >= +$('seek').max ? 0 : +$('seek').value);
+  running = true;
+  try { await Promise.all(vs.map(v => { v.playbackRate = +$('rate').value; return v.play(); })); }
+  catch { stop(); return; }
+};
+function update(){
+  if(running){
+    const t = videos()[0].currentTime;
+    $('seek').value = t;
+    $('time').textContent = t.toFixed(2)+' s';
+    if(t >= +$('seek').max) stop();
+  }
+  requestAnimationFrame(update);
+}
+update();
+$('rate').onchange = () => videos().forEach(v => v.playbackRate = +$('rate').value);
+$('pause').onclick = stop;
+$('seek').oninput = () => {stop();seek(+$('seek').value);};
+$('save').onclick = () => {
+  const data = {files:names,seconds:+$('seek').value,choice:$('choice').value,notes:$('note').value};
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download = 'ReflectionLab-comparison.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href),1000);
+};
+</script>
+</html>
