@@ -32,10 +32,32 @@ public:
 	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile) override;
 
 protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
 	virtual void Die() override;
 	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const override;
 
 private:
+	// Rigid pieces share the existing capsule, dodge trajectory and combat clock.
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Impact Tester")
+	TMap<FName, TObjectPtr<class UStaticMesh>> ImpactMeshes;
+	UPROPERTY()
+	TObjectPtr<class USceneComponent> ImpactRoot;
+	UPROPERTY()
+	TArray<TObjectPtr<class UStaticMeshComponent>> ImpactParts;
+	void CreateImpactRig();
+	void BindImpactRig();
+	void PoseImpactRig(float DeltaSeconds, float Now);
+	void Punch(float Strength);
+	FTransform RestBody;
+	float StrikeAge = 1.f;
+	float StrikeForce = 0.f;
+	float StrikeSide = -1.f;
+	float Fall = 0.f;
+	float Flinch = 0.f;
+	float Gait = 0.f;
+	bool bImpactReady = false;
+
 	TWeakObjectPtr<class URLRallyFocusComponent> Focus;
 	enum class EPhase : uint8 { Inactive, Combat, Charging, OpeningShot, Rally, Exposed, Recovery };
 	enum class EAttack : uint8 { Strafe, Slam, Dash, Fan, Rings, Combo };

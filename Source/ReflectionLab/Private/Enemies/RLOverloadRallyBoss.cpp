@@ -20,12 +20,14 @@
 #include "Enemies/Components/RLExplosiveBossPresentationComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Misc/ScopeExit.h"
 #include "Kismet/GameplayStatics.h"
 
 ARLOverloadRallyBoss::ARLOverloadRallyBoss()
 {
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	LaneMesh = Cube.Object;
+	CreateImpactRig();
 	Evasion = CreateDefaultSubobject<URLProjectileEvasionComponent>(TEXT("ProjectileEvasion"));
 	StaggerPresentation = CreateDefaultSubobject<URLExplosiveBossPresentationComponent>(TEXT("RallyStaggerPresentation"));
 }
@@ -33,11 +35,15 @@ ARLOverloadRallyBoss::ARLOverloadRallyBoss()
 void ARLOverloadRallyBoss::StartRallyEncounter(URLProjectileDefinitionDataAsset* Definition)
 {
 	StopRallyEncounter();
+	StrikeAge = 1.f;
+	StrikeSide = -1.f;
+	Fall = Flinch = Gait = 0.f;
 	RallyDefinition = Definition;
 	SetTutorialCombatControlled(true);
 	SetTutorialMovementLocked(true);
 	ShieldComponent->SetFadeInSeconds(StaggerPresentation->GetShieldFadeInSeconds());
 	BeginOrdinaryCombat(0.65f);
+	PoseImpactRig(0.f, GetWorld()->GetTimeSeconds());
 }
 
 void ARLOverloadRallyBoss::OnRallyParry(ARLProjectile& Shot, APawn& Player)
@@ -140,6 +146,7 @@ float ARLOverloadRallyBoss::TakeBatHit(float DamageAmount, APawn* Attacker)
 	if (!IsExposed() || !FMath::IsFinite(DamageAmount)) { return 0.f; }
 	const float Remaining = HealthComponent->GetCurrentHealth() - StaggerEndHealth;
 	const float Applied = Super::TakeBatHit(FMath::Min(Remaining, DamageAmount), Attacker);
+	if (Applied > 0.f) { Flinch = 1.f; }
 	if (Applied > 0.f && IsExposed() && IsPoolActive() && HealthComponent->GetCurrentHealth() <= StaggerEndHealth + KINDA_SMALL_NUMBER)
 	{
 		BeginRecovery();
@@ -273,6 +280,7 @@ void ARLOverloadRallyBoss::FireVolley(const FVector& Direction, int32 Count, flo
 			Shot->InitializeFromDefinition(RallyDefinition, nullptr, false);
 		}
 	}
+	Punch(0.55f);
 	AttackComponent->PlayLaunchSound(RallyDefinition, GetActorLocation());
 }
 
@@ -454,6 +462,7 @@ void ARLOverloadRallyBoss::UpdateOrdinaryCombat(APawn& Player, float Now)
 			break;
 		}
 		ClearCues();
+		Punch(1.25f);
 		AttackComponent->PlayLaunchSound(RallyDefinition, GetActorLocation());
 		if (Offset.Size2D() <= 320. && Aim.Dot(PendingDirection) >= .5)
 		{
@@ -476,6 +485,7 @@ void ARLOverloadRallyBoss::UpdateOrdinaryCombat(APawn& Player, float Now)
 		}
 		else if (PatternStep == 1)
 		{
+			Punch(1.f);
 			if (auto* Ring = PrepareScriptedRingAttack())
 			{
 				if (Ring->StartAttackAtSpeed(1.1f)) { OrdinaryRings.Add(Ring); }
@@ -630,6 +640,7 @@ void ARLOverloadRallyBoss::UpdateCounter(ARLProjectile& Shot, APawn& Player, flo
 	const float Speed = PendingSpeed;
 	ClearCues();
 	if (!Shot.ReturnFromBossRally(*this, Direction, Speed)) { Shot.ReturnToPool(); return; }
+	Punch(bPower ? 1.25f : 1.f);
 	if (bPower && Shot.IsPoolActive() && !Shot.IsReflected())
 	{
 		auto* BallMesh = Shot.GetVisualMesh();
@@ -651,6 +662,11 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (Phase == EPhase::Inactive || !IsPoolActive() || IsSpawning()) { return; }
+	// Sample the pose after movement and any release, including early-return phases.
+	ON_SCOPE_EXIT
+	{
+		if (IsPoolActive() && Phase != EPhase::Inactive) { PoseImpactRig(DeltaSeconds, GetWorld()->GetTimeSeconds()); }
+	};
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (IsExposed())
 	{
@@ -689,6 +705,7 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 			if (Now < NextActionTime) { return; }
 			Phase = EPhase::OpeningShot;
 			ClearCues();
+			Punch(1.f);
 			RallyShot->ReleaseBossRallyShot(Direction, OpeningSpeed);
 			AttackComponent->PlayLaunchSound(RallyDefinition, GetActorLocation());
 		}
