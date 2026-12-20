@@ -14,6 +14,8 @@
 #include "Combat/RLProjectileVisualComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLEnemyMovementComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Engine/World.h"
@@ -92,7 +94,7 @@ bool URLChamberPracticeComponent::StartRally(ARLEnemyCharacter& Enemy, URLProjec
 bool URLChamberPracticeComponent::StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies,
 	URLProjectileDefinitionDataAsset* Definition, bool bAdvanced)
 {
-	// Only the lead spawn duels. Escorts keep their normal movement and barriers.
+	// Two strafers, two rear flankers, then ordinary shooters. Only the leader duels.
 	if (Enemies.IsEmpty() || !Enemies[0] || !StartRally(*Enemies[0], Definition, bAdvanced)) { return false; }
 	auto* Practice = Enemies[0]->FindComponentByClass<URLChamberPracticeComponent>();
 	for (int32 Index = 1; Index < Enemies.Num(); ++Index)
@@ -100,6 +102,7 @@ bool URLChamberPracticeComponent::StartRallyGroup(TArrayView<ARLEnemyCharacter*>
 		Practice->Escorts.Add(FEscort{Enemies[Index], Enemies[Index]->GetPoolActivationSerial()});
 		auto* Attack = Enemies[Index]->FindComponentByClass<URLEnemyAttackComponent>();
 		Attack->SetChamberBurst(1, 0.1f);
+		if (Index <= 2) { Enemies[Index]->FindComponentByClass<URLEnemyMovementComponent>()->EnablePracticeStrafe(); }
 		if (bAdvanced && Index == 1) { Attack->EnableBankRings(); }
 	}
 	return true;
@@ -144,7 +147,8 @@ void URLChamberPracticeComponent::OnDefeated()
 	}
 	if (Survivors.IsEmpty()) { return; }
 
-	if (auto* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Player)
 	{
 		if (auto* Old = Focus.Get()) { Old->DestroyComponent(); }
 		Focus.Reset();
@@ -164,16 +168,20 @@ void URLChamberPracticeComponent::OnDefeated()
 	{
 		Next = Candidate->FindComponentByClass<URLChamberPracticeComponent>();
 		Next->bSuccessor = true;
-		Next->NextActionTime += 1.5;
+		// Leave the entire transfer volley clear before the successor starts a duel.
+		Next->NextActionTime += URLRallyFocusComponent::TransferCharge +
+			FMath::Max(0, Survivors.Num() - 2) * URLEnemyAttackComponent::FEscortCounters::ShotGap;
 	}
-	int32 Order = 0;
+	const auto Group = MakeShared<URLEnemyAttackComponent::FEscortCounters>();
+	Group->Limit = bAdvancedRally ? 3 : 2;
 	for (const auto& Weak : Survivors)
 	{
 		auto* Enemy = Weak.Get();
 		if (Next && Enemy == Candidate) { continue; }
 		if (Next) { Next->Escorts.Add(FEscort{Enemy, Enemy->GetPoolActivationSerial()}); }
-		Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(OverchargeMagenta);
-		Enemy->FindComponentByClass<URLEnemyAttackComponent>()->EnableOvercharge(Order++);
+		auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>();
+		Attack->EnableOvercharge(Group->Shooters++, Group);
+		if (!Player) { Attack->ShowOvercharge(); }
 	}
 }
 
@@ -285,7 +293,7 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 
 	if (&Projectile != GetLiveShot()) { return false; }
 	if (RallyPhase != ERallyPhase::Incoming) { return true; }
-	const int32 CounterCount = bAdvancedRally ? UE_ARRAY_COUNT(Beats) : 2;
+	const int32 CounterCount = UE_ARRAY_COUNT(Beats);
 	if (++Returns > CounterCount + (bSuccessor ? 1 : 0))
 	{
 		bInDuel = false;
@@ -302,7 +310,26 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 	bRetryCounter = false;
 	RallyPhase = ERallyPhase::HeldReturn;
 	bWarningEmphasized = false;
-	NextActionTime = GetWorld()->GetTimeSeconds() + Beats[CounterStage - 1].Delay;
+	const auto& Beat = Beats[CounterStage - 1];
+	const double Now = GetWorld()->GetTimeSeconds();
+	double Delay = Beat.bDelayed ? FMath::FRandRange(.55f, .85f) : Beat.Delay;
+	const bool bSidestep = bAdvancedRally && (bSuccessor || Returns % 2 == 0);
+	const auto* Target = UGameplayStatics::GetPlayerPawn(this, 0);
+	const FVector Offset = Target ? Target->GetActorLocation() - Enemy->GetActorLocation() : FVector::ZeroVector;
+	const FVector Forward = Offset.GetSafeNormal2D();
+	const double Duration = bSidestep ? .36 : FMath::Min(.24, Delay);
+	if (bSidestep)
+	{
+		const int32 Pair = bSuccessor ? Returns - 1 : Returns / 2 - 1;
+		StepVelocity = FVector::CrossProduct(FVector::UpVector, Forward) * ((Pair % 2 ? -1. : 1.) * (bSuccessor ? 600. : 500.) / Duration);
+		Delay = FMath::Max(Delay, Duration + .15);
+	}
+	else
+	{
+		StepVelocity = Forward * (FMath::Clamp(Offset.Size2D() - 780., 0., 190.) / Duration);
+	}
+	StepEnd = Now + Duration;
+	NextActionTime = Now + Delay;
 	const float Progress = static_cast<float>(Returns - 1) / (CounterCount - 1 + (bSuccessor ? 1 : 0));
 	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(
 		FMath::Lerp(FLinearColor(1.f, 0.04f, 0.45f), FLinearColor(1.f, 0.15f, 0.01f), Progress));
@@ -317,6 +344,7 @@ void URLChamberPracticeComponent::OpenBarrier(const FVector& Incoming)
 	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->BreakBarrier(Incoming);
 	if (Role == ERole::Rally)
 	{
+		Enemy->GetCharacterMovement()->StopMovementImmediately();
 		if (auto* Ring = Enemy->PrepareScriptedRingAttack())
 		{
 			BreakRing = Ring;
@@ -328,6 +356,52 @@ void URLChamberPracticeComponent::OpenBarrier(const FVector& Incoming)
 	UpdateMarker(GetProjectileIcon(), OpenCyan);
 	UE_LOG(LogTemp, Display, TEXT("[ChamberPractice] %s opened the practice barrier on %s."),
 		Role == ERole::Rally ? TEXT("Rally") : TEXT("Cross return"), *Enemy->GetName());
+}
+
+void URLChamberPracticeComponent::AdvanceFormation(ARLEnemyCharacter& Enemy, APawn& Player, float Dt, double Now)
+{
+	if (Dt <= 0.f) { return; }
+	const FVector Start = Enemy.GetActorLocation();
+	const FVector ToPlayer = Player.GetActorLocation() - Start;
+	const FVector Forward = ToPlayer.GetSafeNormal2D();
+	if (RallyPhase == ERallyPhase::Charging && ToPlayer.Size2D() < 780.)
+	{
+		Enemy.AddActorWorldOffset(-Forward * FMath::Min(780. - ToPlayer.Size2D(), 2100. * Dt), true);
+	}
+	else if (RallyPhase == ERallyPhase::HeldReturn && GetLiveShot())
+	{
+		const double Step = FMath::Clamp(StepEnd - Now + Dt, 0., double(Dt));
+		FVector Delta = StepVelocity * Step;
+		const double Excess = Delta.Dot(Forward) - FMath::Max(0., ToPlayer.Size2D() - 780.);
+		if (Excess > 0.) { Delta -= Forward * Excess; }
+		Enemy.AddActorWorldOffset(Delta, true);
+	}
+	else if (RallyPhase == ERallyPhase::Ready && !Focus.IsValid())
+	{
+		Enemy.AddActorWorldOffset(Forward * FMath::Clamp(ToPlayer.Size2D() - 1100., 0., 340. * Dt), true);
+	}
+	Enemy.GetCharacterMovement()->Velocity = (Enemy.GetActorLocation() - Start) / Dt;
+	if (RallyPhase == ERallyPhase::Charging || RallyPhase == ERallyPhase::HeldReturn)
+	{
+		if (auto* Shot = GetLiveShot())
+		{
+			const FVector Aim = Player.GetActorLocation() - Enemy.GetActorLocation();
+			Shot->SetActorLocation(Enemy.GetActorLocation() + Aim.GetSafeNormal2D() *
+				FMath::Min(Enemy.GetSimpleCollisionRadius() + 28., Aim.Size2D() * .9));
+		}
+	}
+	if (bInDuel || Focus.IsValid()) { return; }
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Forward);
+	for (int32 I = 2; I < FMath::Min(4, Escorts.Num()); ++I)
+	{
+		const auto& Entry = Escorts[I];
+		auto* Guard = Entry.Enemy.Get();
+		if (!Guard || !Guard->IsPoolActive() || Guard->GetPoolActivationSerial() != Entry.Serial ||
+			Guard->IsSpawning() || Guard->FindComponentByClass<URLEnemyMovementComponent>()->IsRepositioning()) { continue; }
+		const FVector Goal = Player.GetActorLocation() + Forward * 420. + Side * (I == 2 ? 680. : -680.);
+		const FVector Path = Goal - Guard->GetActorLocation();
+		Guard->AddActorWorldOffset(Path.GetSafeNormal2D() * FMath::Min(Path.Size2D(), 260. * Dt), true);
+	}
 }
 
 void URLChamberPracticeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
@@ -353,6 +427,7 @@ void URLChamberPracticeComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		SetComponentTickEnabled(false);
 		return;
 	}
+	if (Role == ERole::Rally) { AdvanceFormation(*Enemy, *Player, DeltaTime, Now); }
 	if (RallyPhase == ERallyPhase::HeldReturn)
 	{
 		if (auto* Shot = GetLiveShot())
@@ -383,13 +458,13 @@ void URLChamberPracticeComponent::UpdateRally(ARLEnemyCharacter& Enemy, APawn& P
 	if (!Shot)
 	{
 		// Delay the next rally until the warning and the synchronized shot have finished.
-		const bool bVolley = bInDuel && Focus.IsValid() && Focus->BeginVolley();
+		const double VolleyDuration = bInDuel && Focus.IsValid() ? Focus->BeginVolley() : 0.;
 		bInDuel = false;
 		Returns = 0;
 		CounterStage = FMath::Max(1, CounterStage - 1);
 		bRetryCounter = true;
 		RallyPhase = ERallyPhase::Ready;
-		NextActionTime = Now + PracticeRallyRetryDelay + (bVolley ? 0.8 : 0.);
+		NextActionTime = Now + PracticeRallyRetryDelay + VolleyDuration;
 		Enemy.FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(RallyViolet);
 		return;
 	}
@@ -410,7 +485,7 @@ void URLChamberPracticeComponent::UpdateRally(ARLEnemyCharacter& Enemy, APawn& P
 			const auto& Beat = Beats[CounterStage - 1];
 			const float Speed = Beat.Speed;
 			if (!Shot->ReturnFromBossRally(Enemy, Direction, Speed)) { Shot->ReturnToPool(); return; }
-			if (Beat.bSplit) { FireFlanks(Enemy, Shot->GetActorLocation(), Direction, Speed); }
+			if (bAdvancedRally && Beat.bSplit) { FireFlanks(Enemy, Shot->GetActorLocation(), Direction, Speed); }
 		}
 		Enemy.FindComponentByClass<URLEnemyAttackComponent>()->PlayLaunchSound(RallyDefinition, Shot->GetActorLocation());
 	}

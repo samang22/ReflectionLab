@@ -380,7 +380,7 @@ bool ARLEnemyCharacter::TryAbsorbReflectedProjectile(const FVector& Incoming, co
 bool ARLEnemyCharacter::TryHandleReflectedProjectile(ARLProjectile& Projectile)
 {
 	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>()) { return Practice->HandleProjectile(Projectile); }
-	return false;
+	return AttackComponent->IsOvercharged() && AttackComponent->TryCounterShot(Projectile);
 }
 
 bool ARLEnemyCharacter::GetProjectileOriginTint(FLinearColor& OutTint) const
@@ -536,4 +536,3 @@ void ARLEnemyCharacter::DeactivateForPool()
 	SetActorHiddenInGame(true);
 	SetActorTickEnabled(false);
 }
-

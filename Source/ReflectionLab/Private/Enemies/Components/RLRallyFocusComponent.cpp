@@ -108,10 +108,24 @@ void URLRallyFocusComponent::Transfer(ARLEnemyCharacter& Rival,
 {
 	Started = GetWorld()->GetTimeSeconds();
 	Definition = ShotDefinition;
-	Opponent = &Rival;
+	// Snapshot before the defeated actor returns to the pool.
+	Origin = Rival.GetActorLocation();
+	bTransferring = true;
 	Stun(Survivors);
-	ReleaseAfter(1.5f, true);
-	Discharge();
+	ReleaseAfter(TransferCharge, true);
+	double Furthest = 1.;
+	for (const auto& Entry : Stunned)
+	{
+		if (auto* Enemy = Entry.Resolve()) { Furthest = FMath::Max(Furthest, FVector::Dist2D(Origin, Enemy->GetActorLocation())); }
+	}
+	for (auto& Entry : Stunned)
+	{
+		if (auto* Enemy = Entry.Resolve())
+		{
+			const double Distance = FVector::Dist2D(Origin, Enemy->GetActorLocation());
+			Entry.Arrival = TransferCharge * (.12f + .62f * float(Distance / Furthest));
+		}
+	}
 }
 
 void URLRallyFocusComponent::Stun(TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts)
@@ -126,7 +140,7 @@ void URLRallyFocusComponent::Stun(TConstArrayView<TWeakObjectPtr<ARLEnemyCharact
 		auto& Entry = Stunned.AddDefaulted_GetRef();
 		Entry.Enemy = Enemy;
 		Entry.Serial = Enemy->GetPoolActivationSerial();
-		Entry.Halo = MakeRing(Head, 48.f, 0.14f);
+		if (!bTransferring) { Entry.Halo = MakeRing(Head, 48.f, 0.14f); }
 		Entry.Push = (Enemy->GetActorLocation() - Origin).GetSafeNormal2D() * 150.f;
 		Enemy->FindComponentByClass<URLEnemyMovementComponent>()->SetFacingLocked(true);
 	}
@@ -215,14 +229,24 @@ void URLRallyFocusComponent::TickComponent(float Dt, ELevelTick Type, FActorComp
 	const auto* Player = Cast<ARLPlayerCharacter>(GetOwner());
 	if ((ReleaseAt > 0. && Now >= ReleaseAt) || (Player && Player->IsDead()))
 	{
-		if (bVolley && Player && !Player->IsDead() && Now >= ReleaseAt) { FireVolley(); }
+		if (bVolley && Player && !Player->IsDead() && Now >= ReleaseAt)
+		{
+			const int32 Half = (Stunned.Num() + 1) / 2;
+			FireVolley(bSecondVolley ? Half : 0, bSecondVolley ? Stunned.Num() : Half);
+			if (!bSecondVolley && Stunned.Num() > 1)
+			{
+				bSecondVolley = true;
+				ReleaseAt = Now + 0.4;
+				return;
+			}
+		}
 		DestroyComponent();
 		return;
 	}
 	const float Age = Now - Started;
 	SetKick(Age < 0.18f ? 8.f * FMath::Sin(Age * 70.f) * (1.f - Age / 0.18f) : 0.f);
 	UpdateLighting(Age, Now);
-	UpdateEscorts(Age, Now);
+	UpdateEscorts(Age);
 }
 
 UStaticMeshComponent* URLRallyFocusComponent::MakeBeam(const FVector& From, const FVector& To, float Width, FLinearColor Tint)
@@ -246,11 +270,19 @@ UStaticMeshComponent* URLRallyFocusComponent::MakeBeam(const FVector& From, cons
 	return Beam;
 }
 
-bool URLRallyFocusComponent::BeginVolley()
+double URLRallyFocusComponent::BeginVolley()
 {
-	if (FadeStart >= 0.) { return false; }
+	if (FadeStart >= 0. || !Opponent.IsValid()) { return 0.; }
 	ReleaseAfter(0.8f);
 	VolleyTarget = GetOwner()->GetActorLocation();
+	// Split along the duel axis, even when the whole formation is on one side.
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, (Opponent->GetActorLocation() - VolleyTarget).GetSafeNormal2D());
+	Stunned.Sort([Right](const FStunnedEnemy& A, const FStunnedEnemy& B)
+	{
+		const auto* L = A.Resolve();
+		const auto* R = B.Resolve();
+		return L && (!R || L->GetActorLocation().Dot(Right) < R->GetActorLocation().Dot(Right));
+	});
 	for (auto& Entry : Stunned)
 	{
 		auto* Enemy = Entry.Resolve();
@@ -263,16 +295,18 @@ bool URLRallyFocusComponent::BeginVolley()
 		const float Length = FVector::Dist2D(From, VolleyTarget) + 220.f;
 		Entry.Sight = MakeBeam(From, From + Ray * Length, 5.f, FLinearColor(1.f, 0.015f, 0.004f));
 	}
-	return bVolley;
+	return bVolley ? (Stunned.Num() > 1 ? 1.2 : 0.8) : 0.;
 }
 
-void URLRallyFocusComponent::FireVolley()
+void URLRallyFocusComponent::FireVolley(int32 First, int32 End)
 {
 	auto* Pool = GetWorld()->GetSubsystem<URLProjectilePoolSubsystem>();
 	if (!Pool || !Definition.IsValid() || !Opponent.IsValid() || !Opponent->IsPoolActive() ||
 		Opponent->GetPoolActivationSerial() != OpponentSerial) { return; }
-	for (const auto& Entry : Stunned)
+	for (int32 Index = First; Index < End; ++Index)
 	{
+		auto& Entry = Stunned[Index];
+		if (auto* Sight = Entry.Sight.Get()) { Sight->DestroyComponent(); Entry.Sight.Reset(); }
 		auto* Enemy = Entry.Resolve();
 		if (!Enemy || Enemy->IsSpawning()) { continue; }
 		auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>();
@@ -290,48 +324,77 @@ void URLRallyFocusComponent::FireVolley()
 	}
 }
 
-void URLRallyFocusComponent::Discharge()
+void URLRallyFocusComponent::UpdateTransfer(FStunnedEnemy& Entry, ARLEnemyCharacter& Enemy, float Age)
 {
-	if (Stunned.IsEmpty() || !Opponent.IsValid()) { return; }
-	const FVector Source = Opponent->GetActorLocation();
-	for (auto& Entry : Stunned)
+	constexpr float TailTime = .17f;
+	constexpr int32 Segments = 6;
+	const FVector End = Enemy.GetActorLocation();
+	if (!Entry.bArrived && Age >= Entry.Arrival)
 	{
-		auto* Enemy = Entry.Resolve();
-		if (!Enemy) { continue; }
-		const FVector End = Enemy->GetActorLocation();
-		const FVector Side = FVector::CrossProduct(FVector::UpVector, (End - Source).GetSafeNormal2D());
-		FVector Last = Source;
-		constexpr int32 Segments = 6;
-		for (int32 Index = 1; Index <= Segments; ++Index)
+		Entry.bArrived = true;
+		Enemy.FindComponentByClass<URLEnemyAttackComponent>()->ShowOvercharge();
+		Entry.Halo = MakeRing(End + FVector(0, 0, Enemy.GetSimpleCollisionHalfHeight() + 20.), 48.f, .14f);
+	}
+	if (Age >= Entry.Arrival + TailTime)
+	{
+		if (!Entry.Arcs.IsEmpty()) { ClearArcs(Entry); }
+		return;
+	}
+
+	// Clip the zigzag between a travelling front and its trailing edge.
+	if (Entry.Arcs.IsEmpty()) { Entry.Arcs.SetNum(Segments); }
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, (End - Origin).GetSafeNormal2D());
+	const float Head = Age * Segments / Entry.Arrival;
+	const float Tail = (Age - TailTime) * Segments / Entry.Arrival;
+	FVector Last = Origin;
+	for (int32 I = 0; I < Segments; ++I)
+	{
+		FVector Next = FMath::Lerp(Origin, End, float(I + 1) / Segments);
+		if (I + 1 < Segments) { Next += Side * (I % 2 ? -34.f : 34.f); }
+		auto* Beam = Entry.Arcs[I].Get();
+		const float A = FMath::Clamp(Tail - I, 0.f, 1.f);
+		const float B = FMath::Clamp(Head - I, 0.f, 1.f);
+		if (B > A)
 		{
-			FVector Next = FMath::Lerp(Source, End, float(Index) / Segments);
-			if (Index < Segments) { Next += Side * (Index % 2 ? 34.f : -24.f); }
-			Arcs.Add(MakeBeam(Last, Next, 9.f, FLinearColor(0.54f, 0.06f, 1.f)));
-			Last = Next;
+			const FVector From = FMath::Lerp(Last, Next, A);
+			const FVector To = FMath::Lerp(Last, Next, B);
+			const float Width = 12.f * (1.f - A);
+			if (!Beam)
+			{
+				Beam = MakeBeam(From, To, Width, FLinearColor(.54f, .06f, 1.f));
+				Entry.Arcs[I] = Beam;
+			}
+			else
+			{
+				Beam->SetWorldLocationAndRotation((From + To) * .5, (To - From).Rotation());
+				Beam->SetWorldScale3D(FVector(FVector::Dist(From, To) + Width, Width, Width) / 100.);
+			}
 		}
+		else if (Beam && A >= 1.f) { Beam->DestroyComponent(); Entry.Arcs[I].Reset(); }
+		Last = Next;
 	}
 }
 
-void URLRallyFocusComponent::ClearArcs()
+void URLRallyFocusComponent::ClearArcs(FStunnedEnemy& Entry)
 {
-	for (const auto& Weak : Arcs)
+	for (const auto& Weak : Entry.Arcs)
 	{
 		if (auto* Arc = Weak.Get()) { Arc->DestroyComponent(); }
 	}
-	Arcs.Reset();
+	Entry.Arcs.Reset();
 }
 
-void URLRallyFocusComponent::UpdateEscorts(float Age, double Now)
+void URLRallyFocusComponent::UpdateEscorts(float Age)
 {
-	if (!Arcs.IsEmpty() && Now - FadeStart >= 0.28) { ClearArcs(); }
 	const float Progress = FMath::InterpEaseOut(0.f, 1.f, FMath::Min(Age / 0.18f, 1.f), 2.f);
-	const float Charge = bVolley ? 1.f : FMath::Clamp(Age / 1.25f, 0.f, 1.f);
+	const float Charge = bVolley ? 1.f : FMath::Clamp(Age / (bTransferring ? TransferCharge : 1.25f), 0.f, 1.f);
 	const FVector Target = bVolley ? VolleyTarget : GetOwner()->GetActorLocation();
 	for (auto& Entry : Stunned)
 	{
 		auto* Enemy = Entry.Resolve();
 		if (!Enemy)
 		{
+			ClearArcs(Entry);
 			if (auto* Halo = Entry.Halo.Get()) { Halo->DestroyComponent(); Entry.Halo.Reset(); }
 			if (auto* Sight = Entry.Sight.Get()) { Sight->DestroyComponent(); Entry.Sight.Reset(); }
 			continue;
@@ -342,18 +405,27 @@ void URLRallyFocusComponent::UpdateEscorts(float Age, double Now)
 		}
 		const FVector Aim = (Target - Enemy->GetActorLocation()).GetSafeNormal2D();
 		if (!Aim.IsNearlyZero()) { Enemy->SetActorRotation(Aim.Rotation()); }
+		float Flash = 0.f;
+		if (bTransferring)
+		{
+			UpdateTransfer(Entry, *Enemy, Age);
+			if (!Entry.bArrived) { continue; }
+			Flash = 1.f - FMath::SmoothStep(0.f, .2f, Age - Entry.Arrival);
+		}
 		const FLinearColor Glow = bWon ? FLinearColor(0.45f, 0.08f, 1.f) :
 			FMath::Lerp(FLinearColor(0.58f, 0.055f, 1.f), FLinearColor(1.f, 0.012f, 0.003f), Charge);
 		if (Enemy->IsShieldEmitterActive())
 		{
-			Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(bWon ? 0.f : Charge);
+			Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(bTransferring ?
+				FMath::Clamp((Age - Entry.Arrival) / (TransferCharge - Entry.Arrival), 0.f, 1.f) : (bWon ? 0.f : Charge));
 		}
 		if (auto* Halo = Entry.Halo.Get())
 		{
 			Halo->SetWorldLocationAndRotation(Enemy->GetActorLocation() + FVector(0, 0, Enemy->GetSimpleCollisionHalfHeight() + 20.),
 				FRotator(22.f, Age * 250.f, 0.f));
 			Halo->SetVectorParameterValueOnMaterials(TEXT("ProjectileColor"), FVector(Glow.R, Glow.G, Glow.B));
-			Halo->SetScalarParameterValueOnMaterials(TEXT("EmissiveIntensity"), 5.f + 2.f * FMath::Sin(Age * 22.f));
+			if (bTransferring) { Halo->SetWorldScale3D(FVector(.96f + .6f * Flash, .96f + .6f * Flash, .01f)); }
+			Halo->SetScalarParameterValueOnMaterials(TEXT("EmissiveIntensity"), 5.f + 10.f * Flash + 2.f * FMath::Sin(Age * 22.f));
 		}
 	}
 	PushProgress = Progress;
@@ -363,15 +435,17 @@ void URLRallyFocusComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	SetKick(0.f);
 	ClearLighting();
-	ClearArcs();
 	for (auto& Entry : Stunned)
 	{
+		ClearArcs(Entry);
 		if (auto* Halo = Entry.Halo.Get()) { Halo->DestroyComponent(); }
 		if (auto* Sight = Entry.Sight.Get()) { Sight->DestroyComponent(); }
 		if (auto* Enemy = Entry.Resolve(); Enemy && Reason == EEndPlayReason::Destroyed)
 		{
 			Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
 			Enemy->FindComponentByClass<URLEnemyMovementComponent>()->SetFacingLocked(false);
+			// A slow frame can skip the last arrival.
+			if (bTransferring && !Entry.bArrived) { Enemy->FindComponentByClass<URLEnemyAttackComponent>()->ShowOvercharge(); }
 			// A promoted escort now owns its own movement and firing locks.
 			if (Enemy->FindComponentByClass<URLChamberPracticeComponent>()) { continue; }
 			Enemy->SetTutorialMovementLocked(false);

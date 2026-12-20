@@ -56,6 +56,9 @@ private:
 	bool bRetryCounter = false;
 	TWeakObjectPtr<class ARLExpandingRingAttack> BreakRing;
 	void FireFlanks(ARLEnemyCharacter& Enemy, const FVector& Spawn, const FVector& Direction, float Speed);
+	void AdvanceFormation(ARLEnemyCharacter& Enemy, APawn& Player, float Dt, double Now);
+	FVector StepVelocity = FVector::ZeroVector;
+	double StepEnd = 0.;
 	bool bAdvancedRally = false;
 	bool bSuccessor = false;
 	struct FEscort

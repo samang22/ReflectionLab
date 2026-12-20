@@ -18,9 +18,10 @@ public:
 	void StartImpact();
 	void Start(ARLEnemyCharacter& Rival, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts,
 		class URLProjectileDefinitionDataAsset* ShotDefinition = nullptr);
+	static constexpr float TransferCharge = 1.f;
 	void Transfer(ARLEnemyCharacter& Rival, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Survivors,
 		URLProjectileDefinitionDataAsset* ShotDefinition);
-	bool BeginVolley();
+	double BeginVolley();
 	void ReleaseAfter(float Seconds, bool bSuccess = false);
 
 protected:
@@ -35,19 +36,23 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Halo;
 		TWeakObjectPtr<UStaticMeshComponent> Sight;
 		FVector Push = FVector::ZeroVector;
+		float Arrival = 0.f;
+		bool bArrived = false;
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> Arcs;
 		ARLEnemyCharacter* Resolve() const;
 	};
 	TArray<FStunnedEnemy> Stunned;
-	TArray<TWeakObjectPtr<UStaticMeshComponent>> Arcs;
 	TWeakObjectPtr<class URLProjectileDefinitionDataAsset> Definition;
 	FVector VolleyTarget = FVector::ZeroVector;
 	float PushProgress = 0.f;
 	bool bVolley = false;
-	void UpdateEscorts(float Age, double Now);
+	bool bTransferring = false;
+	bool bSecondVolley = false;
+	void UpdateEscorts(float Age);
 	void Stun(TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts);
-	void Discharge();
-	void FireVolley();
-	void ClearArcs();
+	void UpdateTransfer(FStunnedEnemy& Entry, ARLEnemyCharacter& Enemy, float Age);
+	void FireVolley(int32 First, int32 End);
+	static void ClearArcs(FStunnedEnemy& Entry);
 	UStaticMeshComponent* MakeBeam(const FVector& From, const FVector& To, float Width, FLinearColor Tint);
 	double Started = 0.;
 	double ReleaseAt = 0.;

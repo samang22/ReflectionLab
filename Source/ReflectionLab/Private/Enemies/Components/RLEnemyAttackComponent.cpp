@@ -8,6 +8,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
@@ -54,6 +55,9 @@ void URLEnemyAttackComponent::ResetPoolState()
 	if (auto* Marker = ChargeMarker.Get()) { Marker->DestroyComponent(); }
 	ChargeMarker.Reset();
 	bOvercharged = false;
+	bCounterSpent = false;
+	TransferOrder = INDEX_NONE;
+	EscortCounters.Reset();
 	CrossfireRoom.Reset();
 	BankShotsUntilRing = 0;
 	ClearCleanupPressure();
@@ -186,19 +190,89 @@ void URLEnemyAttackComponent::SetChamberBurst(int32 ShotCount, float ShotGap)
 	Cadence.SetChamberBurst(ShotCount, ShotGap);
 }
 
-void URLEnemyAttackComponent::EnableOvercharge(int32 Order)
+void URLEnemyAttackComponent::EnableOvercharge(int32 Order, const TSharedRef<FEscortCounters>& Group)
 {
 	if (bOvercharged) { return; }
 	bOvercharged = true;
-	Cadence.SetOpeningDelay(0.2f + 0.18f * Order);
+	EscortCounters = Group;
+	Cadence.SetChamberBurst(2, .32f);
+	TransferOrder = Order;
+	Cadence.SetOpeningDelay(FEscortCounters::ShotGap * Order);
+}
+
+void URLEnemyAttackComponent::ShowOvercharge()
+{
+	if (!bOvercharged || ChargeMarker.IsValid()) { return; }
+	GetOwner()->FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(URLChamberPracticeComponent::OverchargeMagenta);
 	auto* Marker = URLChamberPracticeComponent::CreateMarker(*GetOwner(), 145.f, 52.f);
 	Marker->SetText(FText::FromString(TEXT("+")));
+	Marker->SetWorldSize(105.f);
 	Marker->SetTextRenderColor(URLChamberPracticeComponent::OverchargeMagenta.ToFColorSRGB());
 	ChargeMarker = Marker;
 }
 
+ARLProjectile* URLEnemyAttackComponent::ResolveCounter() const
+{
+	auto* Shot = HeldCounter.Get();
+	return Shot && Shot->IsPoolActive() && !Shot->IsFadingOut() && Shot->GetLaunchSerial() == HeldSerial &&
+		Shot->GetOwner() == GetOwner() && Shot->IsEscortCounter() ? Shot : nullptr;
+}
+
+bool URLEnemyAttackComponent::TryCounterShot(ARLProjectile& Shot)
+{
+	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
+	const auto* Definition = Shot.GetProjectileDefinition();
+	if (!EscortCounters || bCounterSpent || bTutorialCombatControlled || !bExperimentAttackAllowed ||
+		!Enemy->IsPoolActive() || Enemy->IsSpawning() || !Enemy->IsShieldEmitterActive() ||
+		!Shot.IsReflected() || Shot.IsBossRallyShot() || Shot.IsEscortCounter() || Shot.IsGuardProjectile() ||
+		!Definition || Definition->Behavior != ERLProjectileBehavior::Normal) { return false; }
+
+	// Reserve a slot during the flash and flight, until parry, despawn or pool reuse.
+	auto& Slots = EscortCounters->Active;
+	Slots.RemoveAllSwap([](const FEscortCounters::FSlot& Slot)
+	{
+		auto* Active = Slot.Shot.Get();
+		return !Active || !Active->IsPoolActive() || Active->IsFadingOut() ||
+			Active->GetLaunchSerial() != Slot.Serial || Active->IsReflected();
+	});
+	if (Slots.Num() >= EscortCounters->Limit) { return false; }
+
+	const float Speed = Shot.GetTravelSpeed() * 1.5f;
+	bCounterSpent = true;
+	HeldCounter = &Shot;
+	HeldSerial = Shot.GetLaunchSerial();
+	Slots.Add(FEscortCounters::FSlot{&Shot, HeldSerial});
+	Shot.HoldEscortCounter(*Enemy);
+	GetWorld()->GetTimerManager().SetTimer(CounterTimer,
+		FTimerDelegate::CreateUObject(this, &ThisClass::ReleaseCounter, Speed), .32f, false);
+	return true;
+}
+
+void URLEnemyAttackComponent::ReleaseCounter(float Speed)
+{
+	auto* Shot = ResolveCounter();
+	HeldCounter.Reset();
+	if (!Shot) { return; }
+	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
+	const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Player || !Enemy->IsPoolActive() || !Enemy->IsShieldEmitterActive() || bTutorialCombatControlled)
+	{
+		Shot->ReturnToPool();
+		return;
+	}
+	const FVector Direction = (Player->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D();
+	if (Direction.IsNearlyZero()) { Shot->ReturnToPool(); return; }
+	const FVector From = Enemy->GetActorLocation() + Direction * (Enemy->GetSimpleCollisionRadius() + 28.f);
+	Shot->SetActorLocation(From);
+	PlayLaunchSound(Shot->GetProjectileDefinition(), From);
+	Shot->LaunchEscortCounter(Direction, Speed);
+}
+
 void URLEnemyAttackComponent::StopFiring()
 {
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(CounterTimer); }
+	if (auto* Shot = ResolveCounter()) { Shot->ReturnToPool(); }
+	HeldCounter.Reset();
 	if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(52.f); }
 	if (auto* Aim = GetOwner()->FindComponentByClass<URLBossAimComponent>()) { Aim->CancelShot(); }
 	if (URLEnemyMovementComponent* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
@@ -264,6 +338,17 @@ void URLEnemyAttackComponent::BeginBurst()
 		return;
 	}
 
+	if (TransferOrder != INDEX_NONE && EscortCounters)
+	{
+		// The transfer stun already telegraphed this shot. Let the line finish before normal pairs.
+		const float Recovery = .55f + FEscortCounters::ShotGap * (EscortCounters->Shooters - 1 - TransferOrder)
+			+ .08f * TransferOrder;
+		TransferOrder = INDEX_NONE;
+		if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(52.f); }
+		OnFireShot.ExecuteIfBound();
+		if (Cadence.IsFiring() && Enemy->IsPoolActive()) { QueueBurst(Recovery); }
+		return;
+	}
 	if (bCleanupIncomingShot)
 	{
 		QueueBurst(CleanupRetryDelay);
@@ -314,7 +399,10 @@ void URLEnemyAttackComponent::FireNextShot()
 
 	if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(52.f); }
 	Cadence.ConsumeShot();
-	OnFireShot.ExecuteIfBound();
+	{
+		TGuardValue<bool> Predict(bPredictShot, bOvercharged && !Cadence.HasShots());
+		OnFireShot.ExecuteIfBound();
+	}
 	// Fire can synchronously end a round and stop this enemy's timers.
 	if (!Cadence.IsFiring() || !IsValid(Enemy) || !GetWorld() ||
 		!Enemy->IsPoolActive() || bTutorialCombatControlled) { return; }
@@ -534,6 +622,12 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	}
 	const FVector SpawnLocation = MuzzlePoint->GetComponentLocation();
 	FVector AimTarget = TargetPawn->GetActorLocation();
+	if (bPredictShot)
+	{
+		const FVector Velocity = TargetPawn->GetVelocity().GetClampedToMaxSize2D(800.);
+		const double Flight = FVector::Dist2D(AimTarget, SpawnLocation) / FMath::Max(1., ProjectileDefinition->ProjectileSpeed * 1.35);
+		AimTarget += FVector(Velocity.X, Velocity.Y, 0.) * FMath::Min(.35, Flight);
+	}
 	if (AimMirror.IsValid())
 	{
 		const float Radius = ProjectileClass->GetDefaultObject<ARLProjectile>()->GetCollisionSphere()->GetUnscaledSphereRadius()
@@ -544,7 +638,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	FVector ShotDirection = bSocketMuzzle
 		? MuzzlePoint->GetForwardVector().GetSafeNormal2D()
 		: (AimTarget - SpawnLocation).GetSafeNormal();
-	if (AimMirror.IsValid()) { ShotDirection = (AimTarget - SpawnLocation).GetSafeNormal2D(); }
+	if (AimMirror.IsValid() || bOvercharged) { ShotDirection = (AimTarget - SpawnLocation).GetSafeNormal2D(); }
 	if (ShotDirection.IsNearlyZero()) { ShotDirection = Enemy->GetActorForwardVector().GetSafeNormal2D(); }
 	FTransform ShotTransform(ShotDirection.Rotation(), SpawnLocation);
 	if (const auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Enemy))
@@ -674,4 +768,3 @@ ARLExpandingRingAttack* URLEnemyAttackComponent::PrepareScriptedRingAttack()
 
 	return Enemy->IsPoolActive() && !Enemy->IsSpawning() && bTutorialCombatControlled ? SpawnRingAttack(false) : nullptr;
 }
-

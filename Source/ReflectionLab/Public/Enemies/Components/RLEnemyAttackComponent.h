@@ -33,8 +33,18 @@ public:
 	void SetOpeningShotDelay(float DelaySeconds);
 	void SetCrossfireRoom(URLLinearChamberComponent* Room);
 	bool TryStartCrossfireAttack(bool bSniper = false);
-	void EnableOvercharge(int32 Order);
+	struct FEscortCounters
+	{
+		struct FSlot { TWeakObjectPtr<ARLProjectile> Shot; uint64 Serial; };
+		TArray<FSlot> Active;
+		int32 Limit = 2;
+		int32 Shooters = 0;
+		static constexpr float ShotGap = .15f;
+	};
+	void EnableOvercharge(int32 Order, const TSharedRef<FEscortCounters>& Group);
+	bool TryCounterShot(ARLProjectile& Shot);
 	bool IsOvercharged() const { return bOvercharged; }
+	void ShowOvercharge();
 	void EnableBankRings() { BankShotsUntilRing = 3; }
 	void SetChamberBurst(int32 ShotCount, float ShotGap);
 	bool FireStandaloneRing() { return SpawnRingAttack() != nullptr; }
@@ -108,6 +118,15 @@ private:
 	int32 DefaultProjectileWeight = 12;
 	bool bUseWeightedPatterns = false;
 	bool bOvercharged = false;
+	bool bCounterSpent = false;
+	bool bPredictShot = false;
+	int32 TransferOrder = INDEX_NONE;
+	TSharedPtr<FEscortCounters> EscortCounters;
+	FTimerHandle CounterTimer;
+	TWeakObjectPtr<ARLProjectile> HeldCounter;
+	uint64 HeldSerial = 0;
+	ARLProjectile* ResolveCounter() const;
+	void ReleaseCounter(float Speed);
 	TWeakObjectPtr<class UTextRenderComponent> ChargeMarker;
 	int32 BankShotsUntilRing = 0;
 	int32 ShotsFiredSinceActivation = 0;
@@ -117,4 +136,3 @@ private:
 	bool bAutoStartFiring = true;
 	bool bTutorialCombatControlled = false;
 };
-

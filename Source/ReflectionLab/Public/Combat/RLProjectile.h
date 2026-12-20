@@ -159,6 +159,9 @@ public:
 	uint64 GetLaunchSerial() const { return LaunchSerial; }
 	bool IsBossRallyShot() const { return bBossRallyShot; }
 	void Overcharge();
+	bool IsEscortCounter() const { return bEscortCounter; }
+	void HoldEscortCounter(class ARLEnemyCharacter& Shooter);
+	void LaunchEscortCounter(const FVector& Direction, float Speed);
 	void MarkBossRallyShot();
 	void HoldForBossReturn();
 	void ReleaseBossRallyShot(const FVector& Direction, float Speed);
@@ -251,6 +254,7 @@ private:
 	uint64 LaunchSerial = 0;
 	TSharedPtr<FFanCounter> FanCounter;
 	bool bOvercharged = false;
+	bool bEscortCounter = false;
 	bool bBossRallyShot = false;
 	FGuid LastPlayerParryAttempt;
 	UPROPERTY(VisibleAnywhere, Category="Projectile|Components")

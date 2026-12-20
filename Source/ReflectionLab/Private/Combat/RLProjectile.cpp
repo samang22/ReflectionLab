@@ -184,6 +184,7 @@ void ARLProjectile::ActivateProjectile(
 	const auto* EnemyOrigin = Cast<ARLEnemyCharacter>(NewOwner);
 	LaunchOriginSerial = EnemyOrigin ? EnemyOrigin->GetPoolActivationSerial() : 0;
 	bOvercharged = false;
+	bEscortCounter = false;
 	bBossRallyShot = false;
 	LastPlayerParryAttempt.Invalidate();
 	LifeSeconds = GlobalProjectileLifeSeconds;
@@ -387,7 +388,6 @@ bool ARLProjectile::Reflect(
 	ReflectionState.ReflectionChain = FMath::Max(0, ReflectionParams.ReflectionChain);
 	ReflectionState.DamageMultiplier = FMath::IsFinite(ReflectionParams.DamageMultiplier)
 		? FMath::Max(1.0f, ReflectionParams.DamageMultiplier) : 1.0f;
-	if (bOvercharged) { ReflectionState.DamageMultiplier *= 2.f; }
 	ReflectionState.bWasPerfectParried = ReflectionParams.bPerfectParry;
 	ReflectionState.bWasCloseRangeParried = ReflectionParams.bCloseRangeParry;
 	ReflectionState.bWasOverdriveReflected = ReflectionParams.bOverdrive;
@@ -515,6 +515,7 @@ void ARLProjectile::DeactivateForPool()
 	LaunchOrigin.Reset();
 	LaunchOriginSerial = 0;
 	bOvercharged = false;
+	bEscortCounter = false;
 	bBossRallyShot = false;
 	LastPlayerParryAttempt.Invalidate();
 	bIsFadingOut = false;
@@ -623,6 +624,29 @@ void ARLProjectile::Overcharge()
 	ProjectileMesh->SetRelativeScale3D(DefaultProjectileMeshScale * (GetDefinitionScale() * 1.3f));
 	SetProjectileSpeed(GetTravelSpeed() * 1.35f, GetActorForwardVector());
 	VisualComponent->UpdateProjectileMaterial();
+}
+
+void ARLProjectile::HoldEscortCounter(ARLEnemyCharacter& Shooter)
+{
+	HoldForBossReturn();
+	RestoreHostileOwnership(Shooter);
+	bCanBeReflected = false;
+	bEscortCounter = true;
+	bOvercharged = true;
+	LaunchOrigin = &Shooter;
+	LaunchOriginSerial = Shooter.GetPoolActivationSerial();
+	FieldResponse->ResetForActivation(GetActorLocation());
+	VisualComponent->ResetRuntimeState();
+	ProjectileMesh->SetRelativeScale3D(DefaultProjectileMeshScale * GetDefinitionScale() * 1.3f);
+	CollisionComponent->SetSphereRadius(DefaultCollisionRadius * GetDefinitionScale(), false);
+	VisualComponent->ApplySpecialColor(FLinearColor(.62f, .07f, 1.f), 16.f);
+	RestartLifetime(1.f);
+}
+
+void ARLProjectile::LaunchEscortCounter(const FVector& Direction, float Speed)
+{
+	VisualComponent->UpdateProjectileMaterial();
+	ReleaseBossRallyShot(Direction, Speed);
 }
 
 void ARLProjectile::MarkBossRallyShot()
@@ -935,4 +959,3 @@ bool ARLProjectile::TryConsumePierce(float AppliedDamage)
 	--ReflectionState.RemainingPierces;
 	return true;
 }
-
