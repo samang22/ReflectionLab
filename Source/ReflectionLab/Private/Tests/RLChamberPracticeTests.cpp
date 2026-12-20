@@ -148,8 +148,11 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		if (!TestNotNull(TEXT("Rally projectile definition"), BossShot)) { return false; }
 		Boss->StartRallyEncounter(BossShot);
 		bool bTestedMiss = false;
-		for (int32 Goal : {5, 5, 6, 7})
+		for (int32 Goal : {5, 6, 7, 8})
 		{
+			// Recenter each phase in this wall-less test world. Repeated advances otherwise
+			// carry the next rally outside the projectile play area.
+			Boss->SetActorLocation(FVector(500, 0, 100));
 			Player->SetActorLocation(Boss->GetActorLocation() - FVector(1700, 0, 0));
 			for (int32 Step = 0; Step < 240 && !FindRallyShot(); ++Step) { Advance(1); }
 			auto* Shot = FindRallyShot();
@@ -173,7 +176,8 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 					++Steps;
 				}
 				CheckAim(*Shot);
-				if (!TestTrue(TEXT("Counter released"), Shot->CanBeReflected())) { return false; }
+				AddInfo(FString::Printf(TEXT("Goal %d return %d steps %d speed %.1f distance %.1f"), Goal, Hit, Steps, Shot->GetTravelSpeed(), FVector::Dist2D(Player->GetActorLocation(), Boss->GetActorLocation())));
+				if (!TestTrue(TEXT("Counter released"), Shot->IsPoolActive() && Shot->CanBeReflected())) { return false; }
 				if (!bTestedMiss && Hit == 2)
 				{
 					Shot->ReturnToPool();
@@ -188,12 +192,17 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 					--Hit;
 					continue;
 				}
-				if (Hit == Goal - 1) { TestTrue(TEXT("Final charge"), Steps >= 21); }
-				if (Hit == 3) { TestTrue(TEXT("Heavy charge"), Steps >= 15); }
+				if (Hit == Goal - 1) { TestTrue(TEXT("Final charge"), Steps >= 17 && Steps <= 28); }
+				if (Hit == 3)
+				{
+					TestTrue(TEXT("Heavy charge"), Steps >= 12 && Steps <= 21);
+					const float Caps[] = {1600.f, 1750.f, 1900.f, 2000.f};
+					TestTrue(TEXT("Phase speed cap"), FMath::IsNearlyEqual(Shot->GetTravelSpeed(), Caps[Goal - 5], .1f));
+				}
 				if (Hit == 2 && Goal > 5) { TestTrue(TEXT("Lateral return"), FVector::Dist2D(Before, Boss->GetActorLocation()) > 300.f); }
 			}
 			if (!TestTrue(TEXT("Last return staggers"), Boss->IsExposed())) { return false; }
-			if (Goal == 7)
+			if (Goal == 8)
 			{
 				Advance(118);
 				TestTrue(TEXT("Still exposed before six seconds"), Boss->IsExposed());

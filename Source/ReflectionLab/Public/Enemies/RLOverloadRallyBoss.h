@@ -38,7 +38,7 @@ protected:
 private:
 	TWeakObjectPtr<class URLRallyFocusComponent> Focus;
 	enum class EPhase : uint8 { Inactive, Combat, Charging, OpeningShot, Rally, Exposed, Recovery };
-	enum class EAttack : uint8 { Strafe, Rings, Dash, Fan };
+	enum class EAttack : uint8 { Strafe, Slam, Dash, Fan, Rings, Combo };
 	enum class ECounter : uint8 { Quick, Shift, Heavy, Final };
 	int32 HealthPhase() const;
 	ECounter ChooseCounter() const;
@@ -103,6 +103,8 @@ private:
 	int32 OverloadCount = 0;
 	float ShieldTintProgress = 0.0f;
 	EAttack Attack = EAttack::Strafe;
+	EAttack ResumeAttack = EAttack::Strafe;
+	bool bUsedCombo = false;
 	ECounter Counter = ECounter::Quick;
 	int32 PatternStep = 0;
 	int32 PatternsLeft = 0;
