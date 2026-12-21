@@ -26,6 +26,7 @@ void URLRunStatsComponent::BindPlayer(ARLPlayerCharacter* Player)
 
 void URLRunStatsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	EndAttempt(TEXT("interrupted"));
 	BindPlayer(nullptr);
 	Super::EndPlay(EndPlayReason);
 }
@@ -88,8 +89,25 @@ void URLRunStatsComponent::SaveSegment()
 	}
 }
 
+void URLRunStatsComponent::BeginAttempt(int32 Round, int32 Wave, bool bBoss)
+{
+	EndAttempt(TEXT("interrupted"));
+	if (const auto* Player = BoundPlayer.Get())
+	{
+		Playtest.Begin(this, Round, Wave, bBoss, Player->GetCurrentHealth());
+		if (Player->IsInvincibilityEnabled()) { FRLPlaytest::Event(this, TEXT("debug_invincible")); }
+	}
+}
+
+void URLRunStatsComponent::EndAttempt(const TCHAR* Result)
+{
+	Playtest.End(this, Result, BoundPlayer.IsValid() ? BoundPlayer->GetCurrentHealth() : -1.f);
+}
+
 void URLRunStatsComponent::ResetRun()
 {
+	EndAttempt(TEXT("interrupted"));
+	Playtest = FRLPlaytest{};
 	CampaignClears = 0;
 	RunStartTimeSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 	RunEndTimeSeconds = 0.f;

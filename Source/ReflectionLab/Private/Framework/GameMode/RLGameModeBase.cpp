@@ -193,7 +193,7 @@ void ARLGameModeBase::BeginPlay()
 
 void ARLGameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (RunState == ERLRunState::PlayingRound) { RunStats->SaveSegment(); }
+	if (RunState == ERLRunState::PlayingRound) { RunStats->EndAttempt(TEXT("interrupted")); RunStats->SaveSegment(); }
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -391,6 +391,7 @@ void ARLGameModeBase::NotifyPlayerDied()
 	GetWorldTimerManager().ClearTimer(RoundUpdateTimerHandle);
 	GetWorldTimerManager().ClearTimer(IntermissionTimerHandle);
 	GetWorldTimerManager().ClearTimer(CountdownTimerHandle);
+	RunStats->EndAttempt(TEXT("death"));
 	Waves->StopEnemySpawners();
 	if (const FRLRoundDefinition* RoundDefinition = GetCurrentRoundDefinition())
 	{
@@ -431,7 +432,7 @@ bool ARLGameModeBase::CanDebugStagger() const
 
 void ARLGameModeBase::DebugStaggerBoss()
 {
-	if (CanDebugStagger()) { LinearChamber->DebugStaggerBoss(); }
+	if (CanDebugStagger()) { FRLPlaytest::Event(this, TEXT("debug_stagger")); LinearChamber->DebugStaggerBoss(); }
 }
 
 void ARLGameModeBase::DebugWave(bool bClear)
@@ -441,6 +442,7 @@ void ARLGameModeBase::DebugWave(bool bClear)
 	if (!Player || Player->IsDead()) { return; }
 	const auto& Round = *GetCurrentRoundDefinition();
 	const int32 Index = Waves->GetIndex();
+	RunStats->EndAttempt(bClear ? TEXT("forced_clear") : TEXT("debug_restart"));
 	Waves->StopEnemySpawners();
 	CleanupRoundActors(Round, true);
 	CombatPacing->ResetPacing();
@@ -931,6 +933,7 @@ void ARLGameModeBase::UpdateRound()
 	{
 		const auto& Approach = RoundDefinition->GetChamberApproach(Waves->GetIndex());
 		if (LinearChamber->HasIntactApproachBarrier(Approach)) { return; }
+		RunStats->EndAttempt(TEXT("clear"));
 		LinearChamber->SetApproachCombatEnabled(Approach, false);
 		LinearChamber->OpenApproachRoute(Approach, Waves->GetIndex() + 1 == ApproachCount);
 		ClearActiveProjectiles();
@@ -940,6 +943,7 @@ void ARLGameModeBase::UpdateRound()
 		return;
 	}
 
+	RunStats->EndAttempt(TEXT("clear"));
 	ClearActiveProjectiles();
 	if (RoundDefinition->bIsTutorial)
 	{
@@ -1034,6 +1038,10 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	if (Result == ERLDeploymentResult::AbortRun) { StopRun(); return; }
 	if (Result == ERLDeploymentResult::NoSpawner) { return; }
 
+	if (IsLinearCampaign() && !bTutorialRound)
+	{
+		RunStats->BeginAttempt(GetCurrentRoundNumber(), WaveIndex + 1, !Layout.bApproach);
+	}
 	CombatPacing->Configure(RunDefinition->CleanupPacing,
 		(Layout.bApproach && !Layout.bBankRoom &&
 			(!Layout.bAuthoredApproach || Approach.Rule == ERLChamberApproachRule::Standard)) ||
@@ -1568,7 +1576,7 @@ void ARLGameModeBase::SetRunState(ERLRunState NewState)
 		return;
 	}
 
-	if (RunState == ERLRunState::PlayingRound) { RunStats->SaveSegment(); }
+	if (RunState == ERLRunState::PlayingRound) { RunStats->EndAttempt(TEXT("interrupted")); RunStats->SaveSegment(); }
 	RunState = NewState;
 	if (RunState != ERLRunState::PlayingRound) { bWaitingForChamberEntry = false; }
 	if (RunState != ERLRunState::AwaitingExit) { ChamberExit->CloseExit(); }

@@ -1,4 +1,5 @@
 #include "Combat/RLProjectileFieldResponseComponent.h"
+#include "Framework/RLPlaytest.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Combat/RLProjectileVisualComponent.h"
@@ -14,6 +15,7 @@ void URLProjectileFieldResponseComponent::BeginLaunch(const FVector& Position)
 void URLProjectileFieldResponseComponent::ClearPlayerBanks()
 {
 	PlayerRicochets = 0;
+	bRecordedBankHit = false;
 	SetAimedBanks(nullptr, nullptr);
 	LastPlayerMirror.Reset();
 }
@@ -51,6 +53,7 @@ APawn* URLProjectileFieldResponseComponent::ApplyMirrorBounce(ARLProjectileMirro
 			SetAimedBanks(nullptr, nullptr);
 		}
 		++PlayerRicochets;
+		if (PlayerRicochets == 1) { FRLPlaytest::Event(this, TEXT("ricochet_attempt")); }
 		LastPlayerMirror = &Mirror;
 		const FVector Adjusted = Mirror.AssistPlayerBank(Hit.Location, Movement.Velocity);
 		if (!Adjusted.Equals(Movement.Velocity))
@@ -62,8 +65,14 @@ APawn* URLProjectileFieldResponseComponent::ApplyMirrorBounce(ARLProjectileMirro
 	return Possessor;
 }
 
-void URLProjectileFieldResponseComponent::NotifyPracticeHit(APawn& Target) const
+void URLProjectileFieldResponseComponent::NotifyPracticeHit(APawn& Target)
 {
+	// One return may bounce twice and pierce several enemies.
+	if (PlayerRicochets > 0 && !bRecordedBankHit)
+	{
+		bRecordedBankHit = true;
+		FRLPlaytest::Event(this, TEXT("ricochet_hit"));
+	}
 	if (auto* Mirror = LastPlayerMirror.Get())
 	{
 		Mirror->OnPracticeHit.ExecuteIfBound(*Mirror, Target);

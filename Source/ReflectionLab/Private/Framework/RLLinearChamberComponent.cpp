@@ -1,4 +1,5 @@
 #include "Framework/RLLinearChamberComponent.h"
+#include "Framework/RLPlaytest.h"
 #include "Enemies/RLEnemySpawner.h"
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
 #include "Enemies/Components/RLMirrorEnemyComponent.h"
@@ -1110,6 +1111,7 @@ void URLLinearChamberComponent::HandleMirrorCounter()
 	if (!Boss || !Boss->IsPoolActive() || Boss->IsShieldDisabled()) { return; }
 
 	// Preserve the release cue and wall rotation when there is a claim to interrupt.
+	FRLPlaytest::Event(this, TEXT("stagger_shield_return"));
 	ReleaseOccupiedMirror(true);
 	if (MirrorControl != EMirrorControl::Stagger) { ForceMirrorStagger(*Boss); }
 }
@@ -1128,6 +1130,7 @@ void URLLinearChamberComponent::ReleaseOccupiedMirror(bool bAimedDoubleBank)
 	const bool bStagger = bFirstMirrorReleased || bAimedDoubleBank;
 	bFirstMirrorReleased = !bStagger;
 	BankVolley.Stop(*Boss, false, Elapsed);
+	FRLPlaytest::Event(this, bInterruptWarning ? TEXT("mirror_warning_interrupted") : TEXT("mirror_reclaimed"));
 	Boss->ReleaseMirror(*Wall);
 	if (bStagger)
 	{

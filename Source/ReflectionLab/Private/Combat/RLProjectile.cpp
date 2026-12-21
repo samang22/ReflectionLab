@@ -1,4 +1,5 @@
 #include "Combat/RLProjectile.h"
+#include "Framework/RLPlaytest.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
@@ -378,6 +379,7 @@ bool ARLProjectile::Reflect(
 	ProjectileMovement->Activate(true);
 	ProjectileMovement->UpdateComponentVelocity();
 	bIsReflected = true;
+	if (IsExplosive()) { FRLPlaytest::Event(this, TEXT("explosive_return")); }
 	CollisionComponent->SetCollisionResponseToChannel(URLEnemyShieldComponent::CollisionChannel, ECR_Block);
 	SpecialComponent->PrepareForReflection();
 	RallyComponent->ResetTargetsForReflection();

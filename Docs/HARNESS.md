@@ -79,3 +79,24 @@ Saved/Lab/Runs/실행ID 아래 **frame*.png**, **session.json**, **PIE.log**를 
 [CompareLab.html](../Scripts/Tests/CompareLab.html)을 브라우저로 열어 같은 조건에서 찍은 두 이미지 또는 영상 파일을 고른다. 나란히 보기와 단독 보기, 공통 재생 위치와 속도를 사용한다. 영상은 음소거로 시작하며 프레임 단위 동기화는 보장하지 않는다. 판정 직전과 직후를 비교하고 선택과 이유를 JSON으로 내려받는다. 로컬 미디어는 전송하지 않는다.
 
 [레퍼런스 양식](References/README.md)에 가설, 고정 조건, 변경 변수, 플레이어의 실제 행동과 의견을 적는다. 예를 들어 R03에서는 랠리 중 탄을 놓친 횟수와 실패 원인이 보였는지를 비교한다. 후보를 선택한 뒤 소유 데이터에 따로 반영하고 기본 배율로 회귀 검사를 다시 한다. 개발 패널의 Save는 정식 밸런스를 바꾸지 않는다.
+
+## 캠페인 플레이테스트 통계
+
+별도 명령 없이 싱글플레이 PIE와 Development 게임에서 캠페인을 플레이한다. 튜토리얼과 Shipping은 제외한다. [기록기](../Source/ReflectionLab/Private/Framework/RLPlaytest.cpp)는 RunStats에 속하며 플레이어 세이브와 독립적이다. 외부 전송은 없다.
+
+```powershell
+pwsh -File Scripts/Tests/ShowPlaytest.ps1
+pwsh -File Scripts/Tests/ShowPlaytest.ps1 -IncludeTuned
+pwsh -File Scripts/Tests/ShowPlaytest.ps1 -IncludeDebug
+```
+
+[요약 스크립트](../Scripts/Tests/ShowPlaytest.ps1)는 조건에 맞는 기록이 있는 가장 최근 폴더를 읽는다. 엔진 자동화 테스트 월드의 기록은 Saved/Lab/AutomationStats로 분리한다. 이전 기록은 -Run "Saved/Lab/Playtests/폴더명"으로 지정한다. 기본은 일반 사망·클리어만 집계한다. -IncludeTuned는 배율 조정도 포함하며 -IncludeDebug는 중단·강제 종료·개발 개입까지 모두 표시한다. PlayLab은 무적으로 시작하므로 -IncludeDebug로 확인한다.
+
+- Saved/Lab/Playtests 아래 실행별 attempts.csv는 출전 한 번당 한 행이다. id로 events.csv와 연결한다. round와 wave는 1부터 시작한다. kind가 boss이면 보스전이다. attempt는 해당 라운드의 같은 웨이브에 들어온 순번이며 개발 재시작도 순번을 사용한다. Reentries는 포함된 행 중 2회차 이후 진입 수다.
+- 배치 성공부터 클리어 조건 충족, 사망 또는 중단까지 측정한다. seconds는 슬로우에 영향받지 않는 초 단위 시간이다. 일시정지, 복도, 보상 선택, 사망 후 대기는 제외한다. 합계는 전투 시간이며 캠페인 총 소요 시간과 다르다. 전투 중 메모리에 모으고 종료 시 기록하므로 비정상 종료 시 진행 중인 시도는 유실될 수 있다.
+- 결과는 clear, death, interrupted, debug_restart, forced_clear다. last_hit은 마지막 유효 피격 종류이며 사망한 행에서만 사인으로 읽는다. 무적, 강제 그로기, 시험탄, 개발 회복은 assisted로 표시한다. tuned는 기본 배율에서 벗어난 기록이다. tune_N의 N은 F2 항목의 0부터 시작하는 순번이고 값은 퍼센트다.
+- 비율은 0~1이며 분모가 없으면 빈칸이다. parry_rate는 시작된 스윙에서 근접만 명중한 스윙을 빼고 계산한다. 헛스윙 의도는 구분할 수 없다. 동시에 여러 탄을 쳐도 성공 1회다. 퍼펙트 패리 비율은 성공 중, 퍼펙트 구르기 비율은 전체 구르기 중 비율이다.
+- R01 part_rate는 반사한 폭발탄 대비 파츠 체력을 줄인 횟수다. part_broken은 방 진입 이후 파괴 시점이다. ring_hit_rate는 활성 고리, hazard_hit_rate는 레이저와 구역 공격 발동 대비 피해 발생 비율이다. 동시 발사된 레이저 구역은 한 묶음이다.
+- R02 bank_rate는 첫 도탄을 기록한 반사탄 중 적 접촉을 기록한 비율이다. 배리어 접촉을 포함하며 HP 피해율로 해석하지 않는다. mirror_reclaimed와 점유 예고 차단은 구분한다. 방패 반환, 일반 도탄, 정밀 이중 도탄에 따른 그로기는 events에서 구분한다.
+- R03 rally_rate는 승패가 확정된 랠리 중 승리 비율이다. rally_fail 값은 첫 탄 실패 시 0, 이후 일반전은 반격 단계, 보스는 과부하 카운트다. transfer는 전이 파동, successor는 후계자 생성이다. 전이 후 시간은 첫 파동부터 시도 종료까지다.
+- R01~03 그로기별 피해 합계와 평균을 기록한다. R04~05는 공통 전투 지표 위주다. 피격 원인은 피해 발생 액터 기준이며 같은 종류의 일반탄을 쏘는 여러 패턴은 구분하지 않는다.

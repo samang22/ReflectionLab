@@ -1,4 +1,5 @@
 #include "Enemies/RLDirectionalShieldBoss.h"
+#include "Framework/RLPlaytest.h"
 
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
@@ -140,7 +141,12 @@ bool ARLDirectionalShieldBoss::TryAbsorbReflectedProjectile(const FVector& Incom
 	const int32 Banks = Shot && Shot->IsReflected() ? Shot->GetPlayerRicochets() : 0;
 	if (Banks == 1 || Banks == 2)
 	{
-		OnBankHit.ExecuteIfBound(Shot->GetFieldResponse()->HasAimedDoubleBank());
+		const bool bDouble = Shot->GetFieldResponse()->HasAimedDoubleBank();
+		OnBankHit.ExecuteIfBound(bDouble);
+		if (bStaggered)
+		{
+			FRLPlaytest::Event(this, bDouble ? TEXT("stagger_double_bank") : TEXT("stagger_bank"));
+		}
 	}
 	return true;
 }
@@ -156,6 +162,7 @@ float ARLDirectionalShieldBoss::TakeBatHit(float DamageAmount, APawn* Attacker)
 void ARLDirectionalShieldBoss::ApplyCombatDamage(float DamageAmount)
 {
 	const float Before = HealthComponent->GetCurrentHealth();
+	if (bStaggered && DamageAmount > 0.f) { FRLPlaytest::Event(this, TEXT("stagger_damage"), FMath::Min(Before, DamageAmount)); }
 	Super::ApplyCombatDamage(DamageAmount);
 	if (IsPoolActive() && !HealthComponent->IsDead() && HealthComponent->GetCurrentHealth() < Before)
 	{
@@ -239,6 +246,7 @@ void ARLDirectionalShieldBoss::DisableShield(float Duration, bool bFullStagger)
 	if (bFullStagger && !bStaggered)
 	{
 		SetShieldEmitter(false);
+		FRLPlaytest::Event(this, TEXT("stagger"));
 		bStaggered = true;
 		StaggerEndHealth = HealthComponent->GetCurrentHealth() - HealthComponent->GetMaxHealth() * 0.25f;
 		// Only full stagger opens the barrier and displays stars.

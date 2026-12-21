@@ -1,4 +1,9 @@
 #include "Player/RLPlayerCharacter.h"
+#include "Combat/RLExpandingRingAttack.h"
+#include "Combat/RLProjectile.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLExplosiveLaserLanes.h"
+#include "Framework/RLPlaytest.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Camera/CameraComponent.h"
@@ -223,6 +228,20 @@ float ARLPlayerCharacter::TakeDamage(
 		return 0.0f;
 	}
 
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	// ApplyDamage can synchronously close the attempt on death.
+	const TCHAR* Cause = TEXT("hit_other");
+	if (const auto* Shot = Cast<ARLProjectile>(DamageCauser))
+	{
+		Cause = Shot->IsExplosive() ? TEXT("hit_explosive") :
+			Shot->IsBossRallyShot() || Shot->IsRallyProjectile() ? TEXT("hit_rally") : TEXT("hit_projectile");
+	}
+	else if (Cast<ARLExpandingRingAttack>(DamageCauser)) { Cause = TEXT("hit_ring"); }
+	else if (Cast<ARLExplosiveLaserLanes>(DamageCauser)) { Cause = TEXT("hit_laser_lane"); }
+	else if (Cast<ARLEnemyCharacter>(DamageCauser)) { Cause = TEXT("hit_enemy"); }
+	FRLPlaytest::Event(this, Cause);
+	FRLPlaytest::Event(this, TEXT("damage_taken"), FMath::Min(AppliedDamage, GetCurrentHealth()));
+#endif
 	HealthComponent->ApplyDamage(AppliedDamage);
 	HitRecoveryComponent->PlayHitSound();
 

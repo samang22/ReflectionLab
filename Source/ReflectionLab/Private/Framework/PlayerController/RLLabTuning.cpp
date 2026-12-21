@@ -1,4 +1,5 @@
 #include "Framework/PlayerController/RLLabTuning.h"
+#include "Framework/RLPlaytest.h"
 
 #if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
 #include "Camera/CameraComponent.h"
@@ -135,6 +136,10 @@ bool FRLLabTuning::HasAppliedTo(const ARLPlayerCharacter* Player) const
 
 void FRLLabTuning::Apply(ARLPlayerCharacter& Player)
 {
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		if (Values[Index] != 100) { FRLPlaytest::Event(&Player, *FString::Printf(TEXT("tune_%d"), Index), Values[Index]); }
+	}
 	auto* Move = Player.GetCharacterMovement();
 	auto* CameraComponent = Player.FindComponentByClass<UCameraComponent>();
 	if (BoundPlayer.Get() != &Player)
@@ -173,6 +178,7 @@ bool FRLLabTuning::Fire(ARLPlayerCharacter& Player)
 	auto* Shot = Pool->AcquireProjectile(Room->ProjectileClass, FTransform(Direction.Rotation(), From), nullptr, nullptr);
 	if (!Shot) { return false; }
 	Shot->InitializeFromDefinition(Room->NormalShot, &Player, false);
+	FRLPlaytest::Event(&Player, TEXT("debug_probe"));
 	Probe = Shot;
 	ProbeSerial = Shot->GetLaunchSerial();
 	Shot->SetProjectileSpeed(Shot->GetBaseSpeed() * Get(ShotSpeed) / 100.f, Direction);

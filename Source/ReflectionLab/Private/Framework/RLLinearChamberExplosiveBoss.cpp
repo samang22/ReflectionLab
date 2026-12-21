@@ -1,4 +1,5 @@
 #include "Framework/RLLinearChamberComponent.h"
+#include "Framework/RLPlaytest.h"
 
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectile.h"
@@ -88,6 +89,7 @@ void URLLinearChamberComponent::SetupExplosiveBoss()
 
 void URLLinearChamberComponent::HandleExplosivePartBroken(ARLExplosiveBossPart* Part)
 {
+	if (Part) { FRLPlaytest::Event(this, TEXT("part_broken")); }
 	PendingLaserIndex = ExplosiveParts.IndexOfByKey(Part);
 	CancelSpecial();
 	CoreStateEndTime = Elapsed + CoreExposureDuration;
@@ -155,6 +157,7 @@ void URLLinearChamberComponent::SetExplosiveBossExposed(bool bExposed)
 		{
 			const auto* Health = Boss->FindComponentByClass<URLHealthComponent>();
 			check(Health);
+			FRLPlaytest::Event(this, TEXT("stagger"));
 			ExplosiveBossDamageRemaining = Health->GetMaxHealth() * CoreExposureDamageFraction;
 			if (auto* FX = Boss->FindComponentByClass<URLExplosiveBossPresentationComponent>()) { FX->StartStagger(); }
 		}
@@ -209,8 +212,10 @@ bool URLLinearChamberComponent::TryStrikeExplosiveBoss(APawn* Player, FHitResult
 
 	FHitResult Hit;
 	if (!Boss->TryGetBatHit(*Player, Hit)) { return false; }
+	const float Before = Boss->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth();
 	const float AppliedDamage = Boss->TakeBatHit(FMath::Min(BatStrikeDamage, ExplosiveBossDamageRemaining), Player);
 	if (AppliedDamage <= 0.0f) { return false; }
+	FRLPlaytest::Event(this, TEXT("stagger_damage"), FMath::Min(Before, AppliedDamage));
 	if (auto* FX = Boss->FindComponentByClass<URLExplosiveBossPresentationComponent>()) { FX->KickCore(); }
 	if (OutHit) { *OutHit = Hit; }
 	if (IsExplosiveBossExposed() && ActiveBoss.Get() == Boss)
@@ -502,7 +507,7 @@ void URLLinearChamberComponent::UpdateSpecial(APawn& Player)
 		}
 		if (!bFire && Live >= 0.32f) { Finish(); }
 	}
-	if (bFire) { ++SpecialShots; }
+	if (bFire) { FRLPlaytest::Event(this, TEXT("hazard_cast")); ++SpecialShots; }
 	if (bHit && !bSpecialHit)
 	{
 		bSpecialHit = true;

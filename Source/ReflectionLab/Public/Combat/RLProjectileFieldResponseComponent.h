@@ -19,7 +19,7 @@ public:
 	void RemoveMirrorGrowth(AActor& Projectile);
 	APawn* ApplyMirrorBounce(ARLProjectileMirrorWall& Mirror, const FHitResult& Hit,
 		const FVector& ImpactVelocity, UProjectileMovementComponent& Movement, bool bPlayerShot);
-	void NotifyPracticeHit(APawn& Target) const;
+	void NotifyPracticeHit(APawn& Target);
 	int32 GetPlayerRicochets() const { return PlayerRicochets; }
 	float GetMirrorGrowthMultiplier() const { return 1.f + 0.1f * MirrorRicochets; }
 	void ResetForActivation(const FVector& Position) { SpeedMultiplier = 1; FlightStart = Position; MirrorBounceCount = 0; bAccelerationCharged = false; ++ActivationSerial; }
@@ -36,6 +36,7 @@ public:
 private:
 	int32 MirrorRicochets = 0;
 	int32 PlayerRicochets = 0;
+	bool bRecordedBankHit = false;
 	TWeakObjectPtr<ARLProjectileMirrorWall> AimedBanks[2];
 	TWeakObjectPtr<ARLProjectileMirrorWall> LastPlayerMirror;
 	int32 MirrorBounceCount = 0;

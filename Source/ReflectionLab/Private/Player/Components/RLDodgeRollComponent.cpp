@@ -1,4 +1,5 @@
 #include "Player/Components/RLDodgeRollComponent.h"
+#include "Framework/RLPlaytest.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Animation/AnimInstance.h"
@@ -68,6 +69,7 @@ bool URLDodgeRollComponent::TryStartRoll(const FVector& Direction)
 #endif
 	bPerfectDodgeRewarded = false;
 	bRolling = true;
+	FRLPlaytest::Event(this, TEXT("roll"));
 	bPreviousUseControllerDesiredRotation = Movement->bUseControllerDesiredRotation;
 	Movement->bUseControllerDesiredRotation = false;
 	Character->SetActorRotation(FlatDirection.Rotation());
@@ -114,6 +116,7 @@ bool URLDodgeRollComponent::TryRewardPerfectDodge()
 {
 	if (!bRolling || bPerfectDodgeRewarded) { return false; }
 	bPerfectDodgeRewarded = true;
+	FRLPlaytest::Event(this, TEXT("roll_perfect"));
 	ActiveRollCooldown = 0.0f;
 	if (PlayerStatsData && PlayerStatsData->PerfectDodgeEffect)
 	{

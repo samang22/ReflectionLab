@@ -1,4 +1,5 @@
 #include "Framework/PlayerController/RLPlayerController.h"
+#include "Framework/RLPlaytest.h"
 
 #if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
 #include "Framework/PlayerController/RLLabTuning.h"
@@ -61,7 +62,7 @@ public:
 			+ SHorizontalBox::Slot()[Button(TEXT("Defaults"), [this]{
 				if (CanEdit()) { Lab->Reset(); Lab->Apply(*Player()); Lab->ClearShot(); Note = TEXT("Reset"); }
 			})]
-			+ SHorizontalBox::Slot()[Button(TEXT("Heal"), [this]{ Player()->RestoreHealth(Player()->GetMaxHealth()-Player()->GetCurrentHealth()); })]
+			+ SHorizontalBox::Slot()[Button(TEXT("Heal"), [this]{ FRLPlaytest::Event(Player(), TEXT("debug_heal")); Player()->RestoreHealth(Player()->GetMaxHealth()-Player()->GetCurrentHealth()); })]
 			+ SHorizontalBox::Slot()[Button(TEXT("Arc"), [this]{ bDraw = !bDraw; })]
 		];
 		Rows->AddSlot().AutoHeight()

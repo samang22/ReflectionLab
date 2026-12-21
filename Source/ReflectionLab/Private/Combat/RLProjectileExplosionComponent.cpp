@@ -1,4 +1,5 @@
 #include "Combat/RLProjectileExplosionComponent.h"
+#include "Framework/RLPlaytest.h"
 #include "Combat/RLProjectileFeedbackComponent.h"
 #include "Combat/RLBreakableWall.h"
 #include "Enemies/RLExplosiveBossPart.h"
@@ -310,7 +311,12 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 		{
 			const auto* Boss = Cast<ARLEnemyCharacter>(DamagedPart->GetOwner());
 			const bool bHadShield = Boss && Boss->IsShieldEmitterActive();
+			const int32 PreviousPartHealth = DamagedPart->GetRemainingHealth();
 			DamagedPart->HitByExplosion(ExplosionLocation);
+			if (IsValid(DamagedPart) && DamagedPart->GetRemainingHealth() < PreviousPartHealth)
+			{
+				FRLPlaytest::Event(this, TEXT("explosive_part_hit"));
+			}
 			bBossShieldRuptured = bHadShield && IsValid(Boss) && !Boss->IsShieldEmitterActive();
 		}
 	}

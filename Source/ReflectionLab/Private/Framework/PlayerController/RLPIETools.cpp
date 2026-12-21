@@ -1,4 +1,5 @@
 #include "Framework/PlayerController/RLPlayerController.h"
+#include "Framework/RLPlaytest.h"
 
 #if WITH_EDITOR && !UE_BUILD_SHIPPING
 #include "Engine/GameViewportClient.h"
@@ -126,7 +127,7 @@ private:
 		else if (Key == EKeys::P) { Owner->TogglePlayerInvincibility(); }
 		else if (Key == EKeys::F5 || Key == EKeys::F6) { Mode()->DebugWave(Key == EKeys::F6); }
 		else if (Key == EKeys::F7) { Mode()->DebugStaggerBoss(); }
-		else if (Key == EKeys::F8) { Player()->RestoreHealth(Player()->GetMaxHealth() - Player()->GetCurrentHealth()); }
+		else if (Key == EKeys::F8) { FRLPlaytest::Event(Player(), TEXT("debug_heal")); Player()->RestoreHealth(Player()->GetMaxHealth() - Player()->GetCurrentHealth()); }
 		UE_LOG(LogTemp, Display, TEXT("PIE developer tools: %s"), *Label(Key).ToString());
 		return FReply::Handled();
 	}

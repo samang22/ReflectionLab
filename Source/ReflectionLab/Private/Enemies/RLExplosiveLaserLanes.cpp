@@ -1,4 +1,5 @@
 #include "Enemies/RLExplosiveLaserLanes.h"
+#include "Framework/RLPlaytest.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -248,6 +249,7 @@ bool ARLExplosiveLaserLanes::Update(float Time, APawn* Player, bool bSpecialDue,
 	}
 	if (bFire)
 	{
+		FRLPlaytest::Event(this, TEXT("hazard_cast"));
 		LastFire = Time;
 		UGameplayStatics::PlaySound2D(this, FireSound, 0.7f);
 	}

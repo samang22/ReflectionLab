@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Framework/RLPlaytest.h"
 #include "Components/ActorComponent.h"
 #include "RLRunStatsComponent.generated.h"
 
@@ -12,6 +13,9 @@ class REFLECTIONLAB_API URLRunStatsComponent : public UActorComponent
 {
 	GENERATED_BODY()
 public:
+	FRLPlaytest Playtest;
+	void BeginAttempt(int32 Round, int32 Wave, bool bBoss);
+	void EndAttempt(const TCHAR* Result);
 	void ResetRun();
 	void BindPlayer(ARLPlayerCharacter* Player);
 	void StartSegment();

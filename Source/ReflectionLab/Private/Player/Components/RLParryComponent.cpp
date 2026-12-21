@@ -1,4 +1,5 @@
 #include "Player/Components/RLParryComponent.h"
+#include "Framework/RLPlaytest.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Animation/AnimMontage.h"
@@ -267,6 +268,7 @@ bool URLParryComponent::TryStartParry()
 
 	ClearBatFollowUp();
 	bParryAttemptInProgress = true;
+	FRLPlaytest::Event(this, TEXT("parry_attempt"));
 	bBatFollowUpInProgress = bFastFollowUp;
 	ParryAttemptId = FGuid::NewGuid();
 	FeedbackComponent->PlayParrySwingSound();
@@ -378,6 +380,8 @@ void URLParryComponent::UpdateParry()
 	}
 	if (ParriedProjectileCount > 0)
 	{
+		FRLPlaytest::Event(this, TEXT("parry_success"));
+		if (bPerfectParry) { FRLPlaytest::Event(this, TEXT("parry_perfect")); }
 		const FRLParryResult Result{ParriedProjectileCount, bPerfectParry, bCloseRangeParry, bOverdrive};
 		RewardComponent->ApplyPerfectRecovery(Result);
 		ProgressionComponent->RegisterSuccess(Result);

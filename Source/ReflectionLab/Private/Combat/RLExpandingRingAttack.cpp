@@ -1,4 +1,5 @@
 #include "Combat/RLExpandingRingAttack.h"
+#include "Framework/RLPlaytest.h"
 #include "Combat/RLRingAttackPoolSubsystem.h"
 #include "Engine/World.h"
 
@@ -116,6 +117,7 @@ bool ARLExpandingRingAttack::StartAttackAtSpeed(float SpeedMultiplier)
 	if (TrackedPlayer.IsValid()) { PreviousPlayerLocation = TrackedPlayer->GetActorLocation(); }
 	PrepareVisual();
 	UpdateVisual();
+	FRLPlaytest::Event(this, TEXT("ring_cast"));
 	CheckPlayerHit(CurrentRadius);
 	return true;
 }

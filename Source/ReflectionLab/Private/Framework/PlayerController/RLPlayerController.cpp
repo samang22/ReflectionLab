@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Framework/PlayerController/RLPlayerController.h"
+#include "Framework/RLPlaytest.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 #include "Framework/RLTutorialFlowComponent.h"
 
@@ -437,6 +438,7 @@ void ARLPlayerController::TogglePlayerInvincibility()
 	if (!GetWorld() || GetWorld()->WorldType != EWorldType::PIE || !IsGameplayInputAllowed()) { return; }
 	if (ARLPlayerCharacter* PlayerCharacter = Cast<ARLPlayerCharacter>(GetPawn()); PlayerCharacter && !PlayerCharacter->IsDead())
 	{
+		FRLPlaytest::Event(this, TEXT("debug_invincible"));
 		PlayerCharacter->ToggleInvincibility();
 		UE_LOG(LogTemp, Display, TEXT("Player invincibility: %s"),
 			PlayerCharacter->IsInvincibilityEnabled() ? TEXT("ON") : TEXT("OFF"));
