@@ -293,6 +293,7 @@ void URLParryComponent::BeginParryWindow()
 	}
 
 	bParryActive = true;
+	bPlayedBlock = false;
 	SetComponentTickEnabled(true);
 	OnStateChanged.Broadcast();
 }
@@ -371,10 +372,11 @@ void URLParryComponent::UpdateParry()
 	{
 		FeedbackComponent->PlayBatHit(BatHit.ImpactPoint);
 	}
+	bool bCounterHit = false;
 	const bool bHitEnemy = (!Mode || Mode->GetRunState() == ERLRunState::PlayingRound) &&
-		TryStrikeNearbyEnemies(Player, ChamberBoss);
+		TryStrikeNearbyEnemies(Player, ChamberBoss, !bHitBoss && ParriedProjectileCount == 0, bCounterHit);
 	const bool bBatHit = bHitBoss || bHitEnemy;
-	if (bBatHit)
+	if (bBatHit && !bCounterHit)
 	{
 		FeedbackComponent->PlayBatImpactSound();
 	}
@@ -398,12 +400,14 @@ void URLParryComponent::UpdateParry()
 	}
 	else if (bBatHit)
 	{
-		FeedbackComponent->TriggerParryHitStop(false, false);
+		FRLPlaytest::Event(this, TEXT("bat_only"));
+		if (bCounterHit) { FeedbackComponent->TriggerHitStop(.04f); }
+		else { FeedbackComponent->TriggerParryHitStop(false, false); }
 		EndParry(true, true);
 	}
 }
 
-bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss) const
+bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss, bool bAllowCounter, bool& bCounterHit)
 {
 	if (BatStrikeDamage <= 0.0f || !Player.IsPlayerControlled()) { return false; }
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrikeTargets), false, &Player);
@@ -428,14 +432,44 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter*
 	}
 
 	bool bHit = false;
+	ARLEnemyCharacter* CounterTarget = nullptr;
+	ARLEnemyCharacter* Blocked = nullptr;
 	for (ARLEnemyCharacter* Enemy : Targets)
 	{
 		FHitResult Hit;
-		if (IsValid(Enemy) && Enemy->TryGetBatHit(Player, Hit) && Enemy->TakeBatHit(BatStrikeDamage, &Player) > 0.0f)
+		bool bBlocked = false;
+		if (!IsValid(Enemy) || !Enemy->TryGetBatHit(Player, Hit, bAllowCounter && Enemy != ChamberBoss,
+			bPlayedBlock ? nullptr : &bBlocked)) { continue; }
+		if (bBlocked)
+		{
+			if (!Blocked || Player.GetSquaredDistanceTo(Enemy) < Player.GetSquaredDistanceTo(Blocked)) { Blocked = Enemy; }
+			continue;
+		}
+		if (Enemy->IsShieldEmitterActive())
+		{
+			if (!CounterTarget || Player.GetSquaredDistanceTo(Enemy) < Player.GetSquaredDistanceTo(CounterTarget))
+			{
+				CounterTarget = Enemy;
+			}
+			continue;
+		}
+		if (Enemy->TakeBatHit(BatStrikeDamage, &Player) > 0.0f)
 		{
 			FeedbackComponent->PlayBatHit(Hit.ImpactPoint);
 			bHit = true;
 		}
+	}
+	// A blocked swing remains active. Only a scheduled counter grants bat recovery.
+	if (!bHit && IsValid(CounterTarget) && CounterTarget->ProvokeBatCounter())
+	{
+		bCounterHit = true;
+		FeedbackComponent->PlayBarrierHit(*CounterTarget, (Player.GetActorLocation() - CounterTarget->GetActorLocation()).GetSafeNormal2D(), true);
+		return true;
+	}
+	if (!bHit && IsValid(Blocked))
+	{
+		bPlayedBlock = true;
+		FeedbackComponent->PlayBarrierHit(*Blocked, (Player.GetActorLocation() - Blocked->GetActorLocation()).GetSafeNormal2D(), false);
 	}
 	return bHit;
 }

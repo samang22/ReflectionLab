@@ -32,10 +32,12 @@ public:
 	void ClearParrySuccessIndicator();
 	void PlayParrySwingSound() const;
 	void PlayParryImpactSound(const FVector& SoundLocation, int32 EnhancementLevel, bool bPerfectParry);
+	void PlayBarrierHit(AActor& Enemy, const FVector& Direction, bool bCounter, float Pitch = 1.f);
 	void PlayBatHit(const FVector& Location);
 	void PlayBatImpactSound() const;
 	void PlayOverloadBurst(const FVector& Location);
 	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive);
+	void TriggerHitStop(float Duration);
 	bool IsHitStopActive() const { return bParryHitStopActive; }
 	void RestoreTimeDilation();
 
@@ -76,6 +78,15 @@ protected:
 	TObjectPtr<USoundBase> ParryImpactSound;
 
 private:
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit|Barrier")
+	TObjectPtr<UMaterialInterface> BarrierPulseMaterial;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit|Barrier")
+	TObjectPtr<USoundBase> BarrierCounterSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit|Barrier")
+	TObjectPtr<USoundBase> BarrierBlockedSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit")
 	TObjectPtr<USoundBase> BatImpactSound;
 

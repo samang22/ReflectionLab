@@ -19,6 +19,7 @@ class URLAssaultEnemyComponent : public UActorComponent
 public:
 	void Configure(URLLinearChamberComponent* Room, const AActor* Marker, int32 Index,
 		URLProjectileDefinitionDataAsset* Shot, UMaterialInterface* Warning);
+	bool IsRegularShooter() const { return !Charge && !Bomb; }
 	void Stun(float Duration);
 	void OnKilled();
 	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;

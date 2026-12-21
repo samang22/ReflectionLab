@@ -29,6 +29,10 @@ public:
 	void ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyPhase);
 	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition);
 	void StartFiring();
+	void EnableBatCounter() { bBatCounterEnabled = true; }
+	bool CanProvokeBatCounter() const;
+	bool CanShowBatBlock() const { return bBatCounterEnabled && !bBatCounterPending; }
+	bool ProvokeBatCounter();
 	bool HasPendingBurstShots() const { return Cadence.HasShots(); }
 	void SetOpeningShotDelay(float DelaySeconds);
 	void SetCrossfireRoom(URLLinearChamberComponent* Room);
@@ -45,6 +49,7 @@ public:
 	bool TryCounterShot(ARLProjectile& Shot);
 	bool IsOvercharged() const { return bOvercharged; }
 	void ShowOvercharge();
+	void ClearOvercharge();
 	void EnableBankRings() { BankShotsUntilRing = 3; }
 	void SetChamberBurst(int32 ShotCount, float ShotGap);
 	bool FireStandaloneRing() { return SpawnRingAttack() != nullptr; }
@@ -79,6 +84,10 @@ private:
 	void ResetPoolState();
 	void QueueBurst(float Delay);
 	void BeginBurst();
+	void ReleaseBatCounter();
+	bool bBatCounterEnabled = false;
+	bool bBatCounterPending = false;
+	double NextBatCounterTime = 0.;
 	void FireNextShot();
 	void ScheduleNextBurst(bool bReposition);
 	void RandomizePatternStart();

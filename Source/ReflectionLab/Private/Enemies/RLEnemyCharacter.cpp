@@ -1,4 +1,5 @@
 #include "Enemies/RLEnemyCharacter.h"
+#include "Player/Components/RLParryFeedbackComponent.h"
 #include "Engine/DamageEvents.h"
 
 #include "Animation/RLEnemyAnimInstance.h"
@@ -195,10 +196,21 @@ float ARLEnemyCharacter::GetBatTargetRadius() const
 	return 0.f;
 }
 
-bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const
+bool ARLEnemyCharacter::ProvokeBatCounter()
 {
+	return AttackComponent->ProvokeBatCounter();
+}
+
+bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit, bool bAllowCounter, bool* OutBlocked) const
+{
+	if (OutBlocked) { *OutBlocked = false; }
 	if (!IsPoolActive() || IsSpawning() || bTutorialInvulnerable ||
-		ShieldComponent->IsEmitterActive() || ShieldComponent->IsSupportProtected()) { return false; }
+		ShieldComponent->IsSupportProtected()) { return false; }
+	if (ShieldComponent->IsEmitterActive() && (!bAllowCounter || !AttackComponent->CanProvokeBatCounter()))
+	{
+		if (!bAllowCounter || !OutBlocked || !AttackComponent->CanShowBatBlock()) { return false; }
+		*OutBlocked = true;
+	}
 	if (!CanReceiveCombatHit(nullptr, &Attacker)) { return false; }
 
 	const FVector Start = Attacker.GetActorLocation();
@@ -380,7 +392,22 @@ bool ARLEnemyCharacter::TryAbsorbReflectedProjectile(const FVector& Incoming, co
 bool ARLEnemyCharacter::TryHandleReflectedProjectile(ARLProjectile& Projectile)
 {
 	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>()) { return Practice->HandleProjectile(Projectile); }
-	return AttackComponent->IsOvercharged() && AttackComponent->TryCounterShot(Projectile);
+	if (!AttackComponent->IsOvercharged()) { return false; }
+	// Holding the shot changes its owner and location.
+	auto* Player = Projectile.GetInstigator();
+	const FVector Impact = Projectile.GetActorLocation();
+	if (!AttackComponent->TryCounterShot(Projectile)) { return false; }
+	PlayOverloadShieldHit(Player, Impact, .75f);
+	return true;
+}
+
+void ARLEnemyCharacter::PlayOverloadShieldHit(APawn* Player, const FVector& Impact, float Pitch)
+{
+	if (!Player) { return; }
+	if (auto* Feedback = Player->FindComponentByClass<URLParryFeedbackComponent>())
+	{
+		Feedback->PlayBarrierHit(*this, (Impact - GetActorLocation()).GetSafeNormal2D(), true, Pitch);
+	}
 }
 
 bool ARLEnemyCharacter::GetProjectileOriginTint(FLinearColor& OutTint) const

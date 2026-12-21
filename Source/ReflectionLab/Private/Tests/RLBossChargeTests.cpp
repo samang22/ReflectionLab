@@ -77,6 +77,7 @@ bool FRLAssaultChargeTest::RunTest(const FString& Parameters)
 			Assault->RegisterComponent();
 			Marker->Tags[0] = FName(Case == ECase::Bank ? TEXT("RL.BankCharger") : TEXT("RL.Charger"));
 			Assault->Configure(nullptr, Marker, 0, nullptr, Warning);
+			TestFalse(TEXT("Charger has a dedicated attack"), Assault->IsRegularShooter());
 			auto* Charge = Enemy->FindComponentByClass<URLBossChargeComponent>();
 			if (!TestNotNull(TEXT("Charge component"), Charge) || !TestTrue(TEXT("Start charge"), Charge->StartShieldCharge())) { break; }
 			auto Step = [Charge](float Dt) { static_cast<UActorComponent*>(Charge)->TickComponent(Dt, LEVELTICK_All, nullptr); };

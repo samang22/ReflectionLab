@@ -669,6 +669,7 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 					MirrorPressureCount = INDEX_NONE;
 				}
 				else { ConfigureAssaultEnemy(*Enemy, Spawn.Marker.Get(), Index); }
+				Enemy->FindComponentByClass<URLEnemyAttackComponent>()->EnableBatCounter();
 				ApproachEnemies.AddUnique(Enemy);
 				Group.RemoveAt(Index);
 				break;
@@ -1201,7 +1202,12 @@ void URLLinearChamberComponent::TrackApproachEnemies(TConstArrayView<ARLEnemyCha
 {
 	MirrorPressureCount = INDEX_NONE;
 	ApproachEnemies.Reset(Enemies.Num());
-	for (auto* Enemy : Enemies) { ApproachEnemies.Add(Enemy); }
+	for (auto* Enemy : Enemies)
+	{
+		if (!IsValid(Enemy)) { continue; }
+		Enemy->FindComponentByClass<URLEnemyAttackComponent>()->EnableBatCounter();
+		ApproachEnemies.Add(Enemy);
+	}
 	RoomCamera.StartTracking();
 }
 

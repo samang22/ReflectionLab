@@ -22,7 +22,8 @@ public:
 	static constexpr ECollisionChannel CollisionChannel = ECC_GameTraceChannel1;
 	void Configure(UStaticMeshComponent* NewVisual, USphereComponent* NewCollider, float NewVisualRadius, const FLinearColor& Color);
 	void SetEmitter(bool bEnabled);
-	void SetRallyCharge(float Alpha);
+	void ShowBatPulse(UMaterialInterface* Material, FVector Direction, bool bCounter);
+	void SetRallyCharge(float Alpha, bool bDimEscort = false);
 	void SetPersonalColor(FLinearColor Color) { PersonalColor = Color; UpdateVisual(); }
 	void SetFadeInSeconds(float Seconds);
 	void ShowFormingShield(float Progress);
@@ -39,6 +40,16 @@ protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
+	void StopBatPulse();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> BatPulse;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> PulseShell;
+	float PulseAge = 0.f;
+	float PulseDuration = 0.f;
+
 	UPROPERTY(EditDefaultsOnly, Category="Shield|Shatter")
 	TObjectPtr<UNiagaraSystem> ShatterSystem;
 

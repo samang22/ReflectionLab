@@ -94,7 +94,7 @@ private:
 	bool CanParry() const;
 	void UpdateParry();
 	bool IsWithinParryArc(const FVector& Location) const;
-	bool TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss) const;
+	bool TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss, bool bAllowCounter, bool& bCounterHit);
 	bool TryParryProjectile(ARLProjectile* Projectile, int32 ResultingCombo,
 		bool& bOutPerfectParry, bool& bOutCloseRangeParry);
 	void SpawnAdditionalReflectedProjectiles(ARLProjectile* SourceProjectile,
@@ -117,6 +117,7 @@ private:
 	FTimerHandle ParryCooldownTimerHandle;
 	bool bParryAttemptInProgress = false;
 	bool bParryActive = false;
+	bool bPlayedBlock = false;
 	bool bParryOnCooldown = false;
 	bool bPlayMirroredParryNext = false;
 	double BatFollowUpUntil = -1.0;

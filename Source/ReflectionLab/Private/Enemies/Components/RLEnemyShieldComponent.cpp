@@ -18,6 +18,7 @@ namespace
 	const FName FadeOpacityParameter(TEXT("FadeOpacity"));
 	const FName SpawnRevealParameter(TEXT("SpawnReveal"));
 	constexpr float ShieldOpacity = 0.12f;
+	constexpr float ShieldEmission = 8.f;
 }
 
 URLEnemyShieldComponent::URLEnemyShieldComponent()
@@ -37,7 +38,7 @@ void URLEnemyShieldComponent::Configure(UStaticMeshComponent* NewVisual,
 	if (MaterialInstance)
 	{
 		MaterialInstance->SetVectorParameterValue(TEXT("ProjectileColor"), Color);
-		MaterialInstance->SetScalarParameterValue(TEXT("EmissiveIntensity"), 8.0f);
+		MaterialInstance->SetScalarParameterValue(TEXT("EmissiveIntensity"), ShieldEmission);
 		MaterialInstance->SetScalarParameterValue(FadeOpacityParameter, ShieldOpacity);
 	}
 	UpdateVisual();
@@ -123,14 +124,59 @@ void URLEnemyShieldComponent::BeginSpawnReveal()
 	SetComponentTickEnabled(true);
 }
 
-void URLEnemyShieldComponent::SetRallyCharge(float Alpha)
+void URLEnemyShieldComponent::SetRallyCharge(float Alpha, bool bDimEscort)
 {
+	if (Alpha <= 0.f && PulseDuration > .2f) { StopBatPulse(); }
 	// Tint only the live material. Pool reactivation always reads the original shield color.
-	if (MaterialInstance && IsEmitterActive() && !IsSupportProtected())
+	if (MaterialInstance && !IsSupportProtected())
 	{
 		MaterialInstance->SetVectorParameterValue(TEXT("ProjectileColor"),
-			FMath::Lerp(PersonalColor, FLinearColor(1.f, 0.012f, 0.003f), Alpha));
+			bDimEscort ? FLinearColor(.05f, .55f, 1.f) :
+			FMath::Lerp(PersonalColor, FLinearColor(1.f, .002f, .004f), Alpha));
+		MaterialInstance->SetScalarParameterValue(TEXT("EmissiveIntensity"), ShieldEmission * (bDimEscort ? .3f : 1.f));
 	}
+}
+
+void URLEnemyShieldComponent::ShowBatPulse(UMaterialInterface* Material, FVector Direction, bool bCounter)
+{
+	if (!Visual || !Visual->IsVisible() || !Material || PulseDuration > 0.f) { return; }
+	// Render over the translucent aiming arc without changing shield collision or depth testing.
+	if (!PulseShell)
+	{
+		PulseShell = NewObject<UStaticMeshComponent>(GetOwner());
+		PulseShell->SetupAttachment(Visual);
+		PulseShell->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PulseShell->SetCanEverAffectNavigation(false);
+		PulseShell->SetCastShadow(false);
+		PulseShell->SetReceivesDecals(false);
+		PulseShell->SetTranslucentSortPriority(21);
+		PulseShell->SetStaticMesh(Visual->GetStaticMesh());
+		PulseShell->SetRelativeScale3D(FVector(1.035));
+		PulseShell->RegisterComponent();
+	}
+	if (!BatPulse || BatPulse->Parent != Material)
+	{
+		BatPulse = UMaterialInstanceDynamic::Create(Material, this);
+	}
+	// RGB encodes the contact normal. Length 2 selects the returning wave.
+	Direction.Z = .85;
+	Direction = Direction.GetSafeNormal() * (bCounter ? 2. : 1.);
+	BatPulse->SetVectorParameterValue(TEXT("Center"), FLinearColor(Direction.X, Direction.Y, Direction.Z));
+	BatPulse->SetScalarParameterValue(TEXT("Phase"), 0.f);
+	PulseShell->SetMaterial(0, BatPulse);
+	PulseShell->SetHiddenInGame(false);
+	PulseShell->SetVisibility(true);
+	PulseAge = 0.f;
+	PulseDuration = bCounter ? .32f : .16f;
+	SetComponentTickEnabled(true);
+}
+
+void URLEnemyShieldComponent::StopBatPulse()
+{
+	if (PulseDuration <= 0.f) { return; }
+	PulseDuration = 0.f;
+	PulseShell->SetHiddenInGame(true);
+	Visual->SetRelativeScale3D(FVector(VisualRadius / 50.f));
 }
 
 void URLEnemyShieldComponent::UpdateVisual()
@@ -148,6 +194,7 @@ void URLEnemyShieldComponent::UpdateVisual()
 	}
 	if (!bVisible)
 	{
+		StopBatPulse();
 		if (bRevealing && MaterialInstance) { MaterialInstance->SetScalarParameterValue(SpawnRevealParameter, 1.f); }
 		bRevealing = false;
 		SetComponentTickEnabled(false);
@@ -174,6 +221,15 @@ void URLEnemyShieldComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		SetComponentTickEnabled(false);
 		return;
 	}
+	if (PulseDuration > 0.f)
+	{
+		PulseAge += DeltaTime;
+		BatPulse->SetScalarParameterValue(TEXT("Phase"), PulseAge);
+		const float T = FMath::Min(PulseAge / PulseDuration, 1.f);
+		const float Depth = PulseDuration > .2f ? .085f : .025f;
+		Visual->SetRelativeScale3D(FVector(VisualRadius / 50.f * (1.f - Depth * FMath::Square(FMath::Sin(PI * T)))));
+		if (T >= 1.f) { StopBatPulse(); }
+	}
 	FadeElapsed += DeltaTime;
 	if (bRevealing)
 	{
@@ -183,7 +239,7 @@ void URLEnemyShieldComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	}
 	const float Progress = FadeInSeconds > 0.0f ? FMath::Min(FadeElapsed / FadeInSeconds, 1.0f) : 1.0f;
 	MaterialInstance->SetScalarParameterValue(FadeOpacityParameter, ShieldOpacity * (1.0f - FMath::Square(1.0f - Progress)));
-	if (!bRevealing && Progress >= 1.0f) { SetComponentTickEnabled(false); }
+	if (PulseDuration <= 0.f && !bRevealing && Progress >= 1.0f) { SetComponentTickEnabled(false); }
 }
 
 bool URLEnemyShieldComponent::IsSupportProtected() const

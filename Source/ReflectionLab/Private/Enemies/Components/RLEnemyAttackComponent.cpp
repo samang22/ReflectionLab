@@ -9,6 +9,8 @@
 #include "Components/SphereComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLAssaultEnemyComponent.h"
+#include "Enemies/Components/RLMirrorEnemyComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Components/CapsuleComponent.h"
@@ -51,7 +53,7 @@ void URLEnemyAttackComponent::Configure(const FRLEnemyCombatRow& Config,
 	}
 }
 
-void URLEnemyAttackComponent::ResetPoolState()
+void URLEnemyAttackComponent::ClearOvercharge()
 {
 	if (auto* Marker = ChargeMarker.Get()) { Marker->DestroyComponent(); }
 	ChargeMarker.Reset();
@@ -59,6 +61,13 @@ void URLEnemyAttackComponent::ResetPoolState()
 	bCounterSpent = false;
 	TransferOrder = INDEX_NONE;
 	EscortCounters.Reset();
+}
+
+void URLEnemyAttackComponent::ResetPoolState()
+{
+	bBatCounterEnabled = false;
+	NextBatCounterTime = 0.;
+	ClearOvercharge();
 	CrossfireRoom.Reset();
 	BankShotsUntilRing = 0;
 	ClearCleanupPressure();
@@ -269,8 +278,56 @@ void URLEnemyAttackComponent::ReleaseCounter(float Speed)
 	Shot->LaunchEscortCounter(Direction, Speed);
 }
 
+bool URLEnemyAttackComponent::CanProvokeBatCounter() const
+{
+	if (!bBatCounterEnabled || bBatCounterPending || !Cadence.IsFiring() || !bExperimentAttackAllowed ||
+		bTutorialCombatControlled || bOvercharged || !ProjectileClass || !MuzzlePoint || !DefaultProjectileDefinition ||
+		DefaultProjectileDefinition->Behavior != ERLProjectileBehavior::Normal || GetWorld()->GetTimeSeconds() < NextBatCounterTime)
+	{
+		return false;
+	}
+	const auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
+	// Explosion rooms also install this component on ordinary shooters.
+	const auto* Assault = Enemy->FindComponentByClass<URLAssaultEnemyComponent>();
+	return Enemy->IsPoolActive() && !Enemy->IsSpawning() && Enemy->IsShieldEmitterActive() &&
+		!Enemy->FindComponentByClass<URLEnemyShieldComponent>()->IsSupportProtected() &&
+		!Enemy->FindComponentByClass<URLChamberPracticeComponent>() &&
+		(!Assault || Assault->IsRegularShooter()) &&
+		!Enemy->FindComponentByClass<URLMirrorEnemyComponent>();
+}
+
+bool URLEnemyAttackComponent::ProvokeBatCounter()
+{
+	if (!CanProvokeBatCounter()) { return false; }
+	// Replace the scheduled burst, including any remaining pellets, with one telegraphed shot.
+	Cadence.Stop(GetWorld());
+	Cadence.Start(0.f, 0.f);
+	bBatCounterPending = true;
+	NextBatCounterTime = GetWorld()->GetTimeSeconds() + 2.;
+	GetOwner()->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(1.f);
+	Cadence.QueueBurst(GetWorld()->GetTimerManager(), FTimerDelegate::CreateUObject(this, &ThisClass::ReleaseBatCounter), .32f);
+	return true;
+}
+
+void URLEnemyAttackComponent::ReleaseBatCounter()
+{
+	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
+	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
+	if (Enemy->IsShieldEmitterActive() && !Enemy->IsSpawning() && !bTutorialCombatControlled && bExperimentAttackAllowed)
+	{
+		SpawnProjectile(DefaultProjectileDefinition.Get(), ERLShotPattern::Single);
+	}
+	bBatCounterPending = false;
+	if (Cadence.IsFiring() && Enemy->IsPoolActive()) { QueueBurst(FMath::Max(.8f, AttackInterval / (SupportAttackRate * CleanupAttackRate))); }
+}
+
 void URLEnemyAttackComponent::StopFiring()
 {
+	if (bBatCounterPending)
+	{
+		bBatCounterPending = false;
+		GetOwner()->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
+	}
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(CounterTimer); }
 	if (auto* Shot = ResolveCounter()) { Shot->ReturnToPool(); }
 	HeldCounter.Reset();
@@ -303,7 +360,7 @@ void URLEnemyAttackComponent::SetCleanupPressure(float Rate, bool bIncomingShot,
 	CleanupAttackRate = FMath::IsFinite(Rate) ? FMath::Clamp(Rate, 1.0f, 4.0f) : 1;
 	bCleanupIncomingShot = bIncomingShot;
 	CleanupRetryDelay = FMath::IsFinite(RetryDelay) ? FMath::Clamp(RetryDelay, 0.05f, 0.5f) : 0.15f;
-	if (!GetWorld() || !Cadence.IsFiring() || bTutorialCombatControlled || Cadence.HasShots() || bIncomingShot) { return; }
+	if (!GetWorld() || !Cadence.IsFiring() || bTutorialCombatControlled || Cadence.HasShots() || bBatCounterPending || bIncomingShot) { return; }
 	const float IdleCap = FMath::IsFinite(MaxIdleWait) ? FMath::Clamp(MaxIdleWait, 0.1f, 3.0f) : 0.7f;
 	const float Delay = FMath::Max(0.1f, FMath::Min(IdleCap, AttackInterval / (SupportAttackRate * CleanupAttackRate)));
 	// Never restart a timer already closer to firing: polling must not postpone it.
@@ -658,6 +715,17 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	{
 		ShotTransform.SetRotation(Enemy->GetActorQuat());
 		ShotPattern = ERLShotPattern::Single;
+	}
+	if (bBatCounterPending)
+	{
+		// At contact range a barrel can extend past the player. Start at the shooter's center.
+		const FVector Origin = Enemy->GetActorLocation();
+		const FVector Offset = TargetPawn->GetActorLocation() - Origin;
+		const FVector Direction = Offset.GetSafeNormal2D();
+		if (Direction.IsNearlyZero()) { return false; }
+		ShotTransform = FTransform(Direction.Rotation(), Origin);
+		const float Travel = Offset.Size2D() - TargetPawn->GetSimpleCollisionRadius() - 16.f;
+		SpeedOverride = FMath::Clamp(Travel / .2f, 100.f, 900.f);
 	}
 	const FRotator SpawnRotation = ShotTransform.Rotator();
 	// Socket-mounted guns fire from the barrel, not synthetic cross offsets.

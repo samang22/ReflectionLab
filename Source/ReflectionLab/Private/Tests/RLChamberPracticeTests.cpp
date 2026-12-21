@@ -1,6 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Combat/RLProjectile.h"
+#include "Player/Components/RLDodgeRollComponent.h"
+#include "Player/Components/RLParryComponent.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -15,6 +17,7 @@
 #include "Enemies/RLOverloadRallyBoss.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLAssaultEnemyComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Engine/Engine.h"
@@ -26,8 +29,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
-#include "Player/Components/RLParryComponent.h"
+#include "Player/Components/RLParryFeedbackComponent.h"
 #include "Player/Components/RLHealthComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Player/RLPlayerCharacter.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLChamberPracticeTest, "ReflectionLab.Campaign.ChamberPractice",
@@ -227,6 +231,67 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		Player->SetActorLocation(FVector(-1100, 0, 100));
 	}
 
+	{
+		auto* Archer = AcquireEnemy(Player->GetActorLocation() + FVector(200, 0, 0));
+		if (!Archer) { return false; }
+		Archer->SetTutorialMovementLocked(true);
+		Advance(24);
+		Archer->SetShieldEmitter(true);
+		auto* Attack = Archer->FindComponentByClass<URLEnemyAttackComponent>();
+		FRLWaveDefinition Wave;
+		Wave.DefaultProjectileDefinition = NormalDefinition;
+		Attack->ApplyWaveDefinition(Wave);
+		Attack->StartFiring();
+		Player->SetActorRotation(FRotator::ZeroRotator);
+		FHitResult Hit;
+		TestFalse(TEXT("No counter outside approach rooms"), Archer->TryGetBatHit(*Player, Hit, true));
+		Attack->EnableBatCounter();
+		TestTrue(TEXT("Ordinary archer without assault role can counter"), Attack->CanProvokeBatCounter());
+		auto* Role = NewObject<URLAssaultEnemyComponent>(Archer);
+		Role->RegisterComponent();
+		auto* Marker = World->SpawnActor<AActor>();
+		Marker->Tags.Add(TEXT("RL.Opening"));
+		Role->Configure(nullptr, Marker, 0, NormalDefinition, nullptr);
+		TestTrue(TEXT("R01 opening shooter can counter"), Attack->CanProvokeBatCounter());
+		TestFalse(TEXT("Barrier still blocks normal bat damage"), Archer->TryGetBatHit(*Player, Hit));
+		if (!TestTrue(TEXT("Swing can provoke an ordinary barrier"), Archer->TryGetBatHit(*Player, Hit, true) &&
+			Archer->ProvokeBatCounter())) { return false; }
+		TestFalse(TEXT("No stacked counter"), Archer->ProvokeBatCounter());
+		auto FindCounter = [World, Archer]() -> ARLProjectile*
+		{
+			for (TActorIterator<ARLProjectile> It(World); It; ++It)
+			{
+				if (It->IsPoolActive() && It->GetOwner() == Archer) { return *It; }
+			}
+			return nullptr;
+		};
+		Attack->SetCleanupPressure(4.f, false, .1f, .1f);
+		Advance(5);
+		TestNull(TEXT("Cleanup cannot cut short the warning"), FindCounter());
+		Advance(3);
+		auto* Ball = FindCounter();
+		if (!TestNotNull(TEXT("Counter launched"), Ball)) { return false; }
+		CheckAim(*Ball);
+		TestFalse(TEXT("Per-enemy counter cooldown"), Archer->ProvokeBatCounter());
+		// Isolate a second bat contact from the projectile currently crossing the melee trace.
+		const FVector ShotLocation = Ball->GetActorLocation();
+		Ball->SetActorLocation(ShotLocation + FVector(0, 500, 0));
+		bool bBlocked = false;
+		TestFalse(TEXT("Cooldown remains ineligible for a counter"), Archer->TryGetBatHit(*Player, Hit, true));
+		TestTrue(TEXT("Cooldown reports contact only for block feedback"),
+			Archer->TryGetBatHit(*Player, Hit, true, &bBlocked) && bBlocked);
+		Ball->SetActorLocation(ShotLocation);
+		TestTrue(TEXT("Counter can be parried"), Ball->Reflect(Player, Player, FVector::ForwardVector, {}));
+		Advance(6);
+		TestFalse(TEXT("Returning the counter breaks the barrier"), Archer->IsShieldEmitterActive());
+		if (Ball->IsPoolActive()) { Ball->ReturnToPool(); }
+		Marker->Tags[0] = TEXT("RL.Bomber");
+		Role->Configure(nullptr, Marker, 0, NormalDefinition, nullptr);
+		TestFalse(TEXT("Bomber has a dedicated attack"), Role->IsRegularShooter());
+		Marker->Destroy();
+		EnemyPool->ReleaseEnemy(Archer);
+	}
+
 	auto* Rally = AcquireEnemy(FVector(100, 0, 100));
 	auto* Escort = AcquireEnemy(FVector(100, 900, 100));
 	if (!Rally || !Escort) { return false; }
@@ -387,6 +452,13 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	Escort->SetShieldEmitter(true);
 	const float CounterSpeed = ChargedShot->GetTravelSpeed() * 1.5f;
 	ChargedShot->GetContactComponent()->ResolveProjectileContact(Escort);
+	TInlineComponentArray<UStaticMeshComponent*> EscortMeshes(Escort);
+	TestTrue(TEXT("Counter hit shows resonance on the shield"), EscortMeshes.ContainsByPredicate(
+		[](const UStaticMeshComponent* Mesh)
+		{
+			return Mesh->GetAttachParent() && Mesh->GetAttachParent()->GetFName() == TEXT("ShieldVisual") &&
+				Mesh->IsVisible() && !Mesh->bHiddenInGame && Mesh->GetMaterial(0);
+		}));
 	TestFalse(TEXT("Escort telegraphs before counter"), ChargedShot->CanBeReflected());
 	Advance(8);
 	TestTrue(TEXT("Counter does not start a duel"), ChargedShot->IsEscortCounter() && !ChargedShot->IsBossRallyShot() &&

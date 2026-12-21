@@ -1,5 +1,6 @@
 #include "Player/Components/RLParryFeedbackComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/AudioComponent.h"
@@ -99,6 +100,18 @@ void URLParryFeedbackComponent::ShowBatFlash(const FVector& Location)
 	{
 		Flash->SetVisibility(false);
 	}), 0.12f, false);
+}
+
+void URLParryFeedbackComponent::PlayBarrierHit(AActor& Enemy, const FVector& Direction, bool bCounter, float Pitch)
+{
+	if (auto* Shield = Enemy.FindComponentByClass<URLEnemyShieldComponent>())
+	{
+		Shield->ShowBatPulse(BarrierPulseMaterial, Direction, bCounter);
+	}
+	if (auto* Sound = bCounter ? BarrierCounterSound.Get() : BarrierBlockedSound.Get())
+	{
+		UGameplayStatics::PlaySound2D(this, Sound, bCounter ? .9f : .48f, Pitch);
+	}
 }
 
 void URLParryFeedbackComponent::PlayBatHit(const FVector& Location)
@@ -537,8 +550,15 @@ void URLParryFeedbackComponent::ClearParrySuccessIndicator()
 
 void URLParryFeedbackComponent::TriggerParryHitStop(bool bPerfectParry, bool bOverdrive)
 {
+	const float Multiplier = bOverdrive ? OverdriveHitStopDurationMultiplier
+		: (bPerfectParry ? PerfectHitStopDurationMultiplier : 1.0f);
+	TriggerHitStop(ParryHitStopDuration * Multiplier);
+}
+
+void URLParryFeedbackComponent::TriggerHitStop(float Duration)
+{
 	UWorld* World = GetWorld();
-	if (!World || ParryHitStopDuration <= 0.0f || ParryHitStopTimeDilation >= 1.0f)
+	if (!World || Duration <= 0.0f || ParryHitStopTimeDilation >= 1.0f)
 	{
 		return;
 	}
@@ -550,16 +570,12 @@ void URLParryFeedbackComponent::TriggerParryHitStop(bool bPerfectParry, bool bOv
 	bParryHitStopActive = true;
 	const float EffectiveTimeDilation = ParryHitStopTimeDilation;
 	UGameplayStatics::SetGlobalTimeDilation(World, EffectiveTimeDilation);
-	const float DurationMultiplier = bOverdrive
-		? OverdriveHitStopDurationMultiplier
-		: (bPerfectParry ? PerfectHitStopDurationMultiplier : 1.0f);
-	const float EffectiveHitStopDuration = ParryHitStopDuration * DurationMultiplier;
 	GetWorld()->GetTimerManager().ClearTimer(ParryHitStopTimerHandle);
 	GetWorld()->GetTimerManager().SetTimer(
 		ParryHitStopTimerHandle,
 		this,
 		&ThisClass::RestoreTimeDilation,
-		FMath::Max(KINDA_SMALL_NUMBER, EffectiveHitStopDuration * EffectiveTimeDilation),
+		FMath::Max(KINDA_SMALL_NUMBER, Duration * EffectiveTimeDilation),
 		false);
 }
 

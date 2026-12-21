@@ -81,7 +81,8 @@ public:
 	bool RequiresBatHit() const { return bRequiresBatHit; }
 	static constexpr float BatStrikeRange = 240.0f;
 	float GetBatTargetRadius() const;
-	bool TryGetBatHit(const APawn& Attacker, FHitResult& OutHit) const;
+	bool TryGetBatHit(const APawn& Attacker, FHitResult& OutHit, bool bAllowCounter = false, bool* OutBlocked = nullptr) const;
+	bool ProvokeBatCounter();
 	virtual float TakeBatHit(float DamageAmount, APawn* Attacker);
 	virtual float GetFacingTurnDegreesPerSecond() const { return 0.0f; }
 	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile);
@@ -89,6 +90,7 @@ public:
 	FText GetProjectileOriginIcon() const;
 
 protected:
+	void PlayOverloadShieldHit(APawn* Player, const FVector& Impact, float Pitch);
 	virtual void BeginPlay() override;
 
 	// Keep authored blueprint defaults on the character until an explicit asset migration.
