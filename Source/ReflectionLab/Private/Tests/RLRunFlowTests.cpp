@@ -497,6 +497,43 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Last group opens boss route"), Mode->bWaitingForChamberEntry);
 				}
 				Mode->CleanupRoundActors(Explosion, true);
+				const auto& RallyRound = Campaign->Rounds[2];
+				if (!TestEqual(TEXT("R03 has three waves before the boss"), RallyRound.GetChamberApproachCount(), 3)) { return false; }
+				// This editor world skips BeginPlay. Configure the pooled shooters before
+				// deployment, because the rally validates its projectile class immediately.
+				auto* SoldierClass = LoadClass<ARLEnemyCharacter>(nullptr,
+					TEXT("/Game/ReflectionLab/Gameplay/Enemies/BP_RLEnemyCharacter.BP_RLEnemyCharacter_C"));
+				if (!TestNotNull(TEXT("Campaign shooter"), SoldierClass)) { return false; }
+				World->GetSubsystem<URLEnemyPoolSubsystem>()->PrewarmPool(SoldierClass, 11);
+				for (TActorIterator<ARLEnemyCharacter> It(World, SoldierClass); It; ++It)
+				{
+					auto* Attack = It->FindComponentByClass<URLEnemyAttackComponent>();
+					if (!It->HasActorBegunPlay() && !Attack->GetProjectileClass())
+					{
+						Attack->Configure(FRLEnemyCombatRow{}, ARLProjectile::StaticClass(), It->GetRootComponent(), false);
+					}
+				}
+				Mode->BeginRoundCountdown(2);
+				Mode->CleanupRoundActors(RallyRound, true);
+				Chamber->PrepareApproachRoom(RallyRound, 1);
+				Mode->BeginWave(1);
+				const int32 PressureCount = Mode->GetRemainingEnemyCount();
+				const auto* RallyGate = Chamber->FindRoomMarker(RallyRound.GetChamberApproach(1).GetRoomTag(TEXT("ExitDoor")));
+				if (!TestNotNull(TEXT("Rally gate"), RallyGate)) { return false; }
+				ClearGroup();
+				Mode->UpdateRound();
+				TestTrue(TEXT("Succession pending behind closed gate"), Mode->Waves->IsPending() &&
+					!Mode->bWaitingForChamberEntry && RallyGate->GetActorEnableCollision());
+				Player->GetHealthComponent()->ApplyDamage(2.f);
+				Mode->Waves->Schedule(0.f);
+				Mode->UpdateRound();
+				TestEqual(TEXT("Succession wave starts"), Mode->GetCurrentWaveIndex(), 2);
+				TestEqual(TEXT("Same spawn points"), Mode->GetRemainingEnemyCount(), PressureCount);
+				TestEqual(TEXT("Succession wave heals player"), Player->GetCurrentHealth(), Player->GetMaxHealth());
+				ClearGroup();
+				Mode->UpdateRound();
+				TestTrue(TEXT("Succession clear opens boss route"), Mode->bWaitingForChamberEntry && !RallyGate->GetActorEnableCollision());
+				Mode->CleanupRoundActors(RallyRound, true);
 				const auto& Round = Campaign->Rounds[1];
 				Mode->RoundCountdownDuration = 0.f;
 				Player->GetHealthComponent()->ApplyDamage(4.f);

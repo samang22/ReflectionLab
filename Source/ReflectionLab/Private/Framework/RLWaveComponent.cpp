@@ -243,7 +243,7 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 		{
 		case ERLChamberApproachRule::Rally:
 			bConfigured = URLChamberPracticeComponent::StartRallyGroup(
-				MakeArrayView(ApproachEnemies), WaveDefinition.DefaultProjectileDefinition, WaveIndex > 0);
+				MakeArrayView(ApproachEnemies), WaveDefinition.DefaultProjectileDefinition, WaveIndex > 0, WaveIndex == 2);
 			break;
 		case ERLChamberApproachRule::CrossReturn:
 			bConfigured = ApproachEnemies.IsValidIndex(1) && URLChamberPracticeComponent::StartCrossReturn(

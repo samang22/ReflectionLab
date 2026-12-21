@@ -20,12 +20,13 @@ public:
 	URLChamberPracticeComponent();
 	inline static const FLinearColor OverchargeMagenta{1.f, 0.01f, 0.32f};
 	static bool StartRally(ARLEnemyCharacter& Enemy, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced = false);
-	static bool StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced);
+	static bool StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced, bool bChain = false);
 	static bool StartCrossReturn(ARLEnemyCharacter& Receiver, ARLEnemyCharacter& Source);
 
 	bool HandleProjectile(ARLProjectile& Projectile);
 	void OnDefeated();
 	void OnRallyParry(ARLProjectile& Shot, APawn& Player);
+	bool IsInRallyDuel() const { return bInDuel; }
 	bool IsBarrierLocked() const { return bBarrierLocked; }
 	bool GetProjectileTint(FLinearColor& OutTint) const;
 	FText GetProjectileIcon() const;
@@ -37,7 +38,7 @@ protected:
 
 private:
 	enum class ERole : uint8 { Rally, CrossSource, CrossReceiver };
-	enum class ERallyPhase : uint8 { Ready, Charging, Incoming, HeldReturn };
+	enum class ERallyPhase : uint8 { Ready, Charging, Incoming, HeldReturn, Overloading };
 
 	static URLChamberPracticeComponent* Attach(ARLEnemyCharacter& Enemy, ERole Role);
 	void OpenBarrier(const FVector& Incoming);
@@ -49,18 +50,21 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<class UStaticMeshComponent> Warning;
 	bool bWarningEmphasized = false;
+	FVector ChargeScale = FVector::OneVector;
 	float OriginalMaxHealth = 0.f;
 	FVector OriginalMeshScale = FVector::OneVector;
 	int32 Returns = 0;
 	int32 CounterStage = 0;
 	bool bRetryCounter = false;
-	TWeakObjectPtr<class ARLExpandingRingAttack> BreakRing;
+	FVector FinalImpact = FVector::ZeroVector;
 	void FireFlanks(ARLEnemyCharacter& Enemy, const FVector& Spawn, const FVector& Direction, float Speed);
 	void AdvanceFormation(ARLEnemyCharacter& Enemy, APawn& Player, float Dt, double Now);
 	FVector StepVelocity = FVector::ZeroVector;
 	double StepEnd = 0.;
 	bool bAdvancedRally = false;
 	bool bSuccessor = false;
+	// INDEX_NONE for the original two waves, 0..2 for the succession wave.
+	int32 ChainStage = INDEX_NONE;
 	struct FEscort
 	{
 		TWeakObjectPtr<ARLEnemyCharacter> Enemy;
@@ -68,6 +72,7 @@ private:
 	};
 	TArray<FEscort> Escorts;
 	TWeakObjectPtr<class URLRallyFocusComponent> Focus;
+	void BeginDuel(ARLProjectile& Shot, APawn& Player);
 	bool bInDuel = false;
 
 	UPROPERTY(Transient)

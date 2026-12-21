@@ -130,6 +130,13 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	{
 		return Index == 0 ? ChamberApproach : AdditionalChamberApproaches[Index - 1];
 	}
+	bool ContinuesInSameRoom(int32 Index) const
+	{
+		return Index >= 0 && Index + 1 < GetChamberApproachCount() &&
+			GetChamberApproach(Index).bEnabled && GetChamberApproach(Index + 1).bEnabled &&
+			!GetChamberApproach(Index).RoomTagPrefix.IsNone() &&
+			GetChamberApproach(Index).RoomTagPrefix == GetChamberApproach(Index + 1).RoomTagPrefix;
+	}
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber",
 		meta=(EditCondition="ChamberEncounter == ERLChamberEncounter::Cover", EditConditionHides))
 	FRLCoverCrossfireSettings CoverCrossfire;

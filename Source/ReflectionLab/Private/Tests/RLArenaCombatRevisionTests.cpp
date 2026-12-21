@@ -456,6 +456,12 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		for (int32 Stage = 0; Stage < Round.GetChamberApproachCount(); ++Stage)
 		{
 			const auto& Approach = Round.GetChamberApproach(Stage);
+			if (Round.ContinuesInSameRoom(Stage))
+			{
+				const auto* ClosedGate = Campaign->FindRoomMarker(Approach.GetRoomTag(TEXT("ExitDoor")));
+				TestTrue(TEXT("Shared room retains closed exit"), ClosedGate && ClosedGate->GetActorEnableCollision());
+				continue;
+			}
 			const bool bNextIsBoss = Stage + 1 == Round.GetChamberApproachCount();
 			const auto* EndDoor = Campaign->FindRoomMarker(Approach.GetRoomTag(TEXT("CorridorEndDoor")));
 			if (Round.ChamberEncounter == ERLChamberEncounter::Mirror && Stage == 0 &&

@@ -73,6 +73,8 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		auto* Enemy = EnemyPool->AcquireEnemy(ARLEnemyCharacter::StaticClass(), FTransform(FRotator::ZeroRotator, Location));
 		if (Enemy)
 		{
+			// Keep scripted rings at player height in this floorless world.
+			Enemy->GetCharacterMovement()->GravityScale = 0.f;
 			FRLEnemyCombatRow Config;
 			Config.ProjectilePoolPrewarmCount = 0;
 			Enemy->FindComponentByClass<URLEnemyAttackComponent>()->Configure(Config, ARLProjectile::StaticClass(),
@@ -89,6 +91,15 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 			World->Tick(LEVELTICK_All, 0.05f);
 		}
 	};
+	const auto RollThroughPulse = [&]()
+	{
+		// The isolated test world has no floor. Allow the montage to start, then pin movement.
+		auto* Roll = Player->GetDodgeRollComponent();
+		Roll->ResetCooldown();
+		Player->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		TestTrue(TEXT("Roll starts during rally pulse"), Roll->TryStartRoll(FVector::RightVector));
+		Player->GetCharacterMovement()->DisableMovement();
+	};
 	const auto FindRallyShot = [World]() -> ARLProjectile*
 	{
 		for (TActorIterator<ARLProjectile> It(World); It; ++It)
@@ -103,6 +114,13 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		return Lights.Num();
 	};
 	const int32 BaseLights = CountLights();
+	const auto CountDuels = [Player]()
+	{
+		TInlineComponentArray<URLRallyFocusComponent*> Effects(Player);
+		int32 Active = 0;
+		for (auto* Effect : Effects) { Active += Effect->IsDueling() ? 1 : 0; }
+		return Active;
+	};
 	// The boss sequence advances the world through multiple GC intervals before practice uses this asset.
 	TStrongObjectPtr<URLProjectileDefinitionDataAsset> TestDefinition(NewObject<URLProjectileDefinitionDataAsset>());
 	auto* NormalDefinition = TestDefinition.Get();
@@ -306,7 +324,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Rally leader enlarged"), Rally->GetMesh()->GetRelativeScale3D().Equals(NormalScale * 1.3f));
 	TestNull(TEXT("First room escort is not a rally shooter"), Escort->FindComponentByClass<URLChamberPracticeComponent>());
 	TestEqual(TEXT("First room mini-boss HP"), Rally->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth(), 8.f);
-	const auto* Practice = Rally->FindComponentByClass<URLChamberPracticeComponent>();
+	auto* Practice = Rally->FindComponentByClass<URLChamberPracticeComponent>();
 	if (!TestTrue(TEXT("Practice component tick is registered and enabled"), Practice &&
 		Practice->PrimaryComponentTick.IsTickFunctionRegistered() && Practice->IsComponentTickEnabled())) { return false; }
 	TestEqual(TEXT("Rally barrier stops a bat strike"), Rally->TakeBatHit(1.0f, Player), 0.0f);
@@ -317,14 +335,38 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Opening shot fires"), MissedShot)) { return false; }
 	TestNull(TEXT("Launch alone does not stun"), Player->FindComponentByClass<URLRallyFocusComponent>());
 	CheckAim(*MissedShot);
-	TestTrue(TEXT("Begin a failed duel"), MissedShot->Reflect(Player, Player, FVector::ForwardVector, {}));
-	TestNotNull(TEXT("Opening parry begins duel before impact"), Player->FindComponentByClass<URLRallyFocusComponent>());
+	// Missing the first return must not trigger focus or the failure volley.
+	MissedShot->SetActorLocation(Player->GetActorLocation() + FVector(150, 0, 0));
+	TestTrue(TEXT("Opening parry can miss"), MissedShot->Reflect(Player, Player, FVector::RightVector, {}));
+	TestEqual(TEXT("Parry alone leaves escorts active"), CountDuels(), 0);
+	MissedShot->ReturnToPool();
+	Advance(2);
+	TestNull(TEXT("No volley on opening miss"), Player->FindComponentByClass<URLRallyFocusComponent>());
+	for (int32 Step = 0; Step < 32 && !FindRallyShot(); ++Step) { Advance(1); }
+	MissedShot = FindRallyShot();
+	if (!TestNotNull(TEXT("Opening miss retries"), MissedShot)) { return false; }
+	TestTrue(TEXT("Return the next shot"), MissedShot->Reflect(Player, Player, FVector::ForwardVector, {}));
+	TestEqual(TEXT("No focus during return flight"), CountDuels(), 0);
 	const uint64 MissedSerial = MissedShot->GetLaunchSerial();
 	const FVector EscortStart = Escort->GetActorLocation();
+	MissedShot->GetContactComponent()->ResolveProjectileContact(Rally);
+	TestEqual(TEXT("Contact starts focus"), CountDuels(), 1);
 	Advance(4);
 	TestTrue(TEXT("Opening pulse pushes the escort away"), FVector::Dist2D(EscortStart, Escort->GetActorLocation()) > 100.f);
+	for (int32 Step = 0; Step < 8 && !MissedShot->CanBeReflected(); ++Step) { Advance(1); }
 	const FVector LockedTarget = Player->GetActorLocation();
-	MissedShot->ReturnToPool();
+	TestTrue(TEXT("Return the counter away from the shooter"), MissedShot->Reflect(Player, Player, FVector::RightVector, {}));
+	const FVector ToEnemy = Rally->GetActorLocation() - LockedTarget;
+	const FVector MissOffset(-ToEnemy.Y, ToEnemy.X, 0.);
+	// Tick only the practice rule so projectile movement cannot skip the exact boundary.
+	UActorComponent* PracticeTick = Practice;
+	MissedShot->SetActorLocation(LockedTarget + MissOffset);
+	PracticeTick->TickComponent(0.f, LEVELTICK_All, &PracticeTick->PrimaryComponentTick);
+	TestEqual(TEXT("Equal range keeps focus"), CountDuels(), 1);
+	MissedShot->SetActorLocation(LockedTarget + MissOffset * 1.01);
+	PracticeTick->TickComponent(0.f, LEVELTICK_All, &PracticeTick->PrimaryComponentTick);
+	TestEqual(TEXT("Passing the opponent range ends focus immediately"), CountDuels(), 0);
+	TestTrue(TEXT("Missed return retires without hitting a wall"), !MissedShot->IsPoolActive() || MissedShot->IsFadingOut());
 	Advance(14);
 	const auto FindVolley = [World, Escort]() -> ARLProjectile*
 	{
@@ -338,7 +380,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	Player->SetActorLocation(LockedTarget + FVector(0, 550, 0));
 	TestNotNull(TEXT("Failure grants brief recovery"), Player->FindComponentByClass<URLRallyFocusComponent>());
 	Advance(8);
-	TestEqual(TEXT("Practice failure clears lights"), CountLights(), BaseLights);
+	TestEqual(TEXT("Practice stays unlit"), CountLights(), BaseLights);
 	TestNull(TEXT("Failure releases escorts after 0.8s"), Player->FindComponentByClass<URLRallyFocusComponent>());
 	auto* Volley = FindVolley();
 	if (!TestNotNull(TEXT("Failure fires an escort shot"), Volley)) { return false; }
@@ -362,9 +404,10 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	FirstReturn.ParryAttemptId = FGuid::NewGuid();
 	const float Speed = RallyShot->GetTravelSpeed();
 	TestTrue(TEXT("Opening shot can be parried"), RallyShot->Reflect(Player, Player, FVector::ForwardVector, FirstReturn));
+	TestTrue(TEXT("Escort fire persists until impact"), Hostile->IsPoolActive());
 	RallyShot->GetContactComponent()->ResolveProjectileContact(Rally);
 	auto* Focus = Player->FindComponentByClass<URLRallyFocusComponent>();
-	if (!TestNotNull(TEXT("Parry stuns escorts"), Focus)) { return false; }
+	if (!TestNotNull(TEXT("First hit stuns escorts"), Focus)) { return false; }
 	TestFalse(TEXT("Hostile projectile cleared"), Hostile->IsPoolActive());
 	for (TActorIterator<ARLExpandingRingAttack> It(World); It; ++It)
 	{
@@ -373,55 +416,64 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Movement suspended"), Escort->GetCharacterMovement()->MovementMode == MOVE_None);
 	TestTrue(TEXT("The first return keeps the barrier intact"), Rally->IsShieldEmitterActive());
 	Player->AddActorWorldOffset(FVector(0, 100, 0));
-	Advance(6);
+	Advance(4);
+	TestFalse(TEXT("First counter keeps its minimum hold"), RallyShot->CanBeReflected());
+	for (int32 Step = 0; Step < 5 && !RallyShot->CanBeReflected(); ++Step) { Advance(1); }
 	CheckAim(*RallyShot);
 	TestEqual(TEXT("Second shot is hostile again"), RallyShot->GetOwner(), static_cast<AActor*>(Rally));
 	TestFalse(TEXT("Boss counter is no longer player-owned"), RallyShot->IsReflected());
 	TestTrue(TEXT("Same swing cannot parry the counter"), RallyShot->IsExcludedFromParryAttempt(FirstReturn.ParryAttemptId));
-	TestEqual(TEXT("Training rally starts at 750"), Speed, 750.f);
-	TestEqual(TEXT("First counter accelerates"), RallyShot->GetTravelSpeed(), 1050.f);
+	TestEqual(TEXT("Training rally starts at 975"), Speed, 975.f);
+	TestEqual(TEXT("First counter accelerates"), RallyShot->GetTravelSpeed(), 1365.f);
 	TestTrue(TEXT("Counter can be parried"), RallyShot->Reflect(Player, Player, FVector::ForwardVector, {}));
 	RallyShot->GetContactComponent()->ResolveProjectileContact(Rally);
-	TestEqual(TEXT("Practice duel has one pair of lights"), CountLights(), BaseLights + 2);
+	TestEqual(TEXT("Practice duel advances on counter"), Focus->GetBeat(), 2);
 	TestTrue(TEXT("Counter parry does not restart the pulse"), Player->FindComponentByClass<URLRallyFocusComponent>() == Focus);
 	TestTrue(TEXT("Second return keeps the barrier intact"), Rally->IsShieldEmitterActive());
+	const float BeforePulse = Player->GetCurrentHealth();
 	Advance(6);
+	TestEqual(TEXT("Dodge warning is harmless"), Player->GetCurrentHealth(), BeforePulse);
+	Advance(10);
+	RollThroughPulse();
+	Advance(12);
+	TestEqual(TEXT("Rolling through pulse saves health"), Player->GetCurrentHealth(), BeforePulse);
+	TestFalse(TEXT("Ball stays held through pulse"), RallyShot->CanBeReflected());
+	for (int32 Step = 0; Step < 13 && !RallyShot->CanBeReflected(); ++Step) { Advance(1); }
 	CheckAim(*RallyShot);
-	TestEqual(TEXT("Second counter accelerates"), RallyShot->GetTravelSpeed(), 1470.f);
-	for (int32 Return = 3; Return <= 4; ++Return)
+	TestEqual(TEXT("Second counter accelerates"), RallyShot->GetTravelSpeed(), 1911.f);
+	for (int32 Return = 3; Return <= 5; ++Return)
 	{
 		TestTrue(TEXT("Practice counter parried"), RallyShot->Reflect(Player, Player, FVector::ForwardVector, {}));
 		RallyShot->GetContactComponent()->ResolveProjectileContact(Rally);
-		TestTrue(TEXT("Barrier holds until fifth return"), Rally->IsShieldEmitterActive());
-		for (int32 Step = 0; Step < 19 && !RallyShot->CanBeReflected(); ++Step) { Advance(1); }
+		TestTrue(TEXT("Barrier holds until sixth return"), Rally->IsShieldEmitterActive());
+		const double StartSize = RallyShot->GetVisualMesh()->GetRelativeScale3D().X;
+		bool bSwelled = false;
+		bool bCollapsed = false;
+		for (int32 Step = 0; Step < 27 && !RallyShot->CanBeReflected(); ++Step)
+		{
+			Advance(1);
+			const double Size = RallyShot->GetVisualMesh()->GetRelativeScale3D().X;
+			bSwelled |= Size > StartSize * 1.3;
+			bCollapsed |= bSwelled && Size < StartSize * .65 && !RallyShot->CanBeReflected();
+		}
+		if (Return == 3) { TestTrue(TEXT("Heavy feint contracts before release"), bCollapsed); }
 		CheckAim(*RallyShot);
 	}
 	TestTrue(TEXT("Final counter can be parried"), RallyShot->Reflect(Player, Player, FVector::ForwardVector, {}));
 	RallyShot->GetContactComponent()->ResolveProjectileContact(Rally);
-	TestFalse(TEXT("Fifth return opens the barrier"), Rally->IsShieldEmitterActive());
-	const auto FindRing = [&](ARLEnemyCharacter* Owner) -> ARLExpandingRingAttack*
+	const auto CheckBurst = [&](ARLEnemyCharacter* Target)
 	{
+		const float HP = Player->GetCurrentHealth();
+		TestTrue(TEXT("Final contact starts hit stop"), Player->FindComponentByClass<URLParryFeedbackComponent>()->IsHitStopActive());
+		for (int32 Step = 0; Step < 10 && Target->IsPoolActive(); ++Step) { Advance(1); }
+		TestFalse(TEXT("Rally victory alone defeats the mini-boss"), Target->IsPoolActive());
+		TestEqual(TEXT("Burst is harmless"), Player->GetCurrentHealth(), HP);
 		for (TActorIterator<ARLExpandingRingAttack> It(World); It; ++It)
 		{
-			if (It->IsPoolActive() && It->GetOwner() == Owner) { return *It; }
+			TestFalse(TEXT("Victory creates no damaging ring"), It->IsPoolActive() && It->GetOwner() == Target);
 		}
-		return nullptr;
 	};
-	auto* Ring = FindRing(Rally);
-	if (!TestNotNull(TEXT("Barrier break prepares ring"), Ring)) { return false; }
-	Advance(8);
-	TestFalse(TEXT("Warning does not attack"), Ring->IsActorTickEnabled());
-	Advance(4);
-	TestTrue(TEXT("Ring fires after warning"), Ring->IsActorTickEnabled());
-	Ring->ReturnToPool();
-	Player->SetActorLocation(Rally->GetActorLocation() - FVector(130, 0, 0));
-	Player->SetActorRotation(FRotator::ZeroRotator);
-	Player->StartParry();
-	TestTrue(TEXT("The normal swing starts"), Player->GetParryComponent()->IsAttemptInProgress());
-	Player->BeginParryWindow();
-	Player->GetParryComponent()->TickComponent(0.016f, LEVELTICK_All, nullptr);
-	TestTrue(TEXT("First swing leaves the exposed mini-boss alive"), Rally->IsPoolActive());
-	TestEqual(TEXT("Second swing finishes the mini-boss"), Rally->TakeBatHit(4.f, Player), 4.f);
+	CheckBurst(Rally);
 	TestTrue(TEXT("Pool restores rally mesh"), Rally->GetMesh()->GetRelativeScale3D().Equals(NormalScale));
 	TestEqual(TEXT("Pool restores original maximum"), Rally->FindComponentByClass<URLHealthComponent>()->GetMaxHealth(), NormalHP);
 	Advance(7);
@@ -578,13 +630,13 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	auto* Fast = FindRallyShot();
 	if (!TestNotNull(TEXT("Advanced opening"), Fast)) { return false; }
 	CheckAim(*Fast);
-	const float Speeds[] = {1050.f, 1470.f, 1680.f, 1470.f};
-	for (int32 Beat = 0; Beat < 4; ++Beat)
+	const float Speeds[] = {1365.f, 1911.f, 2184.f, 1911.f, 1365.f, 1911.f};
+	for (int32 Beat = 0; Beat < 6; ++Beat)
 	{
 		const FVector Anchor = Advanced->GetActorLocation();
 		TestTrue(TEXT("Rally return accepted"), Fast->Reflect(Player, Player, FVector::ForwardVector, {}));
 		Fast->GetContactComponent()->ResolveProjectileContact(Advanced);
-		TestTrue(TEXT("Barrier holds through fourth hit"), Advanced->IsShieldEmitterActive());
+		TestTrue(TEXT("Barrier holds through sixth hit"), Advanced->IsShieldEmitterActive());
 		if (Beat == 2)
 		{
 			Advance(10);
@@ -592,7 +644,8 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		}
 		// Move after the heavy warning brightens, before the projectile is released.
 		Player->AddActorWorldOffset(FVector(0, Beat % 2 ? -120.f : 120.f, 0));
-		for (int32 Step = 0; Step < 19 && !Fast->CanBeReflected(); ++Step) { Advance(1); }
+		if (Beat == 1) { Advance(18); RollThroughPulse(); }
+		for (int32 Step = 0; Step < 42 && !Fast->CanBeReflected(); ++Step) { Advance(1); }
 		CheckAim(*Fast);
 		TestTrue(TEXT("Same opponent returns the ball"), Fast->GetOwner() == Advanced && !Fast->IsReflected());
 		if (Beat % 2 == 1) { TestTrue(TEXT("Advanced return sidesteps"), FVector::Dist2D(Advanced->GetActorLocation(), Anchor) > 300.); }
@@ -606,26 +659,15 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 				It->ReturnToPool();
 			}
 		}
-		TestEqual(TEXT("Split on final counter only"), Sides, Beat == 3 ? 2 : 0);
+		TestEqual(TEXT("Split on fourth counter"), Sides, Beat == 3 ? 2 : 0);
 	}
 	Fast->Reflect(Player, Player, FVector::ForwardVector, {});
 	Fast->GetContactComponent()->ResolveProjectileContact(Advanced);
-	TestFalse(TEXT("Fifth hit exposes the mini-boss"), Advanced->IsShieldEmitterActive());
+	TestEqual(TEXT("Final contact does not pierce escort shield"), Squad[1]->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth(), ProtectedHealth);
+	CheckBurst(Advanced);
 	TestTrue(TEXT("Winning preserves escort shield"), Squad[1]->IsShieldEmitterActive());
-	TestEqual(TEXT("Transfer does not pierce shield"), Squad[1]->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth(), ProtectedHealth);
+	TestEqual(TEXT("Successor starts at full advanced health"), Squad[1]->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth(), 12.f);
 	TestEqual(TEXT("Exposed escort takes no damage"), Squad[2]->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth(), 5.f);
-	auto* Pending = FindRing(Advanced);
-	if (!TestNotNull(TEXT("Break warning starts"), Pending)) { return false; }
-	Advance(55);
-	TestNotNull(TEXT("Rally victory protects approach"), Player->FindComponentByClass<URLRallyFocusComponent>());
-	Advance(7);
-	TestNull(TEXT("Victory releases escorts after 3s"), Player->FindComponentByClass<URLRallyFocusComponent>());
-	Pending->ReturnToPool();
-	for (int32 Hit = 0; Hit < 3; ++Hit)
-	{
-		TestEqual(TEXT("Exposed mini-boss takes bat damage"), Advanced->TakeBatHit(4.f, Player), 4.f);
-	}
-	TestFalse(TEXT("Three swings defeat the advanced mini-boss"), Advanced->IsPoolActive());
 	TestTrue(TEXT("Successor enlarged"), Squad[1]->GetMesh()->GetRelativeScale3D().Equals(NormalScale * 1.3f));
 	TestTrue(TEXT("Charged escort retains size"), Squad[2]->GetMesh()->GetRelativeScale3D().Equals(NormalScale));
 	TestNotNull(TEXT("Shielded survivor inherits rally"), Squad[1]->FindComponentByClass<URLChamberPracticeComponent>());
@@ -636,27 +678,27 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Other escorts charge"), Squad[Index]->FindComponentByClass<URLEnemyAttackComponent>()->IsOvercharged());
 	}
 	Advance(12);
-	TestNotNull(TEXT("Late defeat grants recovery"), Player->FindComponentByClass<URLRallyFocusComponent>());
+	TestNotNull(TEXT("Transfer grants recovery"), Player->FindComponentByClass<URLRallyFocusComponent>());
 	Advance(20);
 	TestNull(TEXT("Transfer releases escorts"), Player->FindComponentByClass<URLRallyFocusComponent>());
 	Advance(20);
 	auto* InheritedShot = FindRallyShot();
 	if (!TestNotNull(TEXT("Successor opens a new rally"), InheritedShot)) { return false; }
-	for (int32 Hit = 1; Hit <= 6; ++Hit)
+	for (int32 Hit = 1; Hit <= 8; ++Hit)
 	{
 		TestTrue(TEXT("Successor shot reflected"), InheritedShot->Reflect(Player, Player, FVector::ForwardVector, {}));
 		TestTrue(TEXT("Each return bypasses escort shields"), InheritedShot->GetCollisionSphere()->GetMoveIgnoreActors().Contains(Squad[2]));
 		InheritedShot->GetContactComponent()->ResolveProjectileContact(Squad[2]);
 		TestTrue(TEXT("Escort overlap preserves the live rally"), InheritedShot->IsPoolActive() && !InheritedShot->IsFadingOut());
 		InheritedShot->GetContactComponent()->ResolveProjectileContact(Squad[1]);
-		TestEqual(TEXT("Only sixth hit opens successor"), Squad[1]->IsShieldEmitterActive(), Hit < 6);
-		if (Hit < 6)
+		if (Hit < 8)
 		{
-			for (int32 Step = 0; Step < 19 && !InheritedShot->CanBeReflected(); ++Step) { Advance(1); }
+			if (Hit == 2) { Advance(18); RollThroughPulse(); }
+			for (int32 Step = 0; Step < 42 && !InheritedShot->CanBeReflected(); ++Step) { Advance(1); }
 			CheckAim(*InheritedShot);
 		}
 	}
-	for (int32 Hit = 0; Hit < 3; ++Hit) { Squad[1]->TakeBatHit(4.f, Player); }
+	CheckBurst(Squad[1]);
 	TestFalse(TEXT("Successor defeated"), Squad[1]->IsPoolActive());
 	Advance(33);
 	for (int32 Index = 2; Index < Squad.Num(); ++Index)
@@ -664,6 +706,73 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		TestNull(TEXT("No chain promotion"), Squad[Index]->FindComponentByClass<URLChamberPracticeComponent>());
 	}
 	for (int32 Index = 2; Index < Squad.Num(); ++Index) { EnemyPool->ReleaseEnemy(Squad[Index]); }
+	// Run the third room with two surviving heirs, then with every escort removed first.
+	for (int32 Count : {4, 1})
+	{
+		Player->SetActorLocation(FVector(-1100, 0, 100));
+		TArray<ARLEnemyCharacter*> Chain;
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			auto* Member = AcquireEnemy(FVector(300, Index * 260, 100));
+			if (!Member) { return false; }
+			Member->SetShieldEmitter(true);
+			Chain.Add(Member);
+		}
+		if (!URLChamberPracticeComponent::StartRallyGroup(Chain, NormalDefinition, true, true)) { return false; }
+		for (int32 Index = Count; Index < Chain.Num(); ++Index) { EnemyPool->ReleaseEnemy(Chain[Index]); }
+		for (int32 Stage = 0; Stage < FMath::Min(Count, 3); ++Stage)
+		{
+			auto* Leader = Chain[Stage];
+			if (!TestNotNull(TEXT("Next rally leader"), Leader->FindComponentByClass<URLChamberPracticeComponent>())) { return false; }
+			TestFalse(TEXT("Promoted escort sheds counter role"), Leader->FindComponentByClass<URLEnemyAttackComponent>()->IsOvercharged());
+			for (int32 Step = 0; Step < 90 && !FindRallyShot(); ++Step) { Advance(1); }
+			auto* Ball = FindRallyShot();
+			if (!TestNotNull(TEXT("Chain opens"), Ball)) { return false; }
+			TestTrue(TEXT("Only the active leader serves"), Ball->GetOwner() == Leader);
+			for (int32 Hit = 1; Hit <= 6 + Stage; ++Hit)
+			{
+				if (!TestTrue(TEXT("Chain return"), Ball->Reflect(Player, Player, FVector::ForwardVector, {}))) { return false; }
+				Ball->GetContactComponent()->ResolveProjectileContact(Leader);
+				if (Hit == 6 + Stage) { break; }
+				int32 Steps = 0;
+				while (Steps < 42 && !Ball->CanBeReflected())
+				{
+					if (Hit == 2 && Stage == 2 && Steps == 18) { RollThroughPulse(); }
+					Advance(1);
+					++Steps;
+				}
+				if (!TestTrue(TEXT("Chain continues until goal"), Leader->IsPoolActive() && Ball->CanBeReflected())) { return false; }
+				if (Hit == 2) { TestEqual(TEXT("Only final heir sends pulse"), Steps >= 37, Stage == 2); }
+				if (Hit == 1 && Stage == 2) { TestTrue(TEXT("Fast final heir"), Ball->GetTravelSpeed() > 1200.f); }
+				for (TActorIterator<ARLProjectile> It(World); It; ++It)
+				{
+					if (It->IsPoolActive() && It->GetOwner() == Leader && !It->IsBossRallyShot()) { It->ReturnToPool(); }
+				}
+			}
+			CheckBurst(Leader);
+		}
+		Advance(34);
+		TestNull(TEXT("No further rally"), FindRallyShot());
+		if (Count > 3)
+		{
+			TestNull(TEXT("Third promotion prohibited"), Chain[3]->FindComponentByClass<URLChamberPracticeComponent>());
+			EnemyPool->ReleaseEnemy(Chain[3]);
+		}
+	}
+	auto* Challenger = AcquireEnemy(Player->GetActorLocation() + FVector(1100, 0, 0));
+	if (!Challenger || !URLChamberPracticeComponent::StartRally(*Challenger, NormalDefinition)) { return false; }
+	for (int32 Hit = 0; Hit < 2; ++Hit)
+	{
+		for (int32 Step = 0; Step < 50 && !FindRallyShot(); ++Step) { Advance(1); }
+		auto* Ball = FindRallyShot();
+		if (!TestTrue(TEXT("Miss test receives ball"), Ball && Ball->Reflect(Player, Player, FVector::ForwardVector, {}))) { return false; }
+		Ball->GetContactComponent()->ResolveProjectileContact(Challenger);
+	}
+	const float BeforeMiss = Player->GetCurrentHealth();
+	Advance(28);
+	TestTrue(TEXT("Standing in the pulse costs health"), Player->GetCurrentHealth() < BeforeMiss);
+	TestFalse(TEXT("Missed roll breaks duel before return"), Challenger->FindComponentByClass<URLChamberPracticeComponent>()->IsInRallyDuel());
+	EnemyPool->ReleaseEnemy(Challenger);
 	auto* Receiver = AcquireEnemy(FVector(200, 500, 100));
 	auto* Source = AcquireEnemy(FVector(200, -500, 100));
 	if (!TestNotNull(TEXT("Cross receiver"), Receiver) || !TestNotNull(TEXT("Cross source"), Source) ||

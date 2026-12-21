@@ -131,6 +131,10 @@ FText ARLGameModeBase::GetArenaExperimentStatus() const
 			}
 			if (Waves->IsPending())
 			{
+				if (Round->ContinuesInSameRoom(Waves->GetIndex()))
+				{
+					return Round->GetChamberApproach(Waves->GetIndex() + 1).Wave.DisplayName;
+				}
 				return NSLOCTEXT("ReflectionLab", "ChamberMirrorDeployment", "REFLECTION WALLS DEPLOYING");
 			}
 			const auto& Approach = Round->GetChamberApproach(FMath::Max(0, Waves->GetIndex()));
@@ -453,6 +457,11 @@ void ARLGameModeBase::DebugWave(bool bClear)
 		LinearChamber->DebugApproachWall(Stage, !bClear);
 		if (bClear)
 		{
+			if (Round.ContinuesInSameRoom(Index))
+			{
+				Waves->Schedule(1.5f);
+				return;
+			}
 			LinearChamber->OpenApproachRoute(Stage, Index + 1 == Round.GetChamberApproachCount());
 			bWaitingForChamberEntry = true;
 			return;
@@ -948,6 +957,11 @@ void ARLGameModeBase::UpdateRound()
 		ClearActiveProjectiles();
 		FadeActiveRingAttacks();
 		CombatPacing->ResetPacing();
+		if (RoundDefinition->ContinuesInSameRoom(Waves->GetIndex()))
+		{
+			Waves->Schedule(1.5f);
+			return;
+		}
 		LinearChamber->OpenApproachRoute(Approach, Waves->GetIndex() + 1 == ApproachCount);
 		bWaitingForChamberEntry = true;
 		return;
