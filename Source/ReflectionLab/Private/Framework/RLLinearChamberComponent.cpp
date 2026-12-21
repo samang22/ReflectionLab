@@ -426,6 +426,7 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 	if (bStartAtBoss) { return PrepareBossRoom(false); }
 	SetDoor(ActiveRoomIndex, TEXT("BossRoomDoor"), false);
 	ApplyProjectileBounds(*Bounds);
+	RoomCamera.SetRallyApproach(Approach.Rule == ERLChamberApproachRule::Rally);
 	const float* DistanceMultiplier = ApproachCameraDistanceMultipliers.Find(Approach.RoomTagPrefix);
 	ApplyRoomCamera(0.0f, FindRoomMarker(Approach.GetRoomTag(TEXT("CameraBounds"))), DistanceMultiplier ? *DistanceMultiplier : 1.0f,
 		FindRoomMarker(Approach.GetRoomTag(TEXT("CombatCameraFrame"))));

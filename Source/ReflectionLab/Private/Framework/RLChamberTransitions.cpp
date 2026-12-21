@@ -2,6 +2,7 @@
 
 #include "RLApproachCamera.h"
 #include "Components/StaticMeshComponent.h"
+#include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -128,6 +129,9 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 	}
 	float DesiredLength = TargetArmLength;
 	float ZoomSpeed = 4.f;
+	float SafetyLength = 0.f;
+	const FVector PreviousOffset = Boom->TargetOffset - MirrorCameraKick;
+	const auto SmoothOffset = [&]() { return FMath::VInterpTo(PreviousOffset, Offset, DeltaTime, 6.f); };
 	if (!Enemies.IsEmpty() || CombatCameraFrame.IsValid)
 	{
 		auto* Controller = UGameplayStatics::GetPlayerController(Boom, 0);
@@ -142,16 +146,32 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 				for (const auto& Target : Enemies)
 				{
 					const auto* Enemy = Target.Get();
-					if (Enemy && Enemy->IsPoolActive()) { Points.Add(Enemy->GetActorLocation()); }
+					if (!Enemy || !Enemy->IsPoolActive()) { continue; }
+					if (bRallyApproach)
+					{
+						const auto* Practice = Enemy->FindComponentByClass<URLChamberPracticeComponent>();
+						if (Practice && Practice->IsInRallyDuel())
+						{
+							Points.Reset();
+							Points.Add(Enemy->GetActorLocation());
+							break;
+						}
+					}
+					Points.Add(Enemy->GetActorLocation());
 				}
 				const FVector Player = Boom->GetOwner()->GetActorLocation();
 				const FVector Socket = Boom->GetTargetRotation().RotateVector(Boom->SocketOffset);
 				FVector Center = DefaultCameraOffset + Socket;
+				const FVector2D Projection(View.ProjectionMatrix.M[0][0], View.ProjectionMatrix.M[1][1]);
 				const float Required = RLApproachCamera::Fit(Player, Points, Boom->GetTargetRotation(),
-					FVector2D(View.ProjectionMatrix.M[0][0], View.ProjectionMatrix.M[1][1]),
-					CameraBounds, TargetArmLength, Center);
-				if (!Points.IsEmpty()) { Offset = Center - Boom->GetComponentLocation() - Socket; }
-				RLApproachCamera::UpdateZoom(Required, DeltaTime, ApproachZoom, ZoomInDelay);
+					Projection, CameraBounds, TargetArmLength, Center);
+				if (!Points.IsEmpty())
+				{
+					Offset = Center - Boom->GetComponentLocation() - Socket;
+					SafetyLength = RLApproachCamera::PanSafetyLength(Player, Points, Boom->GetTargetRotation(),
+						Projection, Boom->GetComponentLocation() + Socket + SmoothOffset());
+				}
+				RLApproachCamera::UpdateZoom(Required, DeltaTime, ApproachZoom, ZoomInDelay, SafetyLength);
 				DesiredLength = ApproachZoom;
 				ZoomSpeed = DesiredLength > Boom->TargetArmLength ? 10.f : 3.f;
 			}
@@ -185,8 +205,8 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 			}
 		}
 	}
-	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, DesiredLength, DeltaTime, ZoomSpeed);
-	const FVector Smoothed = FMath::VInterpTo(Boom->TargetOffset - MirrorCameraKick, Offset, DeltaTime, 6.0f);
+	Boom->TargetArmLength = FMath::Max(SafetyLength, FMath::FInterpTo(Boom->TargetArmLength, DesiredLength, DeltaTime, ZoomSpeed));
+	const FVector Smoothed = SmoothOffset();
 	MirrorCameraKick = FVector::ZeroVector;
 	if (MirrorLockTime >= 0)
 	{

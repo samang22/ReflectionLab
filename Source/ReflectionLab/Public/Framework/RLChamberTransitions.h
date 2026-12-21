@@ -34,6 +34,7 @@ public:
 	void Apply(USpringArmComponent& Boom, float Length, const AActor* Bounds, float DistanceMultiplier, const AActor* Frame);
 	void Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Enemies);
 	void Reset();
+	void SetRallyApproach(bool bEnabled) { bRallyApproach = bEnabled; }
 	void StartTracking() { ApproachZoom = TargetArmLength; ZoomInDelay = 0.f; }
 	void OnMirrorLock(double Time) { MirrorLockTime = Time; }
 	void CancelMirrorLock() { MirrorLockTime = -1; }
@@ -46,6 +47,7 @@ private:
 	FVector DefaultCameraOffset = FVector::ZeroVector;
 	FBox CameraBounds = FBox(ForceInit);
 	FBox CombatCameraFrame = FBox(ForceInit);
+	bool bRallyApproach = false;
 	float ApproachZoom = 0.f;
 	float ZoomInDelay = 0.f;
 	double MirrorLockTime = -1;

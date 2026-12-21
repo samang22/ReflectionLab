@@ -87,11 +87,33 @@ bool FRLApproachCameraTest::RunTest(const FString&)
 	const TArray<FVector> Spread = {FVector(-1100, 0, 90), FVector(1100, 0, 90)};
 	const float Distance = Fit(Spread);
 	TestTrue(TEXT("Spread widens the view"), Distance > 1950.f && Distance < 3120.f);
-	TestTrue(TEXT("Visible with edge margin"), 1100 * Projection.X / Distance <= 0.7601);
-	TestEqual(TEXT("Outlier cannot shrink the player indefinitely"), Fit({FVector(6000, 0, 90)}), 3120.f);
-	TestTrue(TEXT("Pan capped"), Center.X > 0 && Center.X <= 0.30 * 1950 / Projection.X + 0.01);
+	TestTrue(TEXT("Horizontal fit leaves seven percent per edge"), FMath::IsNearlyEqual(1100 * Projection.X / Distance, .86, .001));
+	TestTrue(TEXT("Wide rooms can exceed the old limit"), Fit({FVector(6000, 0, 90)}) > 5900.f);
+	TestTrue(TEXT("Pan balances both subjects beyond the old limit"), FMath::IsNearlyEqual(Center.X, 3000., .01));
 	Fit({FVector(1400, 0, 90)}, FBox(FVector(-100), FVector(100)));
 	TestEqual(TEXT("Camera bounds apply"), Center.X, 100.0);
+	const TArray<FVector> OppositeWall = { FVector(0, -900, 90) };
+	Center = FVector::ZeroVector;
+	const float RallyDistance = RLApproachCamera::Fit(FVector(0, 900, 90), OppositeWall, Rotation,
+		Projection, FBox(ForceInit), 1950.f, Center);
+	TestTrue(TEXT("Opposite sides fit well below the rally cap"), RallyDistance > 1950.f && RallyDistance < 3300.f);
+	for (double Y : {-900., 900.})
+	{
+		const FVector Local = Rotation.UnrotateVector(FVector(0, Y, 90) - Center);
+		const double ScreenY = .5 - .5 * Local.Z * Projection.Y / (RallyDistance + Local.X);
+		TestTrue(TEXT("Perspective places each subject at the safe edge"), FMath::IsNearlyEqual(ScreenY, Y > 0 ? .07 : .93, .001));
+	}
+	Center = FVector::ZeroVector;
+	TestEqual(TEXT("Extreme rally spread retains safety cap"), RLApproachCamera::Fit(FVector(0, 4000, 90),
+		OppositeWall, Rotation, Projection, FBox(ForceInit), 1950.f, Center), 6240.f);
+	const float Safety = RLApproachCamera::PanSafetyLength(FVector(0, 900, 90), OppositeWall,
+		Rotation, Projection, FVector(0, 350, 90));
+	TestTrue(TEXT("Lagging center requires extra room during a pan"), Safety > RallyDistance && Safety < 6240.f);
+	float SmallTarget = 3000.f, SmallDelay = 0.f;
+	RLApproachCamera::UpdateZoom(3120.f, .01f, SmallTarget, SmallDelay, 2850.f);
+	TestEqual(TEXT("Small changes remain filtered when safe"), SmallTarget, 3000.f);
+	RLApproachCamera::UpdateZoom(3120.f, .01f, SmallTarget, SmallDelay, 3030.f);
+	TestEqual(TEXT("Edge risk bypasses five percent filter"), SmallTarget, 3120.f);
 	float Target = 1950.f, Delay = 0.f;
 	RLApproachCamera::UpdateZoom(Distance, 0.01f, Target, Delay);
 	TestEqual(TEXT("Immediate zoom out target"), Target, Distance);
