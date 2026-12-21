@@ -5,6 +5,7 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace.h"
 #include "AnimNodes/AnimNode_BlendSpacePlayer.h"
+#include "AnimNodes/AnimNode_LayeredBoneBlend.h"
 #include "AnimNodes/AnimNode_TwoWayBlend.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
@@ -30,10 +31,48 @@ namespace
 			bAlphaBoolEnabled = false;
 			bResetChildOnActivation = true;
 		}
+
+		float GetMovementWeight() const { return InternalBlendAlpha; }
+	};
+
+	struct FRLEnemyShootLayer : FAnimNode_LayeredBoneBlend
+	{
+		explicit FRLEnemyShootLayer(FRLEnemyBlendNode& InLocomotion)
+			: Locomotion(InLocomotion)
+		{
+			BasePose.SetLinkNode(&Locomotion);
+			AddPose();
+			auto& Spine = LayerSetup[0].BranchFilters.AddDefaulted_GetRef();
+			Spine.BoneName = TEXT("spine_01");
+			Spine.BlendDepth = 1;
+			bMeshSpaceRotationBlend = true;
+		}
+
+		virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override
+		{
+			BlendWeights[0] = ShotBlend.ApplyTo(bShooting, Context.GetDeltaTime());
+			FAnimNode_LayeredBoneBlend::Update_AnyThread(Context);
+			if (!bHasRelevantPoses) { return; }
+
+			// Keep the authored stance at rest. Fade only the non-spine bones
+			// out of the shot as the locomotion graph blends into its stride.
+			const float Stance = BlendWeights[0] * (1.f - Locomotion.GetMovementWeight());
+			for (int32 Index = 0; Index < CurrentBoneBlendWeights.Num(); ++Index)
+			{
+				if (DesiredBoneBlendWeights[Index].BlendWeight == 0.f)
+				{
+					CurrentBoneBlendWeights[Index].BlendWeight = Stance;
+				}
+			}
+		}
+
+		FRLEnemyBlendNode& Locomotion;
+		FInputAlphaBoolBlend ShotBlend;
+		bool bShooting = false;
 	};
 }
 
-// Native pose graph: looping Idle -> blend -> one-shot Shoot. UObject data is
+// Native pose graph: locomotion plus a one-shot shooting overlay. UObject data is
 // copied on the game thread; pose evaluation only touches the proxy's nodes.
 struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 {
@@ -44,12 +83,18 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		LocomotionBlend.B.SetLinkNode(&MovementPlayer);
 		Blend.A.SetLinkNode(&LocomotionBlend);
 		Blend.B.SetLinkNode(&ShootPlayer);
+		ShootLayer.BlendPoses[0].SetLinkNode(&ShootPlayer);
 	}
 
 	virtual void Initialize(UAnimInstance* Instance) override
 	{
-		FAnimInstanceProxy::Initialize(Instance);
 		const URLEnemyAnimInstance* EnemyInstance = CastChecked<URLEnemyAnimInstance>(Instance);
+		const USkeletalMeshComponent* Mesh = Instance->GetSkelMeshComponent();
+		const UClass* EnemyType = Mesh && Mesh->GetOwner() ? Mesh->GetOwner()->GetClass() : nullptr;
+		while (EnemyType && !EnemyType->HasAnyClassFlags(CLASS_Native)) { EnemyType = EnemyType->GetSuperClass(); }
+		bUseShootLayer = EnemyType == ARLEnemyCharacter::StaticClass() && EnemyInstance->MovementBlendSpace
+			&& Mesh->GetBoneIndex(TEXT("spine_01")) != INDEX_NONE;
+		FAnimInstanceProxy::Initialize(Instance);
 		IdlePlayer.SetSequence(EnemyInstance->IdleAnimation);
 		IdlePlayer.SetLoopAnimation(true);
 		MovementPlayer.SetBlendSpace(EnemyInstance->MovementBlendSpace);
@@ -66,9 +111,16 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		ShootPlayer.SetPlayRate(EnemyInstance->ShootPlayRate);
 		Blend.AlphaBoolBlend.BlendInTime = EnemyInstance->BlendTime;
 		Blend.AlphaBoolBlend.BlendOutTime = EnemyInstance->BlendTime;
+		ShootLayer.ShotBlend.BlendInTime = EnemyInstance->BlendTime;
+		ShootLayer.ShotBlend.BlendOutTime = EnemyInstance->BlendTime;
+		ShootLayer.ShotBlend.Reinitialize();
 	}
 
-	virtual FAnimNode_Base* GetCustomRootNode() override { return &Blend; }
+	virtual FAnimNode_Base* GetCustomRootNode() override
+	{
+		if (bUseShootLayer) { return &ShootLayer; }
+		return &Blend;
+	}
 
 	virtual void GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes) override
 	{
@@ -77,7 +129,7 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		OutNodes.Add(&MovementSequencePlayer);
 		OutNodes.Add(&LocomotionBlend);
 		OutNodes.Add(&ShootPlayer);
-		OutNodes.Add(&Blend);
+		OutNodes.Add(GetCustomRootNode());
 	}
 
 	virtual void PreUpdate(UAnimInstance* Instance, float DeltaSeconds) override
@@ -89,6 +141,7 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 			IdlePlayer.SetAccumulatedTime(0.0f);
 			MovementSequencePlayer.SetAccumulatedTime(0.0f);
 			ShootPlayer.SetAccumulatedTime(0.0f);
+			ShootLayer.ShotBlend.Reinitialize();
 			LastResetSerial = EnemyInstance->ResetSerial;
 		}
 		if (LastShotSerial != EnemyInstance->ShotSerial)
@@ -97,6 +150,7 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 			LastShotSerial = EnemyInstance->ShotSerial;
 		}
 		Blend.bAlphaBoolEnabled = EnemyInstance->bIsShooting;
+		ShootLayer.bShooting = EnemyInstance->bIsShooting;
 		LocomotionBlend.bAlphaBoolEnabled = (EnemyInstance->MovementBlendSpace || EnemyInstance->MovementAnimation)
 			&& EnemyInstance->IsMoving();
 		MovementPlayer.SetPosition(FVector(EnemyInstance->Direction, EnemyInstance->GroundSpeed, 0.0f));
@@ -108,6 +162,8 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 	FAnimNode_BlendSpacePlayer_Standalone MovementPlayer;
 	FAnimNode_SequencePlayer_Standalone MovementSequencePlayer;
 	FRLEnemyBlendNode LocomotionBlend;
+	FRLEnemyShootLayer ShootLayer{LocomotionBlend};
+	bool bUseShootLayer = false;
 	FRLEnemyBlendNode Blend;
 	uint32 LastShotSerial = 0;
 	uint32 LastResetSerial = 0;
@@ -234,6 +290,37 @@ bool FRLEnemyAnimationTest::RunTest(const FString& Parameters)
 		Enemy->GetCharacterMovement()->Velocity = FVector(180.0f, 0.0f, 0.0f);
 		Instance->NativeUpdateAnimation(0.1f);
 		TestTrue(TEXT("Movement velocity activates locomotion"), Instance->IsMoving());
+		auto* Walker = World->SpawnActor<ARLEnemyCharacter>(EnemyClass, FVector::ZeroVector, FRotator::ZeroRotator, SpawnParameters);
+		if (TestNotNull(TEXT("Walking reference"), Walker))
+		{
+			auto* WalkMesh = Walker->GetMesh();
+			// Match the shooter's initial idle tick and movement update before comparing strides.
+			WalkMesh->TickAnimation(.2f, false);
+			WalkMesh->RefreshBoneTransforms();
+			Walker->GetCharacterMovement()->Velocity = Enemy->GetVelocity();
+			WalkMesh->GetAnimInstance()->NativeUpdateAnimation(.1f);
+			const int32 Foot = Mesh->GetBoneIndex(TEXT("foot_r"));
+			FTransform StrideStart;
+			for (int32 Frame = 0; Frame < 10; ++Frame)
+			{
+				if (Frame == 5) { Instance->PlayShootAnimation(); }
+				for (auto* Body : {Mesh, WalkMesh})
+				{
+					Body->TickAnimation(.05f, false);
+					Body->RefreshBoneTransforms();
+				}
+				if (Frame == 4)
+				{
+					StrideStart = Mesh->GetBoneTransform(Foot);
+					TestTrue(TEXT("Walk cycles start in sync"), StrideStart.Equals(WalkMesh->GetBoneTransform(Foot), .01f));
+				}
+			}
+			TestTrue(TEXT("Shooting while moving"), Instance->IsMoving() && Instance->IsShooting());
+			TestFalse(TEXT("Stride continues during the shot"), StrideStart.Equals(Mesh->GetBoneTransform(Foot), .01f));
+			TestTrue(TEXT("Foot matches uninterrupted walking"), Mesh->GetBoneTransform(Foot).Equals(WalkMesh->GetBoneTransform(Foot), .01f));
+			TestFalse(TEXT("Shooting overrides walking arm swing"), Mesh->GetBoneTransform(HandIndex).Equals(WalkMesh->GetBoneTransform(HandIndex), .01f));
+			Walker->Destroy();
+		}
 		Enemy->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 		Instance->NativeUpdateAnimation(0.1f);
 		TestFalse(TEXT("Stopped enemy returns to Idle"), Instance->IsMoving());

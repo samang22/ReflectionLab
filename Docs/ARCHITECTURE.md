@@ -11,6 +11,7 @@
 | 전투 배치 | [URLWaveComponent](../Source/ReflectionLab/Private/Framework/RLWaveComponent.cpp) | Deploy가 웨이브 설정과 배치 정보를 받아 적을 준비하고 연습 규칙을 연결한다. 카메라 경계는 [RLRoomCameraBounds](../Source/ReflectionLab/Public/Framework/RLRoomCameraBounds.h)에서 확인 |
 | 조작과 전투 | [Player](../Source/ReflectionLab/Private/Player) | [DA_PlayerStats](../Content/ReflectionLab/Data/Player/DA_PlayerStats.uasset) → 캐릭터와 이동·패리·구르기 컴포넌트 → [투사체](../Source/ReflectionLab/Private/Combat/RLProjectile.cpp) → 접촉 처리 → 피격 주체 |
 | 적 행동 | [RLEnemyCharacter](../Source/ReflectionLab/Private/Enemies/RLEnemyCharacter.cpp) | 생명주기 조율 → [컴포넌트](../Source/ReflectionLab/Private/Enemies/Components)에서 이동, 공격, 배리어, 피드백 담당 |
+| 일반 적 이동 사격 | [RLEnemyAnimInstance](../Source/ReflectionLab/Private/Animation/RLEnemyAnimInstance.cpp) | 발사 이벤트로 사격을 재생한다. 이동 중에는 골반과 다리에 보행을 유지하고 `spine_01`부터 사격을 혼합한다. 멈추면 전신 사격 자세로 돌아간다. |
 | 기록과 표시 | [URLGameInstance](../Source/ReflectionLab/Private/Framework/RLGameInstance.cpp) | 사망 누계는 URLPlayerSaveGame, 언어는 SetGameLanguage 경로를 확인한다. [UI](../Source/ReflectionLab/Private/UI)는 진행 상태를 표시하며 번역은 FText 기반으로 유지한다. |
 
 ## 수정 원칙
