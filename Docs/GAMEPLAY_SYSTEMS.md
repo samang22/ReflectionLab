@@ -20,3 +20,9 @@
 | R05_RobotBoss | 조준과 공격 예고에 맞춰 이동·반격 | [로봇 보스](../Source/ReflectionLab/Public/Enemies/RLRobotBossCharacter.h)의 조준, 레이저, 돌진, 소환 컴포넌트를 각각 추적한다. 사망 시 소환물 정리와 최종 완료 화면까지 확인 |
 
 자동화 필터 예시는 `ReflectionLab.Campaign.ChamberPractice`, `ReflectionLab.Campaign.ExplosiveBossParts`, `ReflectionLab.Combat.RobotPracticeLaser`다. 각 테스트가 구성한 조건만 보장하므로 맵 배치, 타격감과 실제 가시성은 별도 PIE 기록을 남긴다.
+
+## 사망과 재투입
+
+URLSubjectDisposalComponent는 기존 사망 기록 갱신 전의 번호로 연출을 시작하고 ReviveAtCheckpoint에서 새 번호와 원래 외형을 복원한다. 월드 시간과 재도전 규칙은 유지한다. 보스 재시도 대기 0.5초가 지나도 남은 파편은 사망 위치에서 사라진다.
+
+현재 플레이어에 최근 사망 지점 최대 4개를 충돌 없는 바닥 표식으로 보관한다. 같은 라운드·웨이브에서 125cm 미만으로 가까운 표식은 최신 번호로 대체하고 해당 전투를 클리어하면 지운다. 위치는 세이브에 기록하지 않는다.

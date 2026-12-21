@@ -16,6 +16,7 @@ class URLParryComponent;
 class URLParryProgressionComponent;
 class URLRunRewardComponent;
 class URLParryFeedbackComponent;
+class URLSubjectDisposalComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	FRLPlayerHealthChangedSignature,
@@ -125,6 +126,12 @@ public:
 	URLPlayerStatsDataAsset* GetPlayerStatsData() const { return PlayerStatsData; }
 
 protected:
+	UPROPERTY(EditDefaultsOnly, Category="Player|Disposal")
+	TObjectPtr<class UMaterialInterface> DisposalMaterial;
+	UPROPERTY(EditDefaultsOnly, Category="Player|Disposal")
+	TObjectPtr<class USoundBase> DisposalSound;
+	UPROPERTY(VisibleAnywhere, Category="Player|Disposal")
+	TObjectPtr<URLSubjectDisposalComponent> Disposal;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player|Weapon")
 	TObjectPtr<UStaticMeshComponent> BatMesh;
 

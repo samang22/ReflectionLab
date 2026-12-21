@@ -1,5 +1,6 @@
 #include "Player/RLPlayerCharacter.h"
 #include "Combat/RLExpandingRingAttack.h"
+#include "Player/Components/RLSubjectDisposalComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLExplosiveLaserLanes.h"
@@ -40,6 +41,7 @@ namespace
 
 ARLPlayerCharacter::ARLPlayerCharacter()
 {
+	Disposal = CreateDefaultSubobject<URLSubjectDisposalComponent>(TEXT("SubjectDisposal"));
 	HealthComponent = CreateDefaultSubobject<URLHealthComponent>(TEXT("HealthComponent"));
 	HitRecoveryComponent = CreateDefaultSubobject<URLHitRecoveryComponent>(TEXT("HitRecoveryComponent"));
 	DodgeRollComponent = CreateDefaultSubobject<URLDodgeRollComponent>(TEXT("DodgeRollComponent"));
@@ -175,8 +177,8 @@ void ARLPlayerCharacter::HandleDeath()
 		auto* Instance = Cast<URLGameInstance>(GetGameInstance());
 		if (auto* Record = Instance ? Instance->GetPlayerRecord() : nullptr)
 		{
+			Disposal->BeginDisposal(Record->GetSubjectNumber(), BatMesh, DisposalMaterial, DisposalSound);
 			++Record->TotalDeaths;
-			UpdateSubjectNumber(*this);
 			const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
 			// Active rounds flush the record with combat time and boss stats on GameOver.
 			if (!Mode || Mode->GetRunState() != ERLRunState::PlayingRound) { Instance->SavePlayerRecord(); }
@@ -267,7 +269,9 @@ void ARLPlayerCharacter::Die_Implementation()
 	HitRecoveryComponent->EndRecovery();
 
 	ParryComponent->CancelParry(false);
-
+	ParryFeedbackComponent->SetHiddenInGame(true, true);
+	BatMesh->SetHiddenInGame(true, true);
+	BatMesh->SetHiddenInGame(false);
 	GetCharacterMovement()->DisableMovement();
 	SetActorEnableCollision(false);
 	if (ARLGameModeBase* GameMode = GetWorld()
@@ -290,6 +294,13 @@ bool ARLPlayerCharacter::ReviveAtCheckpoint(const FTransform& Entry, float Healt
 	ParryComponent->ResetForRetry();
 	ParryProgressionComponent->ResetForRetry();
 	HealthComponent->InitializeHealth(GetMaxHealth(), Health);
+	UpdateSubjectNumber(*this);
+	auto* Instance = Cast<URLGameInstance>(GetGameInstance());
+	const auto* Record = Instance ? Instance->GetPlayerRecord() : nullptr;
+	Disposal->Redeploy(Record ? Record->GetSubjectNumber() : 1);
+	ParryFeedbackComponent->SetHiddenInGame(false, true);
+	BatMesh->SetHiddenInGame(false, true);
+	RefreshParryFeedback();
 	SetActorEnableCollision(true);
 	Movement->SetMovementMode(MOVE_Walking);
 	return true;

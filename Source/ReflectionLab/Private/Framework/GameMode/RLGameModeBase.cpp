@@ -21,6 +21,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/RLPlayerCharacter.h"
+#include "Player/Components/RLSubjectDisposalComponent.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "Player/Components/RLRunRewardComponent.h"
 #include "Player/Components/RLDodgeRollComponent.h"
@@ -929,16 +930,25 @@ void ARLGameModeBase::UpdateRound()
 		return;
 	}
 
-	if (Waves->GetIndex() >= 0 && Waves->GetIndex() < ApproachCount)
+	const int32 ClearedWave = Waves->GetIndex();
+	const bool bApproachCleared = ClearedWave >= 0 && ClearedWave < ApproachCount;
+	if (bApproachCleared && LinearChamber->HasIntactApproachBarrier(RoundDefinition->GetChamberApproach(ClearedWave))) { return; }
+	if (auto* Player = UGameplayStatics::GetPlayerCharacter(this, 0))
 	{
-		const auto& Approach = RoundDefinition->GetChamberApproach(Waves->GetIndex());
-		if (LinearChamber->HasIntactApproachBarrier(Approach)) { return; }
+		if (auto* Disposal = Player->FindComponentByClass<URLSubjectDisposalComponent>())
+		{
+			Disposal->ClearEncounter(GetCurrentRoundNumber(), ClearedWave);
+		}
+	}
+	if (bApproachCleared)
+	{
+		const auto& Approach = RoundDefinition->GetChamberApproach(ClearedWave);
 		RunStats->EndAttempt(TEXT("clear"));
 		LinearChamber->SetApproachCombatEnabled(Approach, false);
-		LinearChamber->OpenApproachRoute(Approach, Waves->GetIndex() + 1 == ApproachCount);
 		ClearActiveProjectiles();
 		FadeActiveRingAttacks();
 		CombatPacing->ResetPacing();
+		LinearChamber->OpenApproachRoute(Approach, Waves->GetIndex() + 1 == ApproachCount);
 		bWaitingForChamberEntry = true;
 		return;
 	}
