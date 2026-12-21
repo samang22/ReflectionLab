@@ -2,6 +2,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "Combat/RLProjectile.h"
+#include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
@@ -9,7 +10,6 @@
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Camera/PlayerCameraManager.h"
-#include "Components/SpotLightComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
@@ -57,6 +57,47 @@ UStaticMeshComponent* URLRallyFocusComponent::MakeRing(const FVector& Center, fl
 	return Mesh;
 }
 
+// Collapse at the apparent release, then rebuild before the true launch.
+float URLRallyFocusComponent::FeintScale(float Remaining)
+{
+	const float T = FeintDelay - Remaining;
+	if (T < 0.f) { return FMath::Lerp(1.f, 1.55f, FMath::Clamp(1.f + T / .3f, 0.f, 1.f)); }
+	if (T < .09f) { return FMath::Lerp(1.55f, .48f, T / .09f); }
+	return FMath::Lerp(.48f, 1.f, FMath::Clamp((T - .15f) / (FeintDelay - .15f), 0.f, 1.f));
+}
+
+bool URLRallyFocusComponent::HasMissedDodgeBeat(bool bAtDeadline) const
+{
+	return DodgeBeat == EDodgeBeat::Missed || (bAtDeadline && DodgeBeat == EDodgeBeat::Waiting);
+}
+
+float URLRallyFocusComponent::BeginDodgeBeat()
+{
+	auto* Rival = Opponent.Get();
+	if (!Rival || Rival->GetPoolActivationSerial() != OpponentSerial) { return 0.f; }
+	auto* Ring = Rival->PrepareScriptedRingAttack();
+	if (!Ring) { return 0.f; }
+	DodgeRing = Ring;
+	DodgeBeat = EDodgeBeat::Waiting;
+	Ring->OnRallyContact.BindWeakLambda(this, [this](bool bDodged)
+	{
+		DodgeBeat = bDodged ? EDodgeBeat::None : EDodgeBeat::Missed;
+	});
+	PulseAt = GetWorld()->GetTimeSeconds() + .4;
+	Ring->ShowWarning(0.f, true);
+	// Warning, active sweep, fade and a quiet interval before returning the ball.
+	return 1.9f;
+}
+
+void URLRallyFocusComponent::CancelDodgeBeat()
+{
+	if (auto* Ring = DodgeRing.Get(); Ring && Ring->IsPoolActive() && Ring->GetOwner() == Opponent.Get())
+	{
+		Ring->ReturnToPool();
+	}
+	DodgeRing.Reset();
+}
+
 void URLRallyFocusComponent::StartImpact()
 {
 	Started = GetWorld()->GetTimeSeconds();
@@ -67,8 +108,13 @@ void URLRallyFocusComponent::StartImpact()
 }
 
 void URLRallyFocusComponent::Start(ARLEnemyCharacter& Rival, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts,
-	URLProjectileDefinitionDataAsset* ShotDefinition)
+	URLProjectileDefinitionDataAsset* ShotDefinition, bool bFinalDuel)
 {
+	bDuel = true;
+	bFinalRally = bFinalDuel;
+	RivalPosition = Rival.GetActorLocation();
+	PulseOrigin = GetOwner()->GetActorLocation();
+	RippleStart = GetWorld()->GetTimeSeconds();
 	Definition = ShotDefinition;
 	StartImpact();
 	Opponent = &Rival;
@@ -81,25 +127,7 @@ void URLRallyFocusComponent::Start(ARLEnemyCharacter& Rival, TConstArrayView<TWe
 		Overlay = UMaterialInstanceDynamic::Create(Mode->RallyFocusMaterial, this);
 		Camera->AddOrUpdateBlendable(Overlay.Get());
 	}
-	auto MakeLight = [this](FLinearColor Tint)
-	{
-		auto* Light = NewObject<USpotLightComponent>(GetOwner());
-		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetCastShadows(false);
-		Light->SetIntensity(0.f);
-		Light->SetIntensityUnits(ELightUnits::Candelas);
-		Light->SetSpecularScale(0.15f);
-		Light->SetAttenuationRadius(920.f);
-		Light->SetOuterConeAngle(25.f);
-		Light->SetInnerConeAngle(12.f);
-		Light->SetLightColor(Tint);
-		Light->SetWorldRotation(FRotator(-90.f, 0.f, 0.f));
-		Light->RegisterComponent();
-		return Light;
-	};
-	PlayerLight = MakeLight(FLinearColor(0.48f, 0.84f, 1.f));
-	RivalLight = MakeLight(FLinearColor(0.67f, 0.36f, 1.f));
-	UpdateLighting(0.f, Started);
+	UpdateFocus(0.f, Started);
 	Stun(Escorts);
 }
 
@@ -140,35 +168,44 @@ void URLRallyFocusComponent::Stun(TConstArrayView<TWeakObjectPtr<ARLEnemyCharact
 		auto& Entry = Stunned.AddDefaulted_GetRef();
 		Entry.Enemy = Enemy;
 		Entry.Serial = Enemy->GetPoolActivationSerial();
-		if (!bTransferring) { Entry.Halo = MakeRing(Head, 48.f, 0.14f); }
+		if (!bTransferring)
+		{
+			Entry.Halo = MakeRing(Head, 48.f, .14f);
+			Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f, true);
+		}
 		Entry.Push = (Enemy->GetActorLocation() - Origin).GetSafeNormal2D() * 150.f;
 		Enemy->FindComponentByClass<URLEnemyMovementComponent>()->SetFacingLocked(true);
 	}
 }
 
-void URLRallyFocusComponent::UpdateLighting(float Age, double Now)
+void URLRallyFocusComponent::ParryBeat(int32 Count)
 {
-	if (!PlayerLight.IsValid()) { return; }
+	Beat = Count;
+	if (Count < 2 || FadeStart >= 0.) { return; }
+	if (Count >= 5)
+	{
+		PulseOrigin = GetOwner()->GetActorLocation();
+		RippleStart = GetWorld()->GetTimeSeconds();
+	}
+	if (const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>(); Mode && Mode->RallyPulseSound)
+	{
+		UGameplayStatics::PlaySound2D(this, Mode->RallyPulseSound, .24f, .78f + .045f * FMath::Min(Count, 8));
+	}
+}
+
+void URLRallyFocusComponent::UpdateFocus(float Age, double Now)
+{
+	if (!bDuel) { return; }
 	auto* Rival = Opponent.Get();
 	const bool bLive = Rival && Rival->IsPoolActive() && Rival->GetPoolActivationSerial() == OpponentSerial;
-	if (!bLive && FadeStart < 0.) { ReleaseAfter(0.25f); }
+	if (!bLive && FadeStart < 0.) { ReleaseAfter(.25f); }
+	if (!Overlay) { return; }
 	const float SinceEnd = FadeStart >= 0. ? Now - FadeStart : 0.f;
-	const float Duration = bWon ? 0.4f : 0.25f;
-	if (SinceEnd >= Duration) { ClearLighting(); return; }
+	const float Duration = bWon ? .4f : .16f;
+	if (SinceEnd >= Duration) { ClearFocus(); return; }
 	const float Fade = 1.f - FMath::SmoothStep(0.f, Duration, SinceEnd);
-	const float Flicker = !bWon && SinceEnd > 0.f && SinceEnd < 0.07f ? 0.18f : 1.f;
-	const float LightPower = 42.f * FMath::SmoothStep(0.1f, 0.4f, Age) * Fade * Flicker;
 	const FVector Hero = GetOwner()->GetActorLocation();
-	const FVector Other = bLive ? Rival->GetActorLocation() : Origin;
-	const FVector Height(0., 0., 520.);
-	PlayerLight->SetWorldLocation(Hero + Height);
-	PlayerLight->SetIntensity(LightPower);
-	if (RivalLight.IsValid())
-	{
-		RivalLight->SetWorldLocation(Other + Height);
-		RivalLight->SetIntensity(bLive ? LightPower : 0.f);
-	}
-
+	if (bLive) { RivalPosition = Rival->GetActorLocation(); }
 	auto* PC = Cast<APlayerController>(CastChecked<APawn>(GetOwner())->GetController());
 	if (!Overlay || !PC || !PC->PlayerCameraManager) { return; }
 	int32 Width = 0, ScreenHeight = 0;
@@ -182,31 +219,38 @@ void URLRallyFocusComponent::UpdateLighting(float Age, double Now)
 		PC->ProjectWorldLocationToScreen(Location + Right * Radius, Edge, true);
 		return FLinearColor(XY.X / Width, XY.Y / ScreenHeight, FVector2D::Distance(XY, Edge) / ScreenHeight);
 	};
-	auto Front = Project(Origin, 0.f);
-	Front.B = FMath::Min(Age / 0.38f, 1.f);
-	const float Flash = bWon ? 0.32f * (1.f - FMath::SmoothStep(0.f, 0.11f, SinceEnd)) : 0.f;
+	// M_RallyFocus uses the third channel for pulse age, subject radius and line strength.
+	auto Front = Project(PulseOrigin, 0.f);
+	Front.B = FMath::Min(float(Now - RippleStart) / .32f, 1.f);
+	auto Target = Project(RivalPosition, 0.f);
+	Target.B = FMath::Clamp((Beat - 2) * .2f, 0.f, 1.f);
+	const float Impact = bWon ? 1.f - FMath::SmoothStep(.035f, .08f, float(GetWorld()->GetRealTimeSeconds() - WinTime))
+		: -SinceEnd / Duration;
 	Overlay->SetVectorParameterValue(TEXT("PulseOrigin"), Front);
-	Overlay->SetVectorParameterValue(TEXT("PlayerPool"), Project(Hero, 345.f));
-	Overlay->SetVectorParameterValue(TEXT("RivalPool"), bLive ? Project(Other, 370.f) : FLinearColor(-2.f, -2.f, 0.f));
+	Overlay->SetVectorParameterValue(TEXT("PlayerPool"), Project(Hero, 175.f));
+	Overlay->SetVectorParameterValue(TEXT("RivalPool"), Target);
 	Overlay->SetVectorParameterValue(TEXT("Timing"), FLinearColor(
-		FMath::SmoothStep(0.f, 0.3f, Age) * Fade, Flash, float(Width) / ScreenHeight));
+		FMath::SmoothStep(0.f, .2f, Age) * Fade * (bFinalRally ? 1.f : .92f), Impact, float(Width) / ScreenHeight));
 }
 
-void URLRallyFocusComponent::ClearLighting()
+void URLRallyFocusComponent::ClearFocus()
 {
 	if (Overlay && Camera.IsValid()) { Camera->RemoveBlendable(Overlay.Get()); }
 	Overlay = nullptr;
-	if (PlayerLight.IsValid()) { PlayerLight->DestroyComponent(); }
-	if (RivalLight.IsValid()) { RivalLight->DestroyComponent(); }
-	PlayerLight.Reset();
-	RivalLight.Reset();
 }
 
 void URLRallyFocusComponent::ReleaseAfter(float Seconds, bool bSuccess)
 {
+	CancelDodgeBeat();
 	if (FadeStart < 0.)
 	{
 		bWon = bSuccess;
+		if (bDuel && bWon)
+		{
+			WinTime = GetWorld()->GetRealTimeSeconds();
+			PulseOrigin = RivalPosition;
+			RippleStart = GetWorld()->GetTimeSeconds();
+		}
 		FadeStart = GetWorld()->GetTimeSeconds();
 	}
 	ReleaseAt = GetWorld()->GetTimeSeconds() + Seconds;
@@ -243,9 +287,27 @@ void URLRallyFocusComponent::TickComponent(float Dt, ELevelTick Type, FActorComp
 		DestroyComponent();
 		return;
 	}
+	if (auto* Ring = DodgeRing.Get())
+	{
+		if (!Ring->IsPoolActive() || Ring->GetOwner() != Opponent.Get()) { DodgeRing.Reset(); }
+		else if (!Opponent.IsValid() || !Opponent->IsPoolActive() || Opponent->GetPoolActivationSerial() != OpponentSerial)
+		{
+			CancelDodgeBeat();
+		}
+		else if (PulseAt > 0.)
+		{
+			if (Now < PulseAt) { Ring->ShowWarning(1.f - float(PulseAt - Now) / .4f, true); }
+			else
+			{
+				PulseAt = 0.;
+				const float Distance = FVector::Dist2D(Ring->GetActorLocation(), GetOwner()->GetActorLocation());
+				if (!Ring->StartRallyPulse(Distance)) { CancelDodgeBeat(); }
+			}
+		}
+	}
 	const float Age = Now - Started;
 	SetKick(Age < 0.18f ? 8.f * FMath::Sin(Age * 70.f) * (1.f - Age / 0.18f) : 0.f);
-	UpdateLighting(Age, Now);
+	UpdateFocus(Age, Now);
 	UpdateEscorts(Age);
 }
 
@@ -291,6 +353,7 @@ double URLRallyFocusComponent::BeginVolley()
 		const FVector Ray = (VolleyTarget - From).GetSafeNormal2D();
 		if (Ray.IsNearlyZero()) { continue; }
 		bVolley = true;
+		Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(1.f);
 		Enemy->SetActorRotation(Ray.Rotation());
 		const float Length = FVector::Dist2D(From, VolleyTarget) + 220.f;
 		Entry.Sight = MakeBeam(From, From + Ray * Length, 5.f, FLinearColor(1.f, 0.015f, 0.004f));
@@ -309,6 +372,7 @@ void URLRallyFocusComponent::FireVolley(int32 First, int32 End)
 		if (auto* Sight = Entry.Sight.Get()) { Sight->DestroyComponent(); Entry.Sight.Reset(); }
 		auto* Enemy = Entry.Resolve();
 		if (!Enemy || Enemy->IsSpawning()) { continue; }
+		Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
 		auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>();
 		if (!Attack || !Attack->GetProjectileClass()) { continue; }
 		const FVector Ray = (VolleyTarget - Enemy->GetActorLocation()).GetSafeNormal2D();
@@ -361,13 +425,20 @@ void URLRallyFocusComponent::UpdateTransfer(FStunnedEnemy& Entry, ARLEnemyCharac
 			const float Width = 12.f * (1.f - A);
 			if (!Beam)
 			{
-				Beam = MakeBeam(From, To, Width, FLinearColor(.54f, .06f, 1.f));
+				Beam = MakeBeam(From, To, Width, FLinearColor(.54f, .09f, 1.f));
 				Entry.Arcs[I] = Beam;
 			}
 			else
 			{
 				Beam->SetWorldLocationAndRotation((From + To) * .5, (To - From).Rotation());
 				Beam->SetWorldScale3D(FVector(FVector::Dist(From, To) + Width, Width, Width) / 100.);
+			}
+			if (Beam)
+			{
+				// Follow the moving tip; fade each segment as the tail passes it.
+				const float Tip = 1.f - FMath::SmoothStep(0.f, 1.5f, Head - I - B);
+				Beam->SetScalarParameterValueOnMaterials(TEXT("EmissiveIntensity"), (12.f + 20.f * Tip) * (1.f - A));
+				Beam->SetScalarParameterValueOnMaterials(TEXT("FadeOpacity"), 1.f - A);
 			}
 		}
 		else if (Beam && A >= 1.f) { Beam->DestroyComponent(); Entry.Arcs[I].Reset(); }
@@ -387,7 +458,6 @@ void URLRallyFocusComponent::ClearArcs(FStunnedEnemy& Entry)
 void URLRallyFocusComponent::UpdateEscorts(float Age)
 {
 	const float Progress = FMath::InterpEaseOut(0.f, 1.f, FMath::Min(Age / 0.18f, 1.f), 2.f);
-	const float Charge = bVolley ? 1.f : FMath::Clamp(Age / (bTransferring ? TransferCharge : 1.25f), 0.f, 1.f);
 	const FVector Target = bVolley ? VolleyTarget : GetOwner()->GetActorLocation();
 	for (auto& Entry : Stunned)
 	{
@@ -412,20 +482,16 @@ void URLRallyFocusComponent::UpdateEscorts(float Age)
 			if (!Entry.bArrived) { continue; }
 			Flash = 1.f - FMath::SmoothStep(0.f, .2f, Age - Entry.Arrival);
 		}
-		const FLinearColor Glow = bWon ? FLinearColor(0.45f, 0.08f, 1.f) :
-			FMath::Lerp(FLinearColor(0.58f, 0.055f, 1.f), FLinearColor(1.f, 0.012f, 0.003f), Charge);
-		if (Enemy->IsShieldEmitterActive())
-		{
-			Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(bTransferring ?
-				FMath::Clamp((Age - Entry.Arrival) / (TransferCharge - Entry.Arrival), 0.f, 1.f) : (bWon ? 0.f : Charge));
-		}
+		const FLinearColor Glow = bTransferring ? FLinearColor(.45f, .08f, 1.f) :
+			(bVolley ? FLinearColor(1.f, .012f, .003f) : FLinearColor(.05f, .55f, 1.f));
 		if (auto* Halo = Entry.Halo.Get())
 		{
 			Halo->SetWorldLocationAndRotation(Enemy->GetActorLocation() + FVector(0, 0, Enemy->GetSimpleCollisionHalfHeight() + 20.),
 				FRotator(22.f, Age * 250.f, 0.f));
 			Halo->SetVectorParameterValueOnMaterials(TEXT("ProjectileColor"), FVector(Glow.R, Glow.G, Glow.B));
 			if (bTransferring) { Halo->SetWorldScale3D(FVector(.96f + .6f * Flash, .96f + .6f * Flash, .01f)); }
-			Halo->SetScalarParameterValueOnMaterials(TEXT("EmissiveIntensity"), 5.f + 10.f * Flash + 2.f * FMath::Sin(Age * 22.f));
+			const float Intensity = bTransferring ? 8.f + 24.f * Flash : (bVolley ? 5.f : 1.5f);
+			Halo->SetScalarParameterValueOnMaterials(TEXT("EmissiveIntensity"), Intensity);
 		}
 	}
 	PushProgress = Progress;
@@ -433,8 +499,9 @@ void URLRallyFocusComponent::UpdateEscorts(float Age)
 
 void URLRallyFocusComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+	CancelDodgeBeat();
 	SetKick(0.f);
-	ClearLighting();
+	ClearFocus();
 	for (auto& Entry : Stunned)
 	{
 		ClearArcs(Entry);

@@ -16,8 +16,15 @@ class URLRallyFocusComponent : public UActorComponent
 public:
 	URLRallyFocusComponent();
 	void StartImpact();
+	void ParryBeat(int32 Count);
+	bool IsDueling() const { return bDuel && FadeStart < 0.; }
+	int32 GetBeat() const { return Beat; }
+	float BeginDodgeBeat();
+	bool HasMissedDodgeBeat(bool bAtDeadline) const;
+	static constexpr float FeintDelay = .38f;
+	static float FeintScale(float Remaining);
 	void Start(ARLEnemyCharacter& Rival, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts,
-		class URLProjectileDefinitionDataAsset* ShotDefinition = nullptr);
+		class URLProjectileDefinitionDataAsset* ShotDefinition = nullptr, bool bFinalDuel = false);
 	static constexpr float TransferCharge = 1.f;
 	void Transfer(ARLEnemyCharacter& Rival, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Survivors,
 		URLProjectileDefinitionDataAsset* ShotDefinition);
@@ -29,6 +36,11 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	enum class EDodgeBeat : uint8 { None, Waiting, Missed };
+	EDodgeBeat DodgeBeat = EDodgeBeat::None;
+	TWeakObjectPtr<class ARLExpandingRingAttack> DodgeRing;
+	double PulseAt = 0.;
+	void CancelDodgeBeat();
 	struct FStunnedEnemy
 	{
 		TWeakObjectPtr<ARLEnemyCharacter> Enemy;
@@ -65,13 +77,18 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<class UMaterialInstanceDynamic> Overlay;
 	TWeakObjectPtr<class UCameraComponent> Camera;
-	TWeakObjectPtr<class USpotLightComponent> PlayerLight;
-	TWeakObjectPtr<class USpotLightComponent> RivalLight;
+	bool bDuel = false;
+	int32 Beat = 0;
+	double RippleStart = 0.;
+	double WinTime = 0.;
+	FVector PulseOrigin = FVector::ZeroVector;
+	FVector RivalPosition = FVector::ZeroVector;
 	TWeakObjectPtr<ARLEnemyCharacter> Opponent;
 	uint64 OpponentSerial = 0;
 	FVector Origin = FVector::ZeroVector;
 	double FadeStart = -1.;
 	bool bWon = false;
-	void UpdateLighting(float Age, double Now);
-	void ClearLighting();
+	bool bFinalRally = false;
+	void UpdateFocus(float Age, double Now);
+	void ClearFocus();
 };

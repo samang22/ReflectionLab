@@ -15,6 +15,11 @@
 
 namespace
 {
+	FLinearColor RingColor(bool bRally)
+	{
+		return bRally ? FLinearColor(.55f, .025f, 1.f) : FLinearColor(1.f, .025f, .005f);
+	}
+
 	constexpr float MaxRingLifetime = 5.0f;
 	constexpr float MinRingActiveDuration = 0.1f;
 	constexpr float MinRingFadeDuration = 0.01f;
@@ -77,9 +82,27 @@ bool ARLExpandingRingAttack::StartAttack()
 
 bool ARLExpandingRingAttack::StartAttackAtSpeed(float SpeedMultiplier)
 {
+	return StartConfigured(SpeedMultiplier, -1.f);
+}
+
+bool ARLExpandingRingAttack::StartRallyPulse(float Distance)
+{
+	return StartConfigured(1.f, FMath::Max(0.f, Distance));
+}
+
+bool ARLExpandingRingAttack::StartConfigured(float SpeedMultiplier, float RallyDistance)
+{
 	if ((bPoolManaged && !bPoolActive) || bActive || bFadingOut || !HasActorBegunPlay() || !IsCombatActive()) { return false; }
 	ActiveSettings = AttackData ? AttackData->Settings : FRLRingAttackSettings();
 	ActiveSettings.ExpansionSpeed *= SpeedMultiplier;
+	if (RallyDistance >= 0.f)
+	{
+		ActiveSettings.StartRadius = 0.f;
+		ActiveSettings.ExpansionSpeed = FMath::Max(1100.f, RallyDistance / .65f);
+		ActiveSettings.ActiveDuration = 1.f;
+		ActiveSettings.FadeOutDuration = .15f;
+		ActiveSettings.RingThickness = 48.f;
+	}
 	if (!FMath::IsFinite(ActiveSettings.StartRadius) ||
 		!FMath::IsFinite(ActiveSettings.ExpansionSpeed) || !FMath::IsFinite(ActiveSettings.RingThickness) ||
 		!FMath::IsFinite(ActiveSettings.AttackHeight) || !FMath::IsFinite(ActiveSettings.Damage) ||
@@ -107,6 +130,9 @@ bool ARLExpandingRingAttack::StartAttackAtSpeed(float SpeedMultiplier)
 	SetActorTickEnabled(true);
 	if (RingMaterial)
 	{
+		RingMaterial->SetVectorParameterValue(TEXT("ProjectileColor"), OnRallyContact.IsBound() ?
+			FLinearColor(1.f, .012f, .32f) : RingColor(RallyDistance >= 0.f));
+		RingMaterial->SetScalarParameterValue(TEXT("OverloadPink"), OnRallyContact.IsBound() ? 1.f : 0.f);
 		RingMaterial->SetScalarParameterValue(TEXT("FadeOpacity"), 1.0f);
 		RingMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), 20.0f);
 	}
@@ -134,7 +160,7 @@ void ARLExpandingRingAttack::PrepareVisual()
 	RingVisual->SetVisibility(true);
 }
 
-void ARLExpandingRingAttack::ShowWarning(float Progress)
+void ARLExpandingRingAttack::ShowWarning(float Progress, bool bRally)
 {
 	if (!bPoolActive || bActive || bFadingOut || bAutoStart) { return; }
 	// Preview only. StartAttackAtSpeed initializes the real hit radius and enables ticking.
@@ -144,6 +170,9 @@ void ARLExpandingRingAttack::ShowWarning(float Progress)
 	CurrentRadius = FMath::Lerp(380.f, FMath::Max(150.f, ActiveSettings.StartRadius), Alpha);
 	if (RingMaterial)
 	{
+		RingMaterial->SetVectorParameterValue(TEXT("ProjectileColor"), OnRallyContact.IsBound() ?
+			FLinearColor(1.f, .012f, .32f) : RingColor(bRally));
+		RingMaterial->SetScalarParameterValue(TEXT("OverloadPink"), OnRallyContact.IsBound() ? 1.f : 0.f);
 		RingMaterial->SetScalarParameterValue(TEXT("FadeOpacity"), 0.4f + 0.5f * Alpha);
 		RingMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), 3.f + 7.f * Alpha);
 	}
@@ -214,6 +243,7 @@ void ARLExpandingRingAttack::ActivateFromPool(const FTransform& Transform, AActo
 	bPlayerDodged = false;
 	TrackedPlayer.Reset();
 	OnPlayerDodged.Clear();
+	OnRallyContact.Unbind();
 	SetLifeSpan(0.0f);
 	SetOwner(NewOwner);
 	SetInstigator(NewInstigator);
@@ -238,6 +268,7 @@ void ARLExpandingRingAttack::DeactivateForPool()
 	RingVisual->ClearInstances();
 	TrackedPlayer.Reset();
 	OnPlayerDodged.Clear();
+	OnRallyContact.Unbind();
 	SetOwner(nullptr);
 	SetInstigator(nullptr);
 }
@@ -362,7 +393,13 @@ void ARLExpandingRingAttack::CheckPlayerHit(float PreviousRadius)
 	{
 		return;
 	}
-	if (Player->IsRolling())
+	const bool bRolling = Player->IsRolling();
+	if (OnRallyContact.IsBound())
+	{
+		bPlayerHit = true;
+		OnRallyContact.Execute(bRolling);
+	}
+	if (bRolling)
 	{
 		if (!bPlayerDodged)
 		{
@@ -372,7 +409,7 @@ void ARLExpandingRingAttack::CheckPlayerHit(float PreviousRadius)
 		}
 		return;
 	}
-	// Rolling contacts above never consume this attack. Other immunity still
+	// Ordinary rings remain hazardous after rolling. Other immunity still
 	// passes through the damage gateway, so ending a roll inside the ring is unsafe.
 	const float AppliedDamage = UGameplayStatics::ApplyDamage(
 		Player, ActiveSettings.Damage, GetInstigatorController(), this, nullptr);

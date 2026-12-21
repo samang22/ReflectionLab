@@ -24,7 +24,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ring Attack")
 	bool StartAttack();
 	bool StartAttackAtSpeed(float SpeedMultiplier);
-	void ShowWarning(float Progress);
+	void ShowWarning(float Progress, bool bRally = false);
+	bool StartRallyPulse(float Distance);
 	void ActivateFromPool(const FTransform& Transform, AActor* NewOwner, APawn* NewInstigator,
 		URLRingAttackDataAsset* Data, bool bStartAutomatically);
 	void DeactivateForPool();
@@ -35,6 +36,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Ring Attack")
 	FRLRingPlayerDodgedSignature OnPlayerDodged;
+
+	// Rally rings resolve on first contact, even if damage is suppressed.
+	TDelegate<void(bool)> OnRallyContact;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ring Attack", meta = (ExposeOnSpawn = "true"))
 	TObjectPtr<URLRingAttackDataAsset> AttackData;
@@ -52,6 +56,7 @@ private:
 	static bool IntersectsSweptRing(const FVector2D& Start, const FVector2D& End,
 		float PreviousRadius, float NextRadius, float Padding);
 	bool IsCombatActive() const;
+	bool StartConfigured(float SpeedMultiplier, float RallyDistance);
 	void PrepareVisual();
 	void UpdateVisual();
 	void CheckPlayerHit(float PreviousRadius);
