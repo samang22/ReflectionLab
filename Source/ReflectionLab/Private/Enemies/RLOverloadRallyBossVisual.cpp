@@ -104,7 +104,8 @@ void ARLOverloadRallyBoss::PoseImpactRig(float Dt, float Now)
 	Gait += Dt * (bDash ? 22.f : 13.f);
 	const float Step = bMoving ? FMath::Sin(Gait) : 0.f;
 	const float Sway = Up * (2.f * FMath::Sin(Now * 3.f) + 4.f * Step);
-	const float Twist = bSlam ? 0.f : StrikeSide * (Windup * 19.f + Strike * 15.f);
+	const bool bFinisher = Phase == EPhase::Rally && Counter == ECounter::Final && HealthPhase() == 4;
+	const float Twist = (bSlam || bFinisher) ? 0.f : StrikeSide * (Windup * 19.f + Strike * 15.f);
 	const FVector Body(3 + 15 * Down - 9 * Windup + 7 * Strike - 9 * Flinch, Sway,
 		Floor + 122 - 51 * Down - 10 * Windup - (bDash ? 14 : 0) + 1.8 * FMath::Sin(Now * 4.f) + 5 * Flinch);
 	const FRotator Attitude(-9 - 20 * Down + 13 * Windup - 12 * Strike + 12 * Flinch, Twist, -Sway);
@@ -129,8 +130,8 @@ void ARLOverloadRallyBoss::PoseImpactRig(float Dt, float Now)
 	for (int32 Side : {-1, 1})
 	{
 		const int32 Base = Side < 0 ? Left : Right;
-		const float Reach = bSlam ? Strike : (Side == StrikeSide ? Strike : -Windup);
-		const float LiftArms = bSlam ? 80.f * Windup - 60.f * Strike : 0.f;
+		const float Reach = bFinisher ? Strike - Windup : bSlam ? Strike : (Side == StrikeSide ? Strike : -Windup);
+		const float LiftArms = bFinisher ? 42.f * Windup : bSlam ? 80.f * Windup - 60.f * Strike : 0.f;
 		const FVector Shoulder = ChestPose.TransformPosition(FVector(0, 44 * Side, 0));
 		const FVector Elbow(-14 - 17 * Windup + 16 * Reach + 15 * Down, Side * (65 - 9 * Down),
 			Floor + 84 + .6f * LiftArms + 10 * Windup - 40 * Down + 6 * Reach);

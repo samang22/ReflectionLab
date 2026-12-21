@@ -25,6 +25,8 @@ public:
 	bool IsRallyInProgress() const { return Phase == EPhase::Rally; }
 	bool IsRallyOpportunity() const { return Phase == EPhase::Charging || Phase == EPhase::OpeningShot; }
 	int32 GetOverloadCount() const { return OverloadCount; }
+	float GetRallyDamage() const { return RallyDamage; }
+	float GetRallyDamageThreshold() const { return RallyDamageThreshold; }
 	int32 GetRequiredReturns() const;
 	bool IsRecovering() const { return Phase == EPhase::Recovery; }
 	virtual float TakeBatHit(float DamageAmount, APawn* Attacker) override;
@@ -63,8 +65,10 @@ private:
 	enum class EAttack : uint8 { Strafe, Slam, Dash, Fan, Rings, Combo };
 	enum class ECounter : uint8 { Quick, Shift, Heavy, Final };
 	int32 HealthPhase() const;
+	void StartDuelFocus(APawn& Player, bool bFinalDuel);
 	ECounter ChooseCounter() const;
-	void StartCounter(ARLProjectile& Shot, APawn& Player, float Now);
+	void StartCounter(ARLProjectile& Shot, APawn& Player, float Now, int32 PreviousCount);
+	float LimitRallySpeed(const ARLProjectile& Shot, const APawn& Player, float Speed) const;
 	void UpdateCounter(ARLProjectile& Shot, APawn& Player, float Now);
 	void BeginRecovery();
 	void FireVolley(const FVector& Direction, int32 Count, float Spacing);
@@ -91,11 +95,19 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
 	int32 RequiredReturns = 5;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
-	float OpeningSpeed = 850.0f;
+	float OpeningSpeed = 1105.0f;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
-	float MaximumReturnSpeed = 1600.0f;
+	float MaximumReturnSpeed = 2080.0f;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
 	float ReturnSpeedMultiplier = 1.4f;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Pressure", meta=(ClampMin="0"))
+	float AdvanceDistance = 240.f;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Pressure", meta=(ClampMin="0"))
+	float PlayerRecoilDistance = 60.f;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Pressure", meta=(ClampMin="0"))
+	float PerfectRetreatDistance = 280.f;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Pressure", meta=(ClampMin="0.1"))
+	float MinimumFlightTime = .26f;
 	// Retained for serialized boss blueprints. Rally shots always aim at the player.
 	UPROPERTY()
 	float ReturnLateralOffset = 175.0f;
@@ -121,15 +133,24 @@ private:
 	uint64 RallyShotSerial = 0;
 	float NextActionTime = 0.0f;
 	float PendingSpeed = 0.0f;
+	bool bFinishFlash = false;
 	FVector PendingDirection = FVector::ZeroVector;
 	int32 OverloadCount = 0;
+	int32 PerfectStreak = 0;
+	bool bCancelHeavy = false;
+	FVector PlayerRecoil = FVector::ZeroVector;
+	float RecoilSeconds = 0.f;
 	float ShieldTintProgress = 0.0f;
 	EAttack Attack = EAttack::Strafe;
 	EAttack ResumeAttack = EAttack::Strafe;
 	bool bUsedCombo = false;
 	ECounter Counter = ECounter::Quick;
 	int32 PatternStep = 0;
-	int32 PatternsLeft = 0;
+	UPROPERTY(EditDefaultsOnly, Category = "Rally", meta = (ClampMin = "0.1"))
+	float RallyDamageThreshold = 6.f;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Rally")
+	float RallyDamage = 0.f;
 	float CounterStart = 0.f;
 	float StaggerEndHealth = 0.f;
 	float TravelSeconds = 0.f;

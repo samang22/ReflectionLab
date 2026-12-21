@@ -170,63 +170,144 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 			TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_Normal.DA_Projectile_Normal"));
 		if (!TestNotNull(TEXT("Rally projectile definition"), BossShot)) { return false; }
 		Boss->StartRallyEncounter(BossShot);
+		const auto HitBarrier = [&](float Multiplier)
+		{
+			auto* Ball = ProjectilePool->AcquireProjectile(ARLProjectile::StaticClass(),
+				FTransform(Boss->GetActorLocation() - FVector(330, 0, 0)), Boss, Boss);
+			if (!Ball) { return false; }
+			Ball->InitializeFromDefinition(BossShot, Player);
+			FRLProjectileReflectionParams Params;
+			Params.DamageMultiplier = Multiplier;
+			if (!Ball->Reflect(Player, Player, FVector::ForwardVector, Params)) { return false; }
+			Ball->GetContactComponent()->ResolveProjectileContact(Boss);
+			return !Ball->IsPoolActive() || Ball->IsFadingOut();
+		};
+		for (int32 Step = 0; Step < 160; ++Step)
+		{
+			Advance(1);
+			if (!TestFalse(TEXT("Time alone cannot open a rally"), Boss->IsRallyInProgress() || FindRallyShot())) { return false; }
+		}
 		bool bTestedMiss = false;
+		bool bTestedFinalMiss = false;
 		for (int32 Goal : {5, 6, 7, 8})
 		{
 			// Recenter each phase in this wall-less test world. Repeated advances otherwise
 			// carry the next rally outside the projectile play area.
 			Boss->SetActorLocation(FVector(500, 0, 100));
 			Player->SetActorLocation(Boss->GetActorLocation() - FVector(1700, 0, 0));
+			TestEqual(TEXT("Fresh barrier starts empty"), Boss->GetRallyDamage(), 0.f);
+			const float ShieldedHealth = Health->GetCurrentHealth();
+			if (!TestTrue(TEXT("Barrier absorbs reflected shot"), HitBarrier(1.f))) { return false; }
+			Advance(2);
+			TestEqual(TEXT("Ordinary reflection charges barrier"), Boss->GetRallyDamage(), 1.f);
+			TestFalse(TEXT("Below threshold"), Boss->IsRallyInProgress());
+			TestTrue(TEXT("Strong reflection adds four damage"), HitBarrier(4.f));
+			Advance(2);
+			TestEqual(TEXT("Five damage still requires another hit"), Boss->GetRallyDamage(), 5.f);
+			TestTrue(TEXT("Strong reflection fills remaining charge"), HitBarrier(2.f));
+			TestEqual(TEXT("Damage is capped at threshold"), Boss->GetRallyDamage(), 6.f);
+			TestEqual(TEXT("Barrier protects health"), Health->GetCurrentHealth(), ShieldedHealth);
 			for (int32 Step = 0; Step < 240 && !FindRallyShot(); ++Step) { Advance(1); }
 			auto* Shot = FindRallyShot();
-			if (!TestNotNull(TEXT("Boss opens rally after two attacks"), Shot)) { return false; }
+			if (!TestNotNull(TEXT("Boss opens rally"), Shot)) { return false; }
+			TestTrue(TEXT("Boss opening speed"), FMath::IsNearlyEqual(Shot->GetTravelSpeed(), 1105.f, .1f));
+			TestEqual(TEXT("Only the final duel dims before the first parry"), CountDuels(), Goal == 8 ? 1 : 0);
 			CheckAim(*Shot);
 			TestEqual(TEXT("Phase goal"), Boss->GetRequiredReturns(), Goal);
+			bool bTestedRingMiss = false;
 			for (int32 Hit = 1; Hit <= Goal; ++Hit)
 			{
 				const FVector Before = Boss->GetActorLocation();
+				const FVector PlayerBefore = Player->GetActorLocation();
 				if (!TestTrue(TEXT("Rally ball can be returned"), Shot->Reflect(Player, Player,
 					(Before - Player->GetActorLocation()).GetSafeNormal2D(), {}))) { return false; }
-				TestEqual(TEXT("Opening parry lights both actors, counters never stack"), CountLights(), BaseLights + 2);
+				TestEqual(TEXT("One focus through all counters"), CountDuels(), 1);
+				TestEqual(TEXT("No duel spotlights"), CountLights(), BaseLights);
 				Shot->GetContactComponent()->ResolveProjectileContact(Boss);
 				TestEqual(TEXT("One overload per contact"), Boss->GetOverloadCount(), Hit);
 				if (Hit == Goal) { break; }
-				int32 Steps = 0;
-				while (Steps < 30 && !Shot->CanBeReflected())
+				const bool bPulse = Hit == 2 || (Goal == 8 && Hit == 5);
+				if (!bTestedRingMiss && ((Goal == 6 && Hit == 2) || (Goal == 8 && Hit == 5)))
 				{
-					Player->AddActorWorldOffset(FVector(0, Hit % 2 ? 18.f : -18.f, 0));
+					// Debug invulnerability must not count as a successful roll.
+					Advance(28);
+					TestFalse(TEXT("Undodged boss ring interrupts rally"), Boss->IsRallyInProgress());
+					TestEqual(TEXT("Ring miss loses one return"), Boss->GetOverloadCount(), Hit - 1);
+					TestEqual(TEXT("Ring miss retains retry charge"), Boss->GetRallyDamage(), 5.f);
+					TestTrue(TEXT("Ring miss retires held shot"), !Shot->IsPoolActive() || Shot->IsFadingOut() || !Shot->IsBossRallyShot());
+					if (!TestTrue(TEXT("Recharge after ring miss"), HitBarrier(1.f))) { return false; }
+					for (int32 Step = 0; Step < 60 && !FindRallyShot(); ++Step) { Advance(1); }
+					Shot = FindRallyShot();
+					if (!TestNotNull(TEXT("Boss retries ring beat"), Shot)) { return false; }
+					bTestedRingMiss = true;
+					--Hit;
+					continue;
+				}
+				int32 Steps = 0;
+				while (Steps < 42 && !Shot->CanBeReflected())
+				{
+					if (bPulse && Steps == 17) { RollThroughPulse(); }
+					if (!bPulse) { Player->AddActorWorldOffset(FVector(0, Hit % 2 ? 18.f : -18.f, 0)); }
 					Advance(1);
 					++Steps;
 				}
 				CheckAim(*Shot);
 				AddInfo(FString::Printf(TEXT("Goal %d return %d steps %d speed %.1f distance %.1f"), Goal, Hit, Steps, Shot->GetTravelSpeed(), FVector::Dist2D(Player->GetActorLocation(), Boss->GetActorLocation())));
 				if (!TestTrue(TEXT("Counter released"), Shot->IsPoolActive() && Shot->CanBeReflected())) { return false; }
-				if (!bTestedMiss && Hit == 2)
+				if ((!bTestedMiss && Hit == 2) || (Goal == 8 && Hit == 5 && !bTestedFinalMiss))
 				{
-					Shot->ReturnToPool();
-					Advance(2);
-					TestEqual(TEXT("Miss loses only one return"), Boss->GetOverloadCount(), 1);
+					const FVector Origin = Player->GetActorLocation();
+					const FVector Offset = Boss->GetActorLocation() - Origin;
+					const FVector Wide(-Offset.Y, Offset.X, 0.);
+					if (!TestTrue(TEXT("Parry wide of boss"), Shot->Reflect(Player, Player, Wide.GetSafeNormal2D(), {}))) { return false; }
+					Shot->SetActorLocation(Origin + Wide * .95);
+					Boss->Tick(0.f);
+					TestEqual(TEXT("Boss focus stays within range"), CountDuels(), 1);
+					Shot->SetActorLocation(Origin + Wide * 1.01);
+					Boss->Tick(0.f);
+					TestEqual(TEXT("Boss focus ends immediately beyond range"), CountDuels(), 0);
+					TestTrue(TEXT("Wide return retires"), !Shot->IsPoolActive() || Shot->IsFadingOut());
+					TestEqual(TEXT("Miss loses only one return"), Boss->GetOverloadCount(), Hit - 1);
 					Advance(5);
-					TestEqual(TEXT("Miss clears duel lighting"), CountLights(), BaseLights);
+					TestEqual(TEXT("Miss clears focus"), CountDuels(), 0);
+					TestEqual(TEXT("Retry needs one more normal hit"), Boss->GetRallyDamage(), 5.f);
+					TestTrue(TEXT("Earn retry by reflection"), HitBarrier(1.f));
 					for (int32 Step = 0; Step < 160 && !FindRallyShot(); ++Step) { Advance(1); }
 					Shot = FindRallyShot();
-					if (!TestNotNull(TEXT("Retry after one attack"), Shot)) { return false; }
+					if (!TestNotNull(TEXT("Rally retries"), Shot)) { return false; }
+					if (Goal == 8) { bTestedFinalMiss = true; }
 					bTestedMiss = true;
 					--Hit;
 					continue;
 				}
-				if (Hit == Goal - 1) { TestTrue(TEXT("Final charge"), Steps >= 17 && Steps <= 28); }
+				if (Hit == 1)
+				{
+					const FVector Axis = (PlayerBefore - Before).GetSafeNormal2D();
+					TestTrue(TEXT("Ordinary parry pushes player back"), (Player->GetActorLocation() - PlayerBefore).Dot(Axis) > 50.);
+					TestTrue(TEXT("Boss closes in on ordinary parry"), (Boss->GetActorLocation() - Before).Dot(Axis) > 200.);
+				}
+				if (Hit == Goal - 1)
+				{
+					TestTrue(TEXT("Only the last duel extends final charge"), Goal == 8
+						? Steps >= 31 && Steps <= 39 : Steps >= 17 && Steps <= 28);
+				}
+				if (Goal == 8 && Hit == 5) { TestTrue(TEXT("Second dodge beat"), Steps >= 37 && Steps <= 40); }
+				if (Goal == 8 && Hit == 6) { TestTrue(TEXT("Second delayed heavy"), Steps >= 19 && Steps <= 29); }
 				if (Hit == 3)
 				{
-					TestTrue(TEXT("Heavy charge"), Steps >= 12 && Steps <= 21);
-					const float Caps[] = {1600.f, 1750.f, 1900.f, 2000.f};
+					TestTrue(TEXT("Heavy charge"), Steps >= 19 && Steps <= 29);
+					const float Caps[] = {2080.f, 2275.f, 2470.f, 2600.f};
 					TestTrue(TEXT("Phase speed cap"), FMath::IsNearlyEqual(Shot->GetTravelSpeed(), Caps[Goal - 5], .1f));
 				}
+				if (Hit == 2) { TestTrue(TEXT("Dodge beat precedes return"), Steps >= 37 && Steps <= 40); }
 				if (Hit == 2 && Goal > 5) { TestTrue(TEXT("Lateral return"), FVector::Dist2D(Before, Boss->GetActorLocation()) > 300.f); }
 			}
 			if (!TestTrue(TEXT("Last return staggers"), Boss->IsExposed())) { return false; }
 			if (Goal == 8)
 			{
+				TestTrue(TEXT("Final rally resumes after a miss"), bTestedFinalMiss);
+				TestFalse(TEXT("Last parry shatters the shield"), Boss->IsShieldEmitterActive());
+				TestTrue(TEXT("Final stagger accepts bat damage"), Boss->TakeBatHit(1.f, Player) > 0.f);
 				Advance(118);
 				TestTrue(TEXT("Still exposed before six seconds"), Boss->IsExposed());
 				Advance(4);
@@ -240,9 +321,59 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Recovery starts"), Boss->IsRecovering());
 			TestEqual(TEXT("Immune during recovery"), Boss->TakeBatHit(4.f, Player), 0.f);
 			Advance(17);
-			TestEqual(TEXT("Victory clears duel lighting"), CountLights(), BaseLights);
+			TestEqual(TEXT("Victory clears focus"), CountDuels(), 0);
 			TestTrue(TEXT("Barrier restored"), Boss->IsShieldEmitterActive() && !Boss->IsRecovering());
 		}
+		// A perfect opening crosses the pulse. The next perfect breaks the finisher.
+		Health->InitializeHealth(16.f);
+		Boss->SetActorLocation(FVector(500, 0, 100));
+		Player->SetActorLocation(FVector(-1100, 0, 100));
+		Boss->StartRallyEncounter(BossShot);
+		if (!TestTrue(TEXT("Open pressure duel"), HitBarrier(6.f))) { return false; }
+		for (int32 Step = 0; Step < 50 && !FindRallyShot(); ++Step) { Advance(1); }
+		auto* DuelBall = FindRallyShot();
+		if (!TestNotNull(TEXT("Pressure ball"), DuelBall)) { return false; }
+		FRLProjectileReflectionParams Perfect;
+		Perfect.bPerfectParry = true;
+		for (int32 Hit = 1; Hit <= 2; ++Hit)
+		{
+			const FVector Before = Boss->GetActorLocation();
+			const FVector PlayerBefore = Player->GetActorLocation();
+			if (!TestTrue(TEXT("Perfect contact"), DuelBall->Reflect(Player, Player, FVector::ForwardVector, Perfect))) { return false; }
+			DuelBall->GetContactComponent()->ResolveProjectileContact(Boss);
+			TestEqual(TEXT("Perfect adds two overload"), Boss->GetOverloadCount(), Hit * 2);
+			int32 Steps = 0;
+			while (Steps < 45 && !DuelBall->CanBeReflected())
+			{
+				if (Hit == 1 && Steps == 17) { RollThroughPulse(); }
+				Advance(1);
+				++Steps;
+			}
+			TestTrue(TEXT("Perfect knocks boss away"), Boss->GetActorLocation().X > Before.X + 250.);
+			TestTrue(TEXT("Perfect avoids recoil"), FVector::Dist2D(PlayerBefore, Player->GetActorLocation()) < 1.);
+			TestTrue(TEXT("Perfect keeps duel live"), DuelBall->CanBeReflected() && Boss->IsRallyInProgress());
+			if (Hit == 1) { TestTrue(TEXT("Perfect still requires pulse"), Steps >= 37); }
+			else { TestTrue(TEXT("Double perfect cancels heavy"), Steps < 17 && DuelBall->GetTravelSpeed() < 1200.f); }
+		}
+		Player->SetActorLocation(Boss->GetActorLocation() - FVector(720, 0, 0));
+		DuelBall->ReturnToPool();
+		Boss->StopRallyEncounter();
+		Boss->StartRallyEncounter(BossShot);
+		TestTrue(TEXT("Fresh duel charge"), HitBarrier(6.f));
+		for (int32 Step = 0; Step < 50 && !FindRallyShot(); ++Step) { Advance(1); }
+		DuelBall = FindRallyShot();
+		if (!TestNotNull(TEXT("Close range ball"), DuelBall)) { return false; }
+		Player->SetActorLocation(Boss->GetActorLocation() - FVector(690, 0, 0));
+		DuelBall->Reflect(Player, Player, FVector::ForwardVector, {});
+		DuelBall->GetContactComponent()->ResolveProjectileContact(Boss);
+		Advance(3);
+		// Close the gap just before release to exercise the flight limiter at the actual muzzle.
+		Player->SetActorLocation(Boss->GetActorLocation() - FVector(510, 0, 0));
+		for (int32 Step = 0; Step < 7 && !DuelBall->CanBeReflected(); ++Step) { Advance(1); }
+		const float Runway = FVector::Dist2D(Boss->GetActorLocation(), Player->GetActorLocation()) -
+			Boss->GetSimpleCollisionRadius() - 28.f - Player->GetParryComponent()->GetReflectionRange();
+		TestTrue(TEXT("Close counter respects reaction time"), DuelBall->CanBeReflected() &&
+			DuelBall->GetTravelSpeed() < 1547.f && FMath::IsNearlyEqual(DuelBall->GetTravelSpeed() * .26f, Runway, 1.f));
 		Boss->StopRallyEncounter();
 		EnemyPool->ReleaseEnemy(Boss);
 		Player->ToggleInvincibility();

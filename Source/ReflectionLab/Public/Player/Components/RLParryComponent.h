@@ -29,6 +29,7 @@ class REFLECTIONLAB_API URLParryComponent : public UActorComponent
 
 public:
 	URLParryComponent();
+	float GetReflectionRange() const { return Stats.ReflectionRange; }
 	void Initialize(URLParryProgressionComponent* Progression, URLRunRewardComponent* Rewards,
 		URLParryFeedbackComponent* Feedback);
 	void Configure(const URLPlayerStatsDataAsset* PlayerStatsData);

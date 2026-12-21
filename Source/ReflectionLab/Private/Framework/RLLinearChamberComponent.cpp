@@ -1592,7 +1592,10 @@ FText URLLinearChamberComponent::GetRallyBossStatus() const
 	}
 	if (!Boss || !Boss->IsRallyInProgress())
 	{
-		return NSLOCTEXT("ReflectionLab", "RallyOrdinaryCombat", "PARRY THE SHOTS  /  ROLL THROUGH THE RING");
+		const FText Hint = NSLOCTEXT("ReflectionLab", "RallyOrdinaryCombat", "PARRY THE SHOTS  /  ROLL THROUGH THE RING");
+		if (!Boss) { return Hint; }
+		return FText::Format(INVTEXT("{0}  [{1}/{2}]"), Hint,
+			FText::AsNumber(Boss->GetRallyDamage()), FText::AsNumber(Boss->GetRallyDamageThreshold()));
 	}
 	return FText::Format(NSLOCTEXT("ReflectionLab", "RallyOverloadProgress", "OVERLOAD {0}/{1}  /  RETURN THE SAME SHOT"),
 		Boss ? Boss->GetOverloadCount() : 0, Boss ? Boss->GetRequiredReturns() : 3);
