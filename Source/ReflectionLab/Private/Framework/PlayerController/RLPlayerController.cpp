@@ -12,6 +12,8 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "UI/SRLCombatCursor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/GameMode/RLGameModeBase.h"
@@ -63,6 +65,7 @@ void ARLPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
+	if (CombatCursor) { CombatCursor->Update(Cast<ARLPlayerCharacter>(GetPawn()), IsCombatView()); }
 	if (bPauseMenuVisible) { return; }
 	UpdateAimRotation();
 	TutorialFlow->UpdateTutorial();
@@ -80,6 +83,14 @@ void ARLPlayerController::BeginPlay()
 		return;
 	}
 	RestoreGameplayInputMode();
+
+	if (auto* Viewport = GetWorld()->GetGameViewport())
+	{
+		PreviousCrosshair = Viewport->GetSoftwareCursorWidget(EMouseCursor::Crosshairs);
+		CombatCursor = SNew(SRLCombatCursor);
+		Viewport->SetSoftwareCursorWidget(EMouseCursor::Crosshairs, CombatCursor);
+		CombatCursor->Update(Cast<ARLPlayerCharacter>(GetPawn()), IsCombatView());
+	}
 
 	if (DefaultMappingContext)
 	{
@@ -127,6 +138,17 @@ void ARLPlayerController::CreateOffscreenEnemyWidget()
 
 void ARLPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (CombatCursor)
+	{
+		auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+		if (Viewport && Viewport->GetSoftwareCursorWidget(EMouseCursor::Crosshairs) == CombatCursor)
+		{
+			Viewport->SetSoftwareCursorWidget(EMouseCursor::Crosshairs, PreviousCrosshair);
+		}
+		CombatCursor->Update(nullptr, false);
+		CombatCursor.Reset();
+		PreviousCrosshair.Reset();
+	}
 	if (PauseMenuWidget) { PauseMenuWidget->RemoveFromParent(); }
 	bPauseMenuVisible = false;
 #if WITH_EDITOR && !UE_BUILD_SHIPPING
@@ -589,6 +611,20 @@ bool ARLPlayerController::IsGameplayInputAllowed() const
 	{
 		return false;
 	}
+	return IsCombatView();
+}
+
+EMouseCursor::Type ARLPlayerController::GetMouseCursor() const
+{
+	if (!CombatCursor || !ShouldShowMouseCursor()) { return Super::GetMouseCursor(); }
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	if (LabPanel) { return EMouseCursor::Default; }
+#endif
+	return GetPawn() && IsCombatView() ? EMouseCursor::Crosshairs : EMouseCursor::Default;
+}
+
+bool ARLPlayerController::IsCombatView() const
+{
 	const ARLGameModeBase* GameMode = GetWorld()
 		? GetWorld()->GetAuthGameMode<ARLGameModeBase>()
 		: nullptr;

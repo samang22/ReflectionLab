@@ -7,6 +7,7 @@
 | 환경 | [바닥](../Content/ReflectionLab/Art/Materials/World/M_LabFloorPanels.uasset)과 [벽](../Content/ReflectionLab/Art/Materials/World/M_LabWallPanels.uasset)의 패널 구획, 절제된 금속 반사 | 실제 게임 카메라에서 밝은 반사광 위로 탄이 지나갈 때와 복도 진입 시 벽 겹침 |
 | 일반 적 | [ImpactDummy](../Content/ReflectionLab/Art/Enemies/ImpactDummy)의 관절과 파편, 배리어 충전·파열 | 스폰 첫 프레임과 사망 직후 배경에 묻히는지, 동시 파괴 시 위험탄을 가리는지 |
 | 공격과 패리 | 유색 테두리와 발광 코어, 매끈한 고리, 콤보에 따라 강해지는 방망이와 궤적 | 퍼펙트 패리 분산 중 정면탄과 적 탄의 진행 방향이 구분되는지 |
+| 전투 커서 | 기본 폭 24px, 흰색 모서리 네 개와 청록색 좌우 표시, 검은 외곽선, 고정 중앙점 | 정밀 조준 때 18px로 수축, 패리 적중 때 최대 30px로 확장, 퍼펙트 때 청록색 발광, 재사용 대기 중 좌우 표시 채도 감소. 메뉴는 기본 포인터 사용 |
 | 반사와 랠리 | 반투명 반사벽의 점유색, 보랏빛 랠리, [결투 조명](../Source/ReflectionLab/Private/Enemies/Components/RLRallyFocusComponent.cpp) | 벽 소유자가 바뀌는 순간, 전이가 도달한 사수와 후계자, 결투 종료 뒤 조명 복구 |
 | 보스와 음향 | 그로기 별, 배리어 해제와 회복 구분, 전자식 파열음과 무거운 기계음 | 별이 사라지는 시점이 근접 피해 종료와 맞는지, 충전과 발사 및 점유와 탈환을 소리로 구별하는지 |
 

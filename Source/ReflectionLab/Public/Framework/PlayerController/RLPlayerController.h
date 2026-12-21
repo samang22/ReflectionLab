@@ -24,6 +24,7 @@ class REFLECTIONLAB_API ARLPlayerController : public APlayerController
 
 public:
 	ARLPlayerController();
+	virtual EMouseCursor::Type GetMouseCursor() const override;
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 
@@ -45,6 +46,9 @@ protected:
 	virtual void SetupInputComponent() override;
 
 private:
+	TSharedPtr<class SRLCombatCursor> CombatCursor;
+	TSharedPtr<SWidget> PreviousCrosshair;
+	bool IsCombatView() const;
 #if WITH_EDITOR
 	friend class FRLPIETools;
 	TSharedPtr<class FRLPIETools> PIETools;
