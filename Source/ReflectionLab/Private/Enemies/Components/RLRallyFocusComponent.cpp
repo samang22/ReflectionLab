@@ -230,7 +230,8 @@ void URLRallyFocusComponent::UpdateFocus(float Age, double Now)
 	Overlay->SetVectorParameterValue(TEXT("PlayerPool"), Project(Hero, 175.f));
 	Overlay->SetVectorParameterValue(TEXT("RivalPool"), Target);
 	Overlay->SetVectorParameterValue(TEXT("Timing"), FLinearColor(
-		FMath::SmoothStep(0.f, .2f, Age) * Fade * (bFinalRally ? 1.f : .92f), Impact, float(Width) / ScreenHeight));
+		FMath::SmoothStep(0.f, .2f, Age) * Fade * (bFinalRally && Beat >= 7 ? 1.15f : bFinalRally ? 1.f : .92f),
+		Impact, float(Width) / ScreenHeight));
 }
 
 void URLRallyFocusComponent::ClearFocus()
@@ -254,6 +255,12 @@ void URLRallyFocusComponent::ReleaseAfter(float Seconds, bool bSuccess)
 		FadeStart = GetWorld()->GetTimeSeconds();
 	}
 	ReleaseAt = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+void URLRallyFocusComponent::KickWallImpact(float Strength)
+{
+	WallKickTime = GetWorld()->GetTimeSeconds();
+	WallKickStrength = Strength;
 }
 
 void URLRallyFocusComponent::SetKick(float Amount)
@@ -306,7 +313,10 @@ void URLRallyFocusComponent::TickComponent(float Dt, ELevelTick Type, FActorComp
 		}
 	}
 	const float Age = Now - Started;
-	SetKick(Age < 0.18f ? 8.f * FMath::Sin(Age * 70.f) * (1.f - Age / 0.18f) : 0.f);
+	const float WallAge = Now - WallKickTime;
+	const float KickAge = WallAge < Age ? WallAge : Age;
+	const float Amplitude = WallAge < Age ? 10.f * WallKickStrength : 8.f;
+	SetKick(KickAge < 0.18f ? Amplitude * FMath::Sin(KickAge * 70.f) * (1.f - KickAge / 0.18f) : 0.f);
 	UpdateFocus(Age, Now);
 	UpdateEscorts(Age);
 }

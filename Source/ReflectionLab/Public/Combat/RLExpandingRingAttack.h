@@ -25,7 +25,7 @@ public:
 	bool StartAttack();
 	bool StartAttackAtSpeed(float SpeedMultiplier);
 	void ShowWarning(float Progress, bool bRally = false);
-	bool StartRallyPulse(float Distance);
+	bool StartRallyPulse(float Distance, bool bPink = false);
 	void ActivateFromPool(const FTransform& Transform, AActor* NewOwner, APawn* NewInstigator,
 		URLRingAttackDataAsset* Data, bool bStartAutomatically);
 	void DeactivateForPool();
@@ -56,7 +56,7 @@ private:
 	static bool IntersectsSweptRing(const FVector2D& Start, const FVector2D& End,
 		float PreviousRadius, float NextRadius, float Padding);
 	bool IsCombatActive() const;
-	bool StartConfigured(float SpeedMultiplier, float RallyDistance);
+	bool StartConfigured(float SpeedMultiplier, float RallyDistance, bool bPink = false);
 	void PrepareVisual();
 	void UpdateVisual();
 	void CheckPlayerHit(float PreviousRadius);

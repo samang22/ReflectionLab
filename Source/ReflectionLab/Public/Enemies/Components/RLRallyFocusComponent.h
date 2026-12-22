@@ -16,6 +16,7 @@ class URLRallyFocusComponent : public UActorComponent
 public:
 	URLRallyFocusComponent();
 	void StartImpact();
+	void KickWallImpact(float Strength);
 	void ParryBeat(int32 Count);
 	bool IsDueling() const { return bDuel && FadeStart < 0.; }
 	int32 GetBeat() const { return Beat; }
@@ -69,6 +70,8 @@ private:
 	double Started = 0.;
 	double ReleaseAt = 0.;
 	float CameraOffset = 0.f;
+	double WallKickTime = -1.;
+	float WallKickStrength = 0.f;
 	void SetKick(float Amount);
 	UStaticMeshComponent* MakeRing(const FVector& Center, float Radius, float Width);
 

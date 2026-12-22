@@ -85,12 +85,12 @@ bool ARLExpandingRingAttack::StartAttackAtSpeed(float SpeedMultiplier)
 	return StartConfigured(SpeedMultiplier, -1.f);
 }
 
-bool ARLExpandingRingAttack::StartRallyPulse(float Distance)
+bool ARLExpandingRingAttack::StartRallyPulse(float Distance, bool bPink)
 {
-	return StartConfigured(1.f, FMath::Max(0.f, Distance));
+	return StartConfigured(1.f, FMath::Max(0.f, Distance), bPink);
 }
 
-bool ARLExpandingRingAttack::StartConfigured(float SpeedMultiplier, float RallyDistance)
+bool ARLExpandingRingAttack::StartConfigured(float SpeedMultiplier, float RallyDistance, bool bPink)
 {
 	if ((bPoolManaged && !bPoolActive) || bActive || bFadingOut || !HasActorBegunPlay() || !IsCombatActive()) { return false; }
 	ActiveSettings = AttackData ? AttackData->Settings : FRLRingAttackSettings();
@@ -130,9 +130,9 @@ bool ARLExpandingRingAttack::StartConfigured(float SpeedMultiplier, float RallyD
 	SetActorTickEnabled(true);
 	if (RingMaterial)
 	{
-		RingMaterial->SetVectorParameterValue(TEXT("ProjectileColor"), OnRallyContact.IsBound() ?
+		RingMaterial->SetVectorParameterValue(TEXT("ProjectileColor"), (bPink || OnRallyContact.IsBound()) ?
 			FLinearColor(1.f, .012f, .32f) : RingColor(RallyDistance >= 0.f));
-		RingMaterial->SetScalarParameterValue(TEXT("OverloadPink"), OnRallyContact.IsBound() ? 1.f : 0.f);
+		RingMaterial->SetScalarParameterValue(TEXT("OverloadPink"), (bPink || OnRallyContact.IsBound()) ? 1.f : 0.f);
 		RingMaterial->SetScalarParameterValue(TEXT("FadeOpacity"), 1.0f);
 		RingMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), 20.0f);
 	}

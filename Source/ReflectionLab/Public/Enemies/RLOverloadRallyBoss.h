@@ -17,6 +17,7 @@ public:
 	ARLOverloadRallyBoss();
 	void StartRallyEncounter(URLProjectileDefinitionDataAsset* Definition);
 	void StopRallyEncounter();
+	void OnOrdinaryParry(APawn& Player);
 	void OnRallyParry(ARLProjectile& Shot, APawn& Player);
 #if WITH_EDITOR
 	void DebugExpose();
@@ -26,8 +27,9 @@ public:
 	bool IsRallyOpportunity() const { return Phase == EPhase::Charging || Phase == EPhase::OpeningShot; }
 	int32 GetOverloadCount() const { return OverloadCount; }
 	float GetRallyDamage() const { return RallyDamage; }
-	float GetRallyDamageThreshold() const { return RallyDamageThreshold; }
+	float GetRallyDamageThreshold() const { return RallyDamageThreshold + 2.f * (HealthPhase() - 1); }
 	int32 GetRequiredReturns() const;
+	bool IsOvercharged() const { return OverchargeEnd > 0.f; }
 	bool IsRecovering() const { return Phase == EPhase::Recovery; }
 	virtual float TakeBatHit(float DamageAmount, APawn* Attacker) override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -62,17 +64,60 @@ private:
 
 	TWeakObjectPtr<class URLRallyFocusComponent> Focus;
 	enum class EPhase : uint8 { Inactive, Combat, Charging, OpeningShot, Rally, Exposed, Recovery };
-	enum class EAttack : uint8 { Strafe, Slam, Dash, Fan, Rings, Combo };
+	enum class EAttack : uint8 { Strafe, Slam, Dash, Fan, Rings, Combo, Orbit, Gravity };
 	enum class ECounter : uint8 { Quick, Shift, Heavy, Final };
 	int32 HealthPhase() const;
+	int32 NextOverload(bool bPerfect) const;
+	float PressureGap() const;
+	void SelectChainAttack();
 	void StartDuelFocus(APawn& Player, bool bFinalDuel);
 	ECounter ChooseCounter() const;
 	void StartCounter(ARLProjectile& Shot, APawn& Player, float Now, int32 PreviousCount);
 	float LimitRallySpeed(const ARLProjectile& Shot, const APawn& Player, float Speed) const;
 	void UpdateCounter(ARLProjectile& Shot, APawn& Player, float Now);
 	void BeginRecovery();
-	void FireVolley(const FVector& Direction, int32 Count, float Spacing);
-	void StartTravel(const FVector& Direction, float Distance, float Duration, bool bSide);
+	void FireVolley(const FVector& Direction, int32 Count, float Spacing, APawn* HomingTarget = nullptr);
+	void UpdateBacklash(APawn& Player, float Now);
+	float AttackInterval(float Seconds) const { return IsOvercharged() ? Seconds * .7f : Seconds; }
+	void StartTravel(const FVector& Direction, float Distance, float Duration, bool bSide, FHitResult* OutWall = nullptr);
+	float MeasureTravel(const FVector& Ray, float Distance, FHitResult* OutWall = nullptr) const;
+	void QueueWallEscape(const FVector& Normal);
+	bool bLastReturnHitWall = false;
+	FVector EscapeTravel = FVector::ZeroVector;
+	double EscapeAt = 0.;
+	void FinishRetreat(const FHitResult& Wall);
+	void ShowWallImpact(const FHitResult& Wall);
+	void UpdateWallBurst(float Age);
+	FVector RetreatAxis = FVector::ZeroVector;
+	FVector RetreatStart = FVector::ZeroVector;
+	FHitResult RetreatWall;
+	FVector WallPoint = FVector::ZeroVector;
+	FVector WallNormal = FVector::ZeroVector;
+	float WallStrength = 0.f;
+	double WallTime = -1.;
+	double PerfectTime = -1.;
+	UPROPERTY(Transient)
+	TObjectPtr<class UInstancedStaticMeshComponent> WallBurst;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Impact Tester")
+	TObjectPtr<USoundBase> WallImpactSound;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Impact Tester")
+	TObjectPtr<class UMaterialInterface> SweepMaterial;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Impact Tester")
+	TObjectPtr<USoundBase> SweepSound;
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> SweepPlane;
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> SweepSurface;
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> SweepMID;
+	static constexpr float SweepRadius = 480.f;
+	static constexpr float SweepHalfAngle = 60.f;
+	float SweepImpact = -1.f;
+	float SweepSide = 1.f;
+	void BeginSweep(float Now);
+	void FinishCombo(float Now);
+	void EndSweep();
+	void UpdateSweep(float Now);
 	void AdvanceTravel(float Dt, APawn& Player);
 	void ShowLane(const FVector& From, const FVector& To, float Width);
 	void ShowArcs(const FVector& End, float Charge = -1.f);
@@ -137,17 +182,69 @@ private:
 	FVector PendingDirection = FVector::ZeroVector;
 	int32 OverloadCount = 0;
 	int32 PerfectStreak = 0;
-	bool bCancelHeavy = false;
+	bool bWeakenHeavy = false;
+	bool bWeakenedShot = false;
+	bool bPulsePending = false;
+	bool bEscapeWarning = false;
+	float EscapeAimTime = .25f;
 	FVector PlayerRecoil = FVector::ZeroVector;
 	float RecoilSeconds = 0.f;
 	float ShieldTintProgress = 0.0f;
 	EAttack Attack = EAttack::Strafe;
-	EAttack ResumeAttack = EAttack::Strafe;
+	int32 CompletedPatterns = 0;
+	bool bRetry = false;
+	float OverchargeEnd = 0.f;
+	float GuidedBurstTime = 0.f;
+	enum class EBacklash : uint8 { None, Windup, Pulse, Guided };
+	EBacklash Backlash = EBacklash::None;
+	int32 BacklashTier = 0;
+	int32 GravityHits = 0;
+	bool bFeint = false;
+	bool bReleaseCue = false;
+	float SpecialStart = 0.f;
+	uint8 OrbitMask = 0;
+	UPROPERTY(Transient)
+	TObjectPtr<class UInstancedStaticMeshComponent> OrbitVisual;
+	UPROPERTY(Transient)
+	TObjectPtr<class UStaticMesh> OrbMesh;
+	FVector OrbPosition(int32 Index, float Now) const;
+	void UpdateSpecial(APawn& Player, float Now, float DeltaSeconds);
+	void StepSpecial(APawn& Player, float Now);
+	void AddCharge(APawn& Player, const FVector& At, float Damage);
+	void SelectPattern();
+	int32 PatternGoal() const { return HealthPhase() >= 3 ? 3 : 2; }
+	void ClearSpecial();
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	void StartGravityView(APawn& Player);
+	void UpdateGravityView(APawn& Player, float Now, float Dt);
+	void StopGravityView();
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Gravity")
+	TObjectPtr<UMaterialInterface> GravityMaterial;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Gravity", meta=(ClampMin="350", ClampMax="1200"))
+	float GravityRadius = 700.f;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Gravity", meta=(ClampMin="0", ClampMax="2"))
+	float DistortionStrength = 1.f;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Gravity", meta=(ClampMin="0", ClampMax="4"))
+	float WaveSpeed = 1.6f;
+	UPROPERTY(EditDefaultsOnly, Category="Rally|Gravity", meta=(ClampMin="0", ClampMax="1"))
+	float VortexStrength = .1f;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> GravityMID;
+	TWeakObjectPtr<class UCameraComponent> GravityCamera;
+	struct FGravityBall
+	{
+		TWeakObjectPtr<ARLProjectile> Shot;
+		uint64 Serial = 0;
+	};
+	FGravityBall GravityBalls[4];
+	float GravityAlpha = 0.f;
 	bool bUsedCombo = false;
 	ECounter Counter = ECounter::Quick;
 	int32 PatternStep = 0;
+	int32 ChainIndex = 0;
+	int32 ChainStep = 0;
 	UPROPERTY(EditDefaultsOnly, Category = "Rally", meta = (ClampMin = "0.1"))
-	float RallyDamageThreshold = 6.f;
+	float RallyDamageThreshold = 12.f;
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Rally")
 	float RallyDamage = 0.f;
@@ -158,6 +255,7 @@ private:
 	FVector DashStart = FVector::ZeroVector;
 	FVector ChargeScale = FVector::OneVector;
 	bool bDashContact = false;
+	bool bDashCombo = false;
 	bool bStrafeLeft = false;
 	EPhase Phase = EPhase::Inactive;
 };
