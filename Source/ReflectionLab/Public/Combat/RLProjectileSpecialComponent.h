@@ -46,6 +46,12 @@ public:
 	void UpdateExplosive(float DeltaTime);
 	void UpdateDelayedExplosive(float DeltaTime);
 	void UpdateFake(float DeltaTime);
+	inline static const FLinearColor OrbitColor{.46f, 1.f, .015f};
+	void ConfigureOrbitShot(AActor& Target);
+	bool IsOrbitShot() const { return bOrbitShot; }
+	void RetargetOrbitShot(AActor* Target) { HomingTarget = Target; }
+	bool IsHoming() const { return HomingTarget.IsValid(); }
+	void UpdateHoming(float DeltaTime);
 	void SpawnParrySplitFragments(
 		AActor* OriginalOwner,
 		APawn* OriginalInstigator,
@@ -62,6 +68,8 @@ private:
 
 	float FakeDormantElapsedTime = 0;
 	TWeakObjectPtr<AActor> FakeTarget;
+	bool bOrbitShot = false;
+	TWeakObjectPtr<AActor> HomingTarget;
 	bool bIsFakeProjectile = false;
 	bool bFakeDormant = false;
 	bool bIsGuardProjectile = false;

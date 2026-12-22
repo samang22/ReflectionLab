@@ -8,6 +8,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/ProjectileMovementComponent.h"
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -50,6 +51,8 @@ void URLProjectileSpecialComponent::InitializeFeedback()
 void URLProjectileSpecialComponent::ResetRuntimeState()
 {
 	Explosion()->ResetRuntimeState();
+	bOrbitShot = false;
+	HomingTarget.Reset();
 	bIsFakeProjectile = false;
 	bFakeDormant = false;
 	bIsGuardProjectile = false;
@@ -140,6 +143,35 @@ void URLProjectileSpecialComponent::UpdateExplosive(float DeltaTime)
 void URLProjectileSpecialComponent::UpdateDelayedExplosive(float DeltaTime)
 {
 	Explosion()->UpdateDelayedExplosive(DeltaTime);
+}
+
+void URLProjectileSpecialComponent::ConfigureOrbitShot(AActor& Target)
+{
+	bOrbitShot = true;
+	HomingTarget = &Target;
+	CastChecked<ARLProjectile>(GetOwner())->GetVisualComponent()->UpdateProjectileMaterial();
+}
+
+void URLProjectileSpecialComponent::UpdateHoming(float DeltaTime)
+{
+	const auto* Target = HomingTarget.Get();
+	if (!Target) { return; }
+	auto* Shot = CastChecked<ARLProjectile>(GetOwner());
+	auto* Movement = Shot->GetProjectileMovement();
+	const FVector Gap = Target->GetActorLocation() - Shot->GetActorLocation();
+	const FVector Forward = Movement->Velocity.GetSafeNormal2D();
+	// Commit to the final approach. A dodge must not make a missed shot turn back.
+	if ((Shot->IsReflected() && !Shot->WasLaunchedBy(Target)) ||
+		(!Shot->IsReflected() && Gap.SizeSquared2D() <= FMath::Square(300.)) || Forward.Dot(Gap) <= 0.)
+	{
+		HomingTarget.Reset();
+		return;
+	}
+
+	const double Angle = FMath::Atan2(Forward.X * Gap.Y - Forward.Y * Gap.X, Forward.Dot(Gap));
+	const double Limit = FMath::DegreesToRadians(Shot->IsReflected() ? 360. : 120.) * DeltaTime;
+	Movement->Velocity = Movement->Velocity.RotateAngleAxisRad(FMath::Clamp(Angle, -Limit, Limit), FVector::UpVector);
+	Movement->UpdateComponentVelocity();
 }
 
 void URLProjectileSpecialComponent::UpdateFake(float DeltaTime)

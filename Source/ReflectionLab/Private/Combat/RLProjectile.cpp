@@ -122,6 +122,8 @@ void ARLProjectile::Tick(float DeltaTime)
 	// Freeze fuse and special behavior while aiming, but allow pool fade-out above.
 	if (bAimHeld) { return; }
 
+	if (SpecialComponent->IsHoming()) { SpecialComponent->UpdateHoming(DeltaTime); }
+
 	if (IsOutsidePlayArea())
 	{
 		UE_LOG(
@@ -364,7 +366,19 @@ bool ARLProjectile::Reflect(
 		NewOwnerRoot->IgnoreActorWhenMoving(this, true);
 	}
 
-	const FVector ReflectedDirection = NewDirection.GetSafeNormal();
+	FVector ReflectedDirection = NewDirection.GetSafeNormal();
+	// Close-range commitment stops steering, but the projectile retains its orbit identity.
+	if (SpecialComponent->IsOrbitShot())
+	{
+		AActor* Source = LaunchOrigin.Get();
+		if (!WasLaunchedBy(Source)) { Source = nullptr; }
+		SpecialComponent->RetargetOrbitShot(Source);
+		if (Source)
+		{
+			const FVector Aim = (Source->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+			if (!Aim.IsNearlyZero()) { ReflectedDirection = Aim; }
+		}
+	}
 	const float IncomingSpeed = GetTravelSpeed();
 	FieldResponse->ResetForActivation(GetActorLocation());
 	const float ReflectedSpeed = bBossRallyShot ? IncomingSpeed : SpecialComponent->CalculateReturnSpeed(
@@ -435,6 +449,10 @@ bool ARLProjectile::Reflect(
 		{
 			Boss->OnRallyParry(*this, *NewInstigator);
 		}
+	}
+	else if (!bBossRallyShot && IsValid(OriginalOwner))
+	{
+		if (auto* Boss = Cast<ARLOverloadRallyBoss>(OriginalOwner)) { Boss->OnOrdinaryParry(*NewInstigator); }
 	}
 	// All five pellets share one counter. A normal return only drops this pellet's claim.
 	auto Counter = MoveTemp(FanCounter);

@@ -186,6 +186,11 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 	{
 		ApplySpecialColor(Projectile->IsReflected() ? FLinearColor(0.015f, 0.8f, 1.0f) : FLinearColor(0.62f, 0.07f, 1.0f), 6.0f);
 	}
+	else if (Projectile->GetSpecialComponent()->IsOrbitShot())
+	{
+		ApplySpecialColor(Projectile->IsReflected() ? FLinearColor(.01f, 1.f, .52f) :
+			URLProjectileSpecialComponent::OrbitColor, 6.f);
+	}
 	else if (Projectile->GetLaunchOriginPresentation(SpecialColor, OriginIcon))
 	{
 		ApplySpecialColor(SpecialColor, 7.0f);
