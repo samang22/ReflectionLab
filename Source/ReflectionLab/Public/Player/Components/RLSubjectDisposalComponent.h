@@ -18,6 +18,7 @@ class URLSubjectDisposalComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	URLSubjectDisposalComponent();
+	void SetImpactDirection(FVector Direction) { Impact = Direction.GetSafeNormal2D(); }
 	void BeginDisposal(int32 Number, UStaticMeshComponent* Bat, UMaterialInterface* Material, USoundBase* Sound);
 	void Redeploy(int32 Number);
 	void ClearEncounter(int32 Round, int32 Wave);
@@ -36,12 +37,30 @@ private:
 	void SetStatus(int32 Number, bool bLost);
 	void Scatter();
 	void UpdateDebris(float Age);
+	void Snapshot(USkeletalMeshComponent* Mesh, UStaticMeshComponent* Bat);
+	void AnimateBreakup(float Age);
+	void FinishBreakup();
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Fragments;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Shell;
-	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> BodyMaterials;
-	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> BatMaterials;
+	UPROPERTY(Transient) TObjectPtr<class UPoseableMeshComponent> Body;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LooseBat;
+	UPROPERTY(Transient) TObjectPtr<class UPostProcessComponent> Blackout;
+	struct FJoint
+	{
+		int32 Index;
+		FTransform Start;
+		FTransform Parent;
+		FVector Travel;
+		FVector ParentTravel;
+	};
+	TArray<FJoint> Joints;
+	FTransform BatStart;
+	FVector Impact = FVector::ZeroVector;
+	FVector Recoil;
+	FVector BatTravel;
+	float FloorZ = 0.f;
 	TWeakObjectPtr<UStaticMeshComponent> Weapon;
 	TWeakObjectPtr<UTextRenderComponent> Status;
 	TArray<FTransform> Seeds;

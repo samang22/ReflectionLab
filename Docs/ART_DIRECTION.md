@@ -21,4 +21,4 @@ BP_RLPlayerCharacter의 ParryFeedbackComponent에서 Bat Hit → Barrier 항목�
 
 ## 피험체 폐기
 
-치명타 순간에 캐릭터 포즈를 멈추고 방망이와 몸에 붉은 균열을 드러낸다. 짧은 전자 경고음과 함께 백색·청록색 조각이 상승하며 흩어진다. 화면 중앙의 결과 안내와 구분하도록 캐릭터 옆에 폐기 번호(X)와 재투입 번호(+)를 차례로 표시한다. BP_RLPlayerCharacter의 DisposalMaterial과 DisposalSound로 연결한다.
+치명타 순간의 자세를 복사해 짧게 발광시키고, 주변의 밝기와 채도를 낮추면서 피격 방향으로 밀어낸다. 붉은 균열이 드러나면 방망이가 먼저 회전하며 떨어지고, 관절이 분리되면서 작은 발광 파편이 튄다. 화면 중앙의 결과 안내와 구분하도록 캐릭터 옆에 폐기 번호(X)와 재투입 번호(+)를 차례로 표시한다. BP_RLPlayerCharacter의 DisposalMaterial과 DisposalSound로 균열과 충격·전원 차단·금속 낙하음을 연결한다.

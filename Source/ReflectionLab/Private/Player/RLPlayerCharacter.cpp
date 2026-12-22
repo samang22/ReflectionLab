@@ -244,6 +244,15 @@ float ARLPlayerCharacter::TakeDamage(
 	FRLPlaytest::Event(this, Cause);
 	FRLPlaytest::Event(this, TEXT("damage_taken"), FMath::Min(AppliedDamage, GetCurrentHealth()));
 #endif
+	if (AppliedDamage >= GetCurrentHealth())
+	{
+		FVector Direction = DamageCauser ? GetActorLocation() - DamageCauser->GetActorLocation() : FVector::ZeroVector;
+		if (Cast<ARLProjectile>(DamageCauser) && !DamageCauser->GetVelocity().IsNearlyZero())
+		{
+			Direction = DamageCauser->GetVelocity();
+		}
+		Disposal->SetImpactDirection(Direction);
+	}
 	HealthComponent->ApplyDamage(AppliedDamage);
 	HitRecoveryComponent->PlayHitSound();
 

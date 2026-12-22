@@ -1,6 +1,8 @@
 #include "Player/Components/RLSubjectDisposalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -51,6 +53,7 @@ void URLSubjectDisposalComponent::AddMark(int32 Number)
 	{
 		Point.Z = Floor.ImpactPoint.Z;
 	}
+	FloorZ = Point.Z;
 	Point.Z += 2.;
 	Marks.RemoveAll([&](const FMark& Mark)
 	{
@@ -113,23 +116,131 @@ void URLSubjectDisposalComponent::BeginDisposal(int32 Number, UStaticMeshCompone
 	Mesh->bPauseAnims = true;
 	if (Fragments) { Fragments->ClearInstances(); }
 	Seeds.Reset();
+	FloorZ = Origin.Z - GetOwner()->GetSimpleCollisionHalfHeight();
 	AddMark(Number);
 	SetStatus(Number, true);
 	if (Sound) { UGameplayStatics::PlaySound2D(this, Sound); }
-	if (!Material) { return; }
-	Shell = UMaterialInstanceDynamic::Create(Material, this);
-	Shell->SetVectorParameterValue(TEXT("Center"), FLinearColor(Origin.X,Origin.Y,Origin.Z));
-	Shell->SetScalarParameterValue(TEXT("Phase"), 0.f);
-	auto Override = [this](UMeshComponent* Part, auto& Saved)
+	if (Material)
 	{
-		for (int32 I = 0; I < Part->GetNumMaterials(); ++I)
+		Shell = UMaterialInstanceDynamic::Create(Material, this);
+		Shell->SetVectorParameterValue(TEXT("Center"), FLinearColor(Origin.X,Origin.Y,Origin.Z));
+		Shell->SetScalarParameterValue(TEXT("Phase"), -1.f);
+	}
+	Snapshot(Mesh, Bat);
+}
+
+void URLSubjectDisposalComponent::Snapshot(USkeletalMeshComponent* Mesh, UStaticMeshComponent* Bat)
+{
+	if (Impact.IsNearlyZero()) { Impact = -GetOwner()->GetActorForwardVector().GetSafeNormal2D(); }
+	const auto Clip = [this](FVector Start, FVector Travel)
+	{
+		FHitResult Wall;
+		if (GetWorld()->SweepSingleByChannel(Wall, Start, Start+Travel, FQuat::Identity, ECC_WorldStatic,
+			FCollisionShape::MakeSphere(12.f), FCollisionQueryParams(SCENE_QUERY_STAT(SubjectRecoil), false, GetOwner())))
 		{
-			Saved.Add(Part->GetMaterial(I));
-			Part->SetMaterial(I, Shell);
+			Travel *= Wall.Time;
 		}
+		return Travel;
 	};
-	Override(Mesh, BodyMaterials);
-	if (Bat) { Override(Bat, BatMaterials); }
+	Recoil = Clip(Origin, Impact*78.);
+	Blackout = NewObject<UPostProcessComponent>(GetOwner());
+	Blackout->bUnbound = true;
+	Blackout->Priority = 100.f;
+	Blackout->Settings.bOverride_ColorSaturation = true;
+	Blackout->Settings.ColorSaturation = FVector4(.32,.32,.32,1.);
+	Blackout->Settings.bOverride_SceneColorTint = true;
+	Blackout->Settings.SceneColorTint = FLinearColor(.32f,.35f,.41f);
+	Blackout->BlendWeight = 0.f;
+	Blackout->RegisterComponent();
+
+	auto InitCopy = [this](UMeshComponent* Copy, UMeshComponent* Source)
+	{
+		Copy->SetWorldTransform(Source->GetComponentTransform());
+		Copy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Copy->SetCanEverAffectNavigation(false);
+		Copy->SetReceivesDecals(false);
+		for (int32 I = 0; I < Source->GetNumMaterials(); ++I)
+		{
+			Copy->SetMaterial(I, Shell ? Shell.Get() : Source->GetMaterial(I));
+		}
+		Copy->RegisterComponent();
+		Source->SetHiddenInGame(true);
+	};
+	if (Bat && Bat->GetStaticMesh())
+	{
+		BatStart = Bat->GetComponentTransform();
+		LooseBat = NewObject<UStaticMeshComponent>(GetOwner());
+		LooseBat->SetStaticMesh(Bat->GetStaticMesh());
+		InitCopy(LooseBat, Bat);
+		BatTravel = Clip(BatStart.GetLocation(), Impact*105. + FVector::CrossProduct(Impact,FVector::UpVector)*145.);
+	}
+	if (!Mesh->GetSkinnedAsset()) { return; }
+	Body = NewObject<UPoseableMeshComponent>(GetOwner());
+	Body->SetSkinnedAssetAndUpdate(Mesh->GetSkinnedAsset());
+	Body->SetBoundsScale(5.f);
+	InitCopy(Body, Mesh);
+	Body->CopyPoseFromSkeletalComponent(Mesh);
+
+	// Store world-space travel only at seams. Descendants inherit the previous piece's translation.
+	static const TSet<FName> Seams = { TEXT("pelvis"), TEXT("spine_01"), TEXT("neck_01"),
+		TEXT("upperarm_l"), TEXT("upperarm_r"), TEXT("lowerarm_l"), TEXT("lowerarm_r"),
+		TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r") };
+	FRandomStream Rand(421);
+	TArray<FVector> Travel;
+	Travel.SetNumZeroed(Mesh->GetNumBones());
+	for (int32 I = 0; I < Travel.Num(); ++I)
+	{
+		const FName Name = Mesh->GetBoneName(I);
+		const int32 Parent = Mesh->GetBoneIndex(Mesh->GetParentBone(Name));
+		if (Parent == INDEX_NONE) { continue; }
+		Travel[I] = Travel[Parent];
+		if (!Seams.Contains(Name) || !Body->BoneSpaceTransforms.IsValidIndex(I)) { continue; }
+		const FVector Start = Mesh->GetBoneTransform(I).GetLocation();
+		const FVector Out = (Start-Origin + Rand.VRand()*45.).GetSafeNormal2D();
+		Travel[I] = Clip(Start+Recoil, Out*Rand.FRandRange(48.f,135.f));
+		Travel[I].Z = FloorZ + 18. - Start.Z;
+		Joints.Add({I, Body->BoneSpaceTransforms[I], Mesh->GetBoneTransform(Parent), Travel[I], Travel[Parent]});
+	}
+}
+
+void URLSubjectDisposalComponent::AnimateBreakup(float Age)
+{
+	const float Fade = FMath::SmoothStep(.72f,.91f,Age);
+	const float Kick = FMath::SmoothStep(.08f,.32f,Age);
+	if (Blackout) { Blackout->BlendWeight = FMath::SmoothStep(.04f,.22f,Age)*(1.f-Fade); }
+	if (Shell) { Shell->SetScalarParameterValue(TEXT("Phase"), Age < .075f ? -1.f : Fade); }
+	if (Body)
+	{
+		Body->SetWorldLocation(CastChecked<ARLPlayerCharacter>(GetOwner())->GetMesh()->GetComponentLocation()+Recoil*Kick);
+		const float T = FMath::Clamp((Age-.48f)/.32f,0.f,1.f);
+		for (const FJoint& Joint : Joints)
+		{
+			FVector Offset = Joint.Travel - Joint.ParentTravel;
+			Offset *= T*(2.-T);
+			Offset.Z = (Joint.Travel.Z-Joint.ParentTravel.Z)*T*T;
+			if (Joint.ParentTravel.IsZero()) { Offset.Z += 140.*T*(1.-T); }
+			Body->BoneSpaceTransforms[Joint.Index].SetLocation(Joint.Start.GetLocation()+Joint.Parent.InverseTransformVector(Offset));
+		}
+		Body->MarkRefreshTransformDirty();
+	}
+	if (LooseBat)
+	{
+		const float T = FMath::Clamp((Age-.28f)/.46f,0.f,1.f);
+		FVector Location = BatStart.GetLocation()+BatTravel*T;
+		Location.Z = FMath::Lerp(BatStart.GetLocation().Z,FloorZ+14.,double(T*T))+200.*T*(1.-T);
+		const FQuat Spin(FVector::UpVector,T*7.4);
+		LooseBat->SetWorldLocationAndRotation(Location, Spin*BatStart.GetRotation());
+	}
+}
+
+void URLSubjectDisposalComponent::FinishBreakup()
+{
+	if (Body) { Body->DestroyComponent(); Body = nullptr; }
+	if (LooseBat) { LooseBat->DestroyComponent(); LooseBat = nullptr; }
+	if (Blackout) { Blackout->DestroyComponent(); Blackout = nullptr; }
+	Joints.Reset();
+	Shell = nullptr;
+	Impact = FVector::ZeroVector;
 }
 
 void URLSubjectDisposalComponent::Scatter()
@@ -150,11 +261,11 @@ void URLSubjectDisposalComponent::Scatter()
 	}
 	const auto* Mesh = CastChecked<ARLPlayerCharacter>(GetOwner())->GetMesh();
 	FRandomStream Rand(437);
-	for (int32 I = 0; I < 80; ++I)
+	for (int32 I = 0; I < 36; ++I)
 	{
 		const FVector Base = I < 8 && Weapon.IsValid() ? Weapon->GetComponentLocation() :
 			Mesh->GetNumBones() ? Mesh->GetBoneLocation(Mesh->GetBoneName(Rand.RandRange(0,Mesh->GetNumBones()-1))) : Origin;
-		Seeds.Emplace(Rand.VRand().Rotation(), Base + Rand.VRand()*10., FVector(Rand.FRandRange(.045f,.115f)));
+		Seeds.Emplace(Rand.VRand().Rotation(), Base + Recoil + Rand.VRand()*10., FVector(Rand.FRandRange(.045f,.115f)));
 	}
 	Poses.SetNum(Seeds.Num());
 	Fragments->AddInstances(Seeds, false, true, false);
@@ -163,7 +274,7 @@ void URLSubjectDisposalComponent::Scatter()
 void URLSubjectDisposalComponent::UpdateDebris(float Age)
 {
 	if (Seeds.IsEmpty()) { return; }
-	if (Age >= .85f)
+	if (Age >= .91f)
 	{
 		Fragments->ClearInstances();
 		Seeds.Reset();
@@ -171,9 +282,9 @@ void URLSubjectDisposalComponent::UpdateDebris(float Age)
 	}
 	for (int32 I = 0; I < Seeds.Num(); ++I)
 	{
-		const float T = FMath::Clamp((Age - .15f - .016f*(I%9)) / .57f, 0.f, 1.f);
+		const float T = FMath::Clamp((Age - .48f - .008f*(I%9)) / .36f, 0.f, 1.f);
 		const FTransform& Seed = Seeds[I];
-		const FVector Travel = Seed.GetUnitAxis(EAxis::X)*97. + FVector(0,0,180.);
+		const FVector Travel = Seed.GetUnitAxis(EAxis::X)*138. + FVector(0,0,125.-180.*T);
 		Poses[I] = FTransform(Seed.GetRotation(), Seed.GetLocation()+Travel*T,
 			Seed.GetScale3D() * (FMath::SmoothStep(0.f,.1f,T)*(1.f-T*T)));
 	}
@@ -186,15 +297,11 @@ void URLSubjectDisposalComponent::Redeploy(int32 Number)
 	bLost = false;
 	auto* Mesh = CastChecked<ARLPlayerCharacter>(GetOwner())->GetMesh();
 	Mesh->bPauseAnims = bPausedBefore;
-	auto Restore = [](UMeshComponent* Part, auto& Saved)
-	{
-		for (int32 I = 0; I < Saved.Num(); ++I) { Part->SetMaterial(I, Saved[I]); }
-		Saved.Reset();
-		Part->SetHiddenInGame(false);
-	};
-	Restore(Mesh, BodyMaterials);
-	if (Weapon.IsValid()) { Restore(Weapon.Get(), BatMaterials); }
-	Shell = nullptr;
+	FinishBreakup();
+	if (Fragments) { Fragments->ClearInstances(); }
+	Seeds.Reset();
+	Mesh->SetHiddenInGame(false);
+	if (Weapon.IsValid()) { Weapon->SetHiddenInGame(false); }
 	SetStatus(Number, false);
 }
 
@@ -204,14 +311,13 @@ void URLSubjectDisposalComponent::TickComponent(float Dt, ELevelTick Type, FActo
 	const double Now = GetWorld()->GetTimeSeconds();
 	const float Age = Now - Started;
 	if (Status.IsValid() && Now >= StatusUntil) { Status->DestroyComponent(); Status.Reset(); }
-	if (bLost && !bScattered && Age >= .15f) { Scatter(); }
-	if (bLost && Shell) { Shell->SetScalarParameterValue(TEXT("Phase"), FMath::SmoothStep(.14f,.43f,Age)); }
-	if (bLost && Age >= .43f)
+	if (bLost)
 	{
-		CastChecked<ARLPlayerCharacter>(GetOwner())->GetMesh()->SetHiddenInGame(true);
 		if (Weapon.IsValid()) { Weapon->SetHiddenInGame(true); }
-		Shell = nullptr;
+		if (!bScattered && Age >= .48f) { Scatter(); }
+		if (Age < .91f) { AnimateBreakup(Age); }
+		else { FinishBreakup(); }
+		UpdateDebris(Age);
 	}
-	UpdateDebris(Age);
-	if (!Status.IsValid() && Seeds.IsEmpty() && (!bLost || Age >= .43f)) { SetComponentTickEnabled(false); }
+	if (!Status.IsValid() && (!bLost || Age >= .91f)) { SetComponentTickEnabled(false); }
 }
