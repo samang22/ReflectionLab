@@ -109,6 +109,24 @@ bool FRLApproachCameraTest::RunTest(const FString&)
 	const float Safety = RLApproachCamera::PanSafetyLength(FVector(0, 900, 90), OppositeWall,
 		Rotation, Projection, FVector(0, 350, 90));
 	TestTrue(TEXT("Lagging center requires extra room during a pan"), Safety > RallyDistance && Safety < 6240.f);
+	const FVector DuelPlayer(-610, -480, 90);
+	const FVector2D WideProjection(1.732, 4.1);
+	TArray<FVector, TInlineAllocator<16>> Duel;
+	RLApproachCamera::AddDuelBounds(Duel, DuelPlayer, FVector(610, 480, 96));
+	Center = FVector::ZeroVector;
+	const float DuelDistance = RLApproachCamera::Fit(DuelPlayer, Duel, Rotation, WideProjection, FBox(ForceInit), 1950.f, Center);
+	for (const FVector& Point : Duel)
+	{
+		const FVector Local = Rotation.UnrotateVector(Point - Center);
+		const double Limit = .861 * (DuelDistance + Local.X);
+		TestTrue(TEXT("Duel silhouettes fit the safe frame"), FMath::Abs(Local.Y) * WideProjection.X <= Limit &&
+			FMath::Abs(Local.Z) * WideProjection.Y <= Limit);
+	}
+	Duel.Reset();
+	RLApproachCamera::AddDuelBounds(Duel, DuelPlayer, DuelPlayer + FVector(150, 100, 0));
+	Center = FVector::ZeroVector;
+	TestEqual(TEXT("Nearby boss keeps base distance"),
+		RLApproachCamera::Fit(DuelPlayer, Duel, Rotation, WideProjection, FBox(ForceInit), 1950.f, Center), 1950.f);
 	float SmallTarget = 3000.f, SmallDelay = 0.f;
 	RLApproachCamera::UpdateZoom(3120.f, .01f, SmallTarget, SmallDelay, 2850.f);
 	TestEqual(TEXT("Small changes remain filtered when safe"), SmallTarget, 3000.f);

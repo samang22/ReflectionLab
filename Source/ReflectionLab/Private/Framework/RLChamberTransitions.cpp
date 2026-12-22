@@ -1,6 +1,7 @@
 #include "Framework/RLChamberTransitions.h"
 
 #include "RLApproachCamera.h"
+#include "Enemies/RLOverloadRallyBoss.h"
 #include "Components/StaticMeshComponent.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
@@ -147,6 +148,11 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 				{
 					const auto* Enemy = Target.Get();
 					if (!Enemy || !Enemy->IsPoolActive()) { continue; }
+					if (Enemy->IsA<ARLOverloadRallyBoss>())
+					{
+						RLApproachCamera::AddDuelBounds(Points, Boom->GetOwner()->GetActorLocation(), Enemy->GetActorLocation());
+						break;
+					}
 					if (bRallyApproach)
 					{
 						const auto* Practice = Enemy->FindComponentByClass<URLChamberPracticeComponent>();

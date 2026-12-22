@@ -6,6 +6,22 @@ namespace RLApproachCamera
 {
 	inline constexpr float MaxArmLength = 6240.f;
 
+	// Stable combat silhouettes, excluding trails and transient rally effects.
+	inline void AddDuelBounds(TArray<FVector, TInlineAllocator<16>>& Points, const FVector& Player, const FVector& Boss)
+	{
+		for (int X : {-1, 1})
+		{
+			for (int Y : {-1, 1})
+			{
+				for (int Z : {-1, 1})
+				{
+					Points.Add(Player + FVector(65 * X, 65 * Y, 90 * Z));
+					Points.Add(Boss + FVector(135 * X, 135 * Y, 120 * Z));
+				}
+			}
+		}
+	}
+
 	// Projection scales include the viewport aspect ratio. Leave 7% on each edge.
 	inline float Fit(const FVector& Player, TConstArrayView<FVector> Enemies, const FRotator& Rotation,
 		const FVector2D& Projection, const FBox& Bounds, float BaseLength, FVector& InOutCenter)

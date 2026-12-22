@@ -1315,6 +1315,7 @@ void URLLinearChamberComponent::BeginEncounter(ERLChamberEncounter Encounter, AR
 	if (!Boss) { return; }
 	if (Encounter == ERLChamberEncounter::OverloadRally)
 	{
+		RoomCamera.StartTracking();
 		if (auto* RallyBoss = Cast<ARLOverloadRallyBoss>(Boss)) { RallyBoss->StartRallyEncounter(NormalShot); }
 	}
 	if (Encounter == ERLChamberEncounter::Mirror)
@@ -1451,7 +1452,14 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	Super::TickComponent(DeltaTime, TickType, Function);
 	Doors.Update(DeltaTime);
 	UpdateMirrorDeployment();
-	RoomCamera.Update(DeltaTime, ApproachEnemies);
+	if (ActiveEncounter == ERLChamberEncounter::OverloadRally && ActiveBoss.IsValid())
+	{
+		RoomCamera.Update(DeltaTime, MakeArrayView(&ActiveBoss, 1));
+	}
+	else
+	{
+		RoomCamera.Update(DeltaTime, ApproachEnemies);
+	}
 	UpdateCrossfire();
 	auto* Boss = ActiveBoss.Get();
 	if (!Boss || !Boss->IsPoolActive())
