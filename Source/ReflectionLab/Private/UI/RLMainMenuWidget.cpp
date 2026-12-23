@@ -149,7 +149,7 @@ void URLMainMenuWidget::BuildWidgetTree()
 
 void URLMainMenuWidget::HandleTutorialClicked()
 {
-	OpenGameplayLevel(TEXT("Tutorial"));
+	UGameplayStatics::OpenLevel(this, TEXT("/Game/ReflectionLab/Maps/Campaign/T00_Orientation"), true, TEXT("RunMode=Tutorial"));
 }
 
 void URLMainMenuWidget::HandleStartGameClicked()

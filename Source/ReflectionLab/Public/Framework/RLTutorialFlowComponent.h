@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Framework/RLChamberTransitions.h"
 #include "RLTutorialFlowComponent.generated.h"
 class ARLPlayerController;
 class ARLPlayerCharacter;
@@ -24,8 +25,7 @@ enum class ERLTutorialStage : uint8
 	WaitingForCloseRangeParry,
 	WaitingForExplosiveProjectile,
 	WaitingForExplosiveResolution,
-	WaitingForRallyProjectile,
-	WaitingForRallyParry,
+	WalkingToRoom,
 	WaitingForGuardProjectile,
 	WaitingForCombo,
 	WaitingForComboExplanation,
@@ -57,18 +57,34 @@ public:
 	void ObserveRoll(bool bStarted);
 	bool IsPromptVisible() const { return bTutorialPromptVisible; }
 	bool IsRewardChoiceAllowed() const;
+	FBox2D GetTrainingArea() const { return TrainingArea; }
 	FText GetObjectiveText(const class ARLGameModeBase& GameMode) const;
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+	friend class FRLCheckTutorialRoute;
 	ARLPlayerController* Controller() const;
+	void OpenRoute();
+	void EnterRoom(ARLGameModeBase& Mode);
+	FRLChamberDoors Doors;
+	FRLChamberCamera TrainingCamera;
+	FBox2D TrainingArea = FBox2D(ForceInit);
+	int32 Room = INDEX_NONE;
+	TWeakObjectPtr<AActor> Entry;
+	TWeakObjectPtr<class ARLBreakableWall> PracticeTarget;
+	uint32 AimHitsAtStart = 0;
+	TWeakObjectPtr<class ARLFixedTurret> BlastTurret;
 	void CreateOrBindTutorialPromptWidget();
 	void QueueTutorialStage(ERLTutorialStage NextStage);
 	void UpdateTutorialRingRequest(class ARLGameModeBase& GameMode);
 
 	UFUNCTION()
 	void HandleTutorialRingDodged(class ARLPlayerCharacter* PlayerCharacter);
+	void BeginLesson(ERLTutorialStage Stage);
+	void AnnounceLesson(FName Row, ERLTutorialStage Stage);
+	UPROPERTY(Transient) TObjectPtr<class UDataTable> TutorialDialogue;
 	void ShowTutorialPrompt(
+		FName Row,
 		const FText& Title,
 		const FText& Body,
 		ERLTutorialStage StageAfterDismiss);

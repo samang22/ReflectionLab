@@ -2,15 +2,100 @@
 #include "Framework/PlayerController/RLPlayerController.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Combat/RLProjectile.h"
+#include "Data/RLVeraDialogue.h"
+#include "Combat/RLBreakableWall.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLFixedTurret.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/RLPlayerCharacter.h"
 #include "UI/RLTutorialPromptWidget.h"
 
 #define LOCTEXT_NAMESPACE "ReflectionLabTutorial"
+
+namespace
+{
+	AActor* TrainingMarker(UWorld* World, const FString& Label)
+	{
+		TArray<AActor*> Markers;
+		UGameplayStatics::GetAllActorsWithTag(World, FName(*Label), Markers);
+		return Markers.IsEmpty() ? nullptr : Markers[0];
+	}
+}
+
+void URLTutorialFlowComponent::OpenRoute()
+{
+	auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+	if (!Mode || Room < 0 || Room >= 5) { return; }
+	Mode->ClearActiveProjectiles();
+	if (auto* Boom = TutorialBoundPlayer->FindComponentByClass<USpringArmComponent>())
+	{
+		TrainingCamera.Apply(*Boom, 0.f, nullptr, 1.f, nullptr);
+	}
+	Doors.Set(TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainOut%d"), Room)), true, true);
+	++Room;
+	Doors.Set(TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainIn%d"), Room)), true, false);
+	Entry = TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainStart%d"), Room));
+	TutorialStage = ERLTutorialStage::WalkingToRoom;
+	UE_LOG(LogTemp, Display, TEXT("Training route to room %d open"), Room);
+}
+
+void URLTutorialFlowComponent::EnterRoom(ARLGameModeBase& Mode)
+{
+	if (!Entry.IsValid() || !TutorialBoundPlayer ||
+		FVector::DotProduct(TutorialBoundPlayer->GetActorLocation() - Entry->GetActorLocation(), Entry->GetActorForwardVector()) > 0.) { return; }
+	auto* Enemy = Mode.GetTutorialEnemy();
+	AActor* Anchor = TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainShooter%d"), Room));
+	if (!Enemy || !Anchor) { return; }
+	Doors.Set(TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainIn%d"), Room)), false, true);
+	if (Room == 4)
+	{
+		BlastTurret = Cast<ARLFixedTurret>(Anchor);
+		Enemy->SetActorHiddenInGame(true);
+		Enemy->SetActorEnableCollision(false);
+	}
+	else
+	{
+		Enemy->SetActorLocationAndRotation(Anchor->GetActorLocation(), FRotator::ZeroRotator, false, nullptr, ETeleportType::TeleportPhysics);
+		if (Room == 5)
+		{
+			Enemy->SetActorHiddenInGame(false);
+			Enemy->SetActorEnableCollision(true);
+			BlastTurret.Reset();
+		}
+	}
+	if (const auto* Deck = TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainDeck%d"), Room)))
+	{
+		const FBox Bounds = Deck->GetComponentsBoundingBox();
+		TrainingArea = FBox2D(FVector2D(Bounds.Min), FVector2D(Bounds.Max));
+	}
+	if (auto* Boom = TutorialBoundPlayer->FindComponentByClass<USpringArmComponent>())
+	{
+		const auto* Frame = TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainFrame%d"), Room));
+		TrainingCamera.Apply(*Boom, 0.f, nullptr, 1.f, Frame);
+	}
+	Entry.Reset();
+	NextTutorialProjectileRequestTimeSeconds = 0.f;
+	switch (Room)
+	{
+	case 1: TutorialStage = ERLTutorialStage::WaitingForRollExplanation; break;
+	case 2:
+		AnnounceLesson(TEXT("TutorialParry"), ERLTutorialStage::WaitingForSuccessfulParry);
+		break;
+	case 3: AnnounceLesson(TEXT("TutorialGuard"), ERLTutorialStage::WaitingForCombo); break;
+	case 4:
+		PracticeTarget = Cast<ARLBreakableWall>(TrainingMarker(GetWorld(), TEXT("TrainWall")));
+		AnnounceLesson(TEXT("TutorialBomb"), ERLTutorialStage::WaitingForExplosiveResolution);
+		break;
+	case 5: TutorialStage = ERLTutorialStage::WaitingForFinalCombatExplanation; break;
+	default: break;
+	}
+	UE_LOG(LogTemp, Display, TEXT("Training room %d entered"), Room);
+}
 
 FText URLTutorialFlowComponent::GetObjectiveText(const ARLGameModeBase& GameMode) const
 {
@@ -34,15 +119,17 @@ FText URLTutorialFlowComponent::GetObjectiveText(const ARLGameModeBase& GameMode
 	case ERLTutorialStage::WaitingForSuccessfulParry:
 		return LOCTEXT("ParryObjective", "Left-click to parry a shot");
 	case ERLTutorialStage::WaitingForAimedReturn:
+		if (Room == 2) { return LOCTEXT("AimPlate", "Hold left click and return a shot to the shooter"); }
 		return LOCTEXT("AimReturnObjective", "Hold left click to parry, aim, then release");
 	case ERLTutorialStage::WaitingForPerfectParry:
 		return LOCTEXT("PerfectObjective", "Parry a shot in the outer ring");
 	case ERLTutorialStage::WaitingForCloseRangeParry:
 		return LOCTEXT("CloseRangeObjective", "Parry a shot at close range");
 	case ERLTutorialStage::WaitingForExplosiveResolution:
+		if (Room == 4) { return LOCTEXT("BlastPlate", "Reflect a bomb into the wall at the exit"); }
 		return LOCTEXT("ExplosiveObjective", "Parry an explosive shot");
-	case ERLTutorialStage::WaitingForRallyParry:
-		return LOCTEXT("RallyObjective", "Parry a rally shot");
+	case ERLTutorialStage::WalkingToRoom:
+		return LOCTEXT("WalkToRoom", "Follow the cyan path to the next room");
 	case ERLTutorialStage::WaitingForCombo:
 		return LOCTEXT("ComboObjective", "Parry two shots in a row");
 	case ERLTutorialStage::WaitingForRingDodge:
@@ -96,6 +183,13 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	{
 		return;
 	}
+	Doors.Update(GetWorld()->GetDeltaSeconds());
+	TrainingCamera.Update(GetWorld()->GetDeltaSeconds(), {});
+	if (TutorialStage == ERLTutorialStage::WalkingToRoom)
+	{
+		EnterRoom(*GameMode);
+		return;
+	}
 	if (TutorialStage == ERLTutorialStage::WaitingForStageDelay)
 	{
 		if (GetWorld()->GetTimeSeconds() < TutorialPromptReadyTimeSeconds) { return; }
@@ -109,7 +203,7 @@ void URLTutorialFlowComponent::UpdateTutorial()
 			QueueTutorialStage(ERLTutorialStage::WaitingForRewardExplanation);
 			return;
 		}
-		ShowTutorialPrompt(
+		ShowTutorialPrompt(TEXT("TutorialReward"),
 			LOCTEXT("RoundRewardTitle", "ROUND CLEAR — CHOOSE A REWARD"),
 			GameMode->IsLinearCampaign()
 				? LOCTEXT("TrainingRoomRewardBody",
@@ -126,12 +220,13 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	if (TutorialStage == ERLTutorialStage::WaitingForMovement &&
 		bTutorialMovementObserved && bTutorialAimObserved)
 	{
-		QueueTutorialStage(ERLTutorialStage::WaitingForRollExplanation);
+		if (Room == 0) { OpenRoute(); }
+		else { QueueTutorialStage(ERLTutorialStage::WaitingForRollExplanation); }
 		return;
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForRollExplanation)
 	{
-		ShowTutorialPrompt(LOCTEXT("RollTitle", "DODGE ROLL"),
+		ShowTutorialPrompt(TEXT("TutorialRoll"), LOCTEXT("RollTitle", "DODGE ROLL"),
 			LOCTEXT("RollBody", "Hold WASD and press SPACE to roll in that movement direction.\nWithout movement input, you roll forward in the direction you face.\nYou are invulnerable while rolling.\nClose this message and complete one roll to continue."),
 			ERLTutorialStage::WaitingForRoll);
 		return;
@@ -139,13 +234,13 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	if (TutorialStage == ERLTutorialStage::WaitingForRoll && bTutorialRollStarted &&
 		TutorialBoundPlayer && !TutorialBoundPlayer->IsRolling())
 	{
-		QueueTutorialStage(ERLTutorialStage::WaitingForNormalProjectile);
+		QueueTutorialStage(Room == 1 ? ERLTutorialStage::WaitingForRingExplanation : ERLTutorialStage::WaitingForNormalProjectile);
 		return;
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForAimExplanation)
 	{
-		ShowTutorialPrompt(LOCTEXT("AimReturnTitle", "AIM YOUR RETURN"),
-			LOCTEXT("AimReturnBody", "Parry a shot and keep holding the left mouse button.\nWhen time slows, move the mouse to aim along the guide.\nRelease the button to send the shot flying.\nTry it once to continue."),
+		ShowTutorialPrompt(TEXT("TutorialAim"), LOCTEXT("AimReturnTitle", "AIM YOUR RETURN"),
+			Room == 2 ? LOCTEXT("AimTraining", "Hold left click when you parry. Aim at the shooter and release.") : LOCTEXT("AimReturnBody", "Parry a shot and keep holding the left mouse button.\nWhen time slows, move the mouse to aim along the guide.\nRelease the button to send the shot flying.\nTry it once to continue."),
 			ERLTutorialStage::WaitingForAimedReturn);
 		return;
 	}
@@ -156,7 +251,7 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForCloseRangeExplanation)
 	{
-		ShowTutorialPrompt(
+		ShowTutorialPrompt(TEXT("TutorialClose"),
 			LOCTEXT("CloseParryTitle", "CLOSE-RANGE PARRY"),
 			LOCTEXT("CloseParryBody",
 				"Let a projectile get close to your character before parrying.\nA close-range parry returns a faster, larger shot with extra piercing.\nDistance is measured from you to the projectile, not to the enemy.\nGuard shots still cannot damage enemies or pierce."),
@@ -166,7 +261,8 @@ void URLTutorialFlowComponent::UpdateTutorial()
 
 	if (TutorialStage == ERLTutorialStage::WaitingForTutorial)
 	{
-		ShowTutorialPrompt(
+		if (TrainingMarker(GetWorld(), TEXT("TrainOut0"))) { Room = 0; }
+		ShowTutorialPrompt(TEXT("TutorialMove"),
 			LOCTEXT("MovementTitle", "MOVE & AIM"),
 			LOCTEXT(
 				"MovementBody",
@@ -188,22 +284,24 @@ void URLTutorialFlowComponent::UpdateTutorial()
 
 	if (TutorialStage == ERLTutorialStage::WaitingForExplosiveResolution)
 	{
+		if (Room == 4)
+		{
+			if (PracticeTarget.IsValid() && PracticeTarget->GetRemainingHealth() == 0) { OpenRoute(); }
+			else { UpdateTutorialProjectileRequest(*GameMode); }
+			return;
+		}
 		bTutorialExplosiveParried |= HasActiveTutorialProjectile(ERLProjectileBehavior::Explosive, true);
-		if (bTutorialExplosiveParried &&
-			!HasActiveTutorialProjectile(ERLProjectileBehavior::Explosive, true))
+		if (bTutorialExplosiveParried && !HasActiveTutorialProjectile(ERLProjectileBehavior::Explosive, true))
 		{
-			QueueTutorialStage(ERLTutorialStage::WaitingForRallyProjectile);
-			UE_LOG(
-				LogTemp,
-				Display,
-				TEXT("Tutorial reflected explosive resolved; rally projectile stage queued."));
+			QueueTutorialStage(ERLTutorialStage::WaitingForGuardProjectile);
 			return;
 		}
-		else
-		{
-			if (!bTutorialExplosiveParried) { UpdateTutorialProjectileRequest(*GameMode); }
-			return;
-		}
+	}
+	if (Room == 2 && TutorialStage == ERLTutorialStage::WaitingForAimedReturn &&
+		GameMode->GetTutorialEnemy() && GameMode->GetTutorialEnemy()->GetTutorialAimHits() != AimHitsAtStart)
+	{
+		OpenRoute();
+		return;
 	}
 
 	if (TutorialStage == ERLTutorialStage::WaitingForComboExplanation)
@@ -213,7 +311,7 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForRingExplanation)
 	{
-		ShowTutorialPrompt(LOCTEXT("RingTitle", "UNPARRYABLE RING"),
+		ShowTutorialPrompt(TEXT("TutorialRing"), LOCTEXT("RingTitle", "UNPARRYABLE RING"),
 			LOCTEXT("RingBody", "The expanding red ring cannot be parried.\nOnly the ring's band deals damage; the inside is safe.\nHold WASD toward the other side and press SPACE to roll through it.\nSuccessfully avoid the ring while rolling to continue."),
 			ERLTutorialStage::WaitingForRingDodge);
 		return;
@@ -225,14 +323,14 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForFinalCombatExplanation)
 	{
-		ShowTutorialPrompt(LOCTEXT("TutorialShieldTitle", "BREAK THE BARRIER"),
+		ShowTutorialPrompt(TEXT("TutorialBarrier"), LOCTEXT("TutorialShieldTitle", "BREAK THE BARRIER"),
 			LOCTEXT("TutorialShieldBody", "Parry a shot back at the enemy to break its barrier.\nOnce the barrier is down, get close to hit the enemy directly with your bat."),
 			ERLTutorialStage::WaitingForShieldBreak);
 		return;
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForShieldBreak && !GameMode->IsTutorialEnemyShieldActive())
 	{
-		ShowTutorialPrompt(LOCTEXT("TutorialFinisherTitle", "BAT ATTACK"),
+		ShowTutorialPrompt(TEXT("TutorialBat"), LOCTEXT("TutorialFinisherTitle", "BAT ATTACK"),
 			LOCTEXT("TutorialFinisherBody", "Get close, aim at the enemy, and left-click to hit it directly with your bat.\nLand one bat hit to practice. Then you can finish with the bat or reflected shots."),
 			ERLTutorialStage::Complete);
 		return;
@@ -247,7 +345,6 @@ void URLTutorialFlowComponent::UpdateTutorial()
 
 	if (TutorialStage != ERLTutorialStage::WaitingForNormalProjectile &&
 		TutorialStage != ERLTutorialStage::WaitingForExplosiveProjectile &&
-		TutorialStage != ERLTutorialStage::WaitingForRallyProjectile &&
 		TutorialStage != ERLTutorialStage::WaitingForGuardProjectile)
 	{
 		return;
@@ -276,8 +373,8 @@ void URLTutorialFlowComponent::UpdateTutorial()
 			Projectile->CanBeReflected() && !Projectile->IsExplosive() &&
 			!Projectile->IsGuardProjectile() && DistanceSquared <= NormalDistanceSquared)
 		{
-			GameMode->SetTutorialEnemyMovementLocked(false);
-			ShowTutorialPrompt(
+			if (Room == INDEX_NONE) { GameMode->SetTutorialEnemyMovementLocked(false); }
+			ShowTutorialPrompt(TEXT("TutorialParry"),
 				LOCTEXT("ParryTitle", "PARRY"),
 				LOCTEXT(
 					"ParryBody",
@@ -289,30 +386,21 @@ void URLTutorialFlowComponent::UpdateTutorial()
 		if (TutorialStage == ERLTutorialStage::WaitingForExplosiveProjectile &&
 			Projectile->IsExplosive() && DistanceSquared <= SpecialDistanceSquared)
 		{
-			ShowTutorialPrompt(
+			ShowTutorialPrompt(TEXT("TutorialBomb"),
 				LOCTEXT("ExplosiveTitle", "EXPLOSIVE — PARRY"),
-				LOCTEXT(
+				Room == 4 ? LOCTEXT("BlastTraining", "Parry an explosive shot into the cracked wall at the exit.") : LOCTEXT(
 					"ExplosiveBody",
 					"Parry the blinking red shot to turn it into your bomb.\nIt keeps its speed; only speed rewards make it faster.\nIt explodes on enemy contact or when its restarted timer ends.\nThe practice enemy takes no damage. Parry one to continue."),
 				ERLTutorialStage::WaitingForExplosiveResolution);
 			return;
 		}
 
-		if (TutorialStage == ERLTutorialStage::WaitingForRallyProjectile &&
-			Projectile->IsRallyProjectile() && DistanceSquared <= SpecialDistanceSquared)
-		{
-			ShowTutorialPrompt(LOCTEXT("RallyTitle", "RALLY — HOMING RETURN"),
-				LOCTEXT("RallyBody", "Rally shots bounce between enemies before coming toward you.\nParry one to make it home toward the nearest enemy.\nIf that enemy disappears, it seeks another; with none, it flies straight.\nSuccessfully parry one to continue."),
-				ERLTutorialStage::WaitingForRallyParry);
-			return;
-		}
-
 		if (TutorialStage == ERLTutorialStage::WaitingForGuardProjectile &&
 			Projectile->IsGuardProjectile() && DistanceSquared <= SpecialDistanceSquared)
 		{
-			ShowTutorialPrompt(
+			ShowTutorialPrompt(TEXT("TutorialGuard"),
 				LOCTEXT("GuardTitle", "GUARD SHOT"),
-				LOCTEXT(
+				Room == 3 ? LOCTEXT("ComboTraining", "Parry two guard shots in a row. Try the outer ring for a perfect parry or wait for a close parry. Either counts.") : LOCTEXT(
 					"GuardBody",
 					"You can parry this projectile, but it cannot damage enemies.\nUse it defensively to keep your combo alive."),
 				ERLTutorialStage::WaitingForCombo);
@@ -346,7 +434,8 @@ void URLTutorialFlowComponent::UpdateTutorialRingRequest(ARLGameModeBase& GameMo
 void URLTutorialFlowComponent::HandleTutorialRingDodged(ARLPlayerCharacter* PlayerCharacter)
 {
 	if (TutorialStage != ERLTutorialStage::WaitingForRingDodge || PlayerCharacter != Controller()->GetPawn()) { return; }
-	QueueTutorialStage(ERLTutorialStage::WaitingForFinalCombatExplanation);
+	if (Room == 1) { OpenRoute(); }
+	else { QueueTutorialStage(ERLTutorialStage::WaitingForFinalCombatExplanation); }
 	// Successful practice ends this hazard; do not damage the player during the delay.
 	if (TutorialRing.IsValid()) { TutorialRing->BeginFadeOut(); }
 	TutorialRing.Reset();
@@ -369,10 +458,6 @@ void URLTutorialFlowComponent::UpdateTutorialProjectileRequest(ARLGameModeBase& 
 	case ERLTutorialStage::WaitingForExplosiveResolution:
 		RequestedBehavior = ERLProjectileBehavior::Explosive;
 		break;
-	case ERLTutorialStage::WaitingForRallyProjectile:
-	case ERLTutorialStage::WaitingForRallyParry:
-		RequestedBehavior = ERLProjectileBehavior::Rally;
-		break;
 	case ERLTutorialStage::WaitingForGuardProjectile:
 	case ERLTutorialStage::WaitingForCombo:
 		RequestedBehavior = ERLProjectileBehavior::Guard;
@@ -392,7 +477,17 @@ void URLTutorialFlowComponent::UpdateTutorialProjectileRequest(ARLGameModeBase& 
 		return;
 	}
 
-	if (GameMode.RequestTutorialProjectile(RequestedBehavior))
+	if (Room == 3)
+	{
+		if (auto* Shooter = GameMode.GetTutorialEnemy())
+		{
+			const TCHAR* Tag = TutorialBoundPlayer && TutorialBoundPlayer->GetParryComboCount() > TutorialComboBaseline
+				? TEXT("TrainAlternate") : TEXT("TrainShooter3");
+			if (auto* Point = TrainingMarker(GetWorld(), Tag)) { Shooter->SetActorLocation(Point->GetActorLocation()); }
+		}
+	}
+	if (Room == 4 && !BlastTurret.IsValid()) { return; }
+	if (Room == 4 ? GameMode.FireTutorialBomb(*BlastTurret.Get()) : GameMode.RequestTutorialProjectile(RequestedBehavior))
 	{
 		NextTutorialProjectileRequestTimeSeconds = CurrentTimeSeconds + 0.75f;
 	}
@@ -424,11 +519,31 @@ bool URLTutorialFlowComponent::HasActiveTutorialProjectile(
 	return false;
 }
 
+void URLTutorialFlowComponent::AnnounceLesson(FName Row, ERLTutorialStage Stage)
+{
+	if (!TutorialDialogue)
+	{
+		TutorialDialogue = LoadObject<UDataTable>(nullptr, TEXT("/Game/ReflectionLab/Audio/VERA/DT_Vera.DT_Vera"));
+	}
+	// Controls and the objective remain available even with audio disabled.
+	const bool bPlayed = URLVeraDialogue::PlayVeraLine(this, TutorialDialogue, Row);
+	UE_LOG(LogTemp, Display, TEXT("Tutorial broadcast %s played=%d"), *Row.ToString(), bPlayed);
+	BeginLesson(Stage);
+	NextTutorialProjectileRequestTimeSeconds = GetWorld()->GetTimeSeconds() + 1.25f;
+}
+
 void URLTutorialFlowComponent::ShowTutorialPrompt(
+	FName Row,
 	const FText& Title,
 	const FText& Body,
 	ERLTutorialStage StageAfterDismiss)
 {
+	// Only the legacy single-room map uses modal lesson cards.
+	if (Room != INDEX_NONE)
+	{
+		AnnounceLesson(Row, StageAfterDismiss);
+		return;
+	}
 	if (!TutorialPromptWidget || bTutorialPromptVisible || Controller()->IsPauseMenuVisible())
 	{
 		return;
@@ -458,7 +573,7 @@ void URLTutorialFlowComponent::ShowTutorialPrompt(
 
 void URLTutorialFlowComponent::ShowPerfectParryTutorial()
 {
-	ShowTutorialPrompt(
+	ShowTutorialPrompt(TEXT("TutorialPerfect"),
 		LOCTEXT("PerfectParryTitle", "PERFECT PARRY"),
 		LOCTEXT(
 			"PerfectParryBody",
@@ -474,25 +589,7 @@ void URLTutorialFlowComponent::DismissTutorialPrompt()
 	}
 
 	bTutorialPromptVisible = false;
-	TutorialStage = TutorialStageAfterDismiss;
-	if (TutorialStage == ERLTutorialStage::WaitingForMovement)
-	{
-		bTutorialMovementObserved = false;
-		bTutorialAimObserved = false;
-		bTutorialMousePositionValid = false;
-	}
-	if (TutorialStage == ERLTutorialStage::WaitingForRoll) { bTutorialRollStarted = false; }
-	if (TutorialStage == ERLTutorialStage::WaitingForExplosiveResolution) { bTutorialExplosiveParried = false; }
-	if (TutorialStage == ERLTutorialStage::WaitingForCombo)
-	{
-		TutorialComboBaseline = TutorialBoundPlayer ? TutorialBoundPlayer->GetParryComboCount() : 0;
-		QueueTutorialStage(ERLTutorialStage::WaitingForCombo);
-	}
-	else if (TutorialStage == ERLTutorialStage::WaitingForRingExplanation)
-	{
-		QueueTutorialStage(ERLTutorialStage::WaitingForRingExplanation);
-	}
-	NextTutorialProjectileRequestTimeSeconds = 0.0f;
+	BeginLesson(TutorialStageAfterDismiss);
 	UE_LOG(
 		LogTemp,
 		Display,
@@ -503,6 +600,43 @@ void URLTutorialFlowComponent::DismissTutorialPrompt()
 		TutorialPromptWidget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 	UGameplayStatics::SetGamePaused(this, false);
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	Controller()->SetInputMode(InputMode);
+	Controller()->bShowMouseCursor = true;
+}
+
+void URLTutorialFlowComponent::BeginLesson(ERLTutorialStage Stage)
+{
+	TutorialStage = Stage;
+	if (TutorialStage == ERLTutorialStage::WaitingForMovement)
+	{
+		bTutorialMovementObserved = false;
+		bTutorialAimObserved = false;
+		bTutorialMousePositionValid = false;
+	}
+	if (TutorialStage == ERLTutorialStage::WaitingForRoll) { bTutorialRollStarted = false; }
+	if (TutorialStage == ERLTutorialStage::WaitingForExplosiveResolution) { bTutorialExplosiveParried = false; }
+	if (Room == 2 && Stage == ERLTutorialStage::WaitingForAimedReturn)
+	{
+		const auto* Enemy = GetWorld()->GetAuthGameMode<ARLGameModeBase>()->GetTutorialEnemy();
+		AimHitsAtStart = Enemy ? Enemy->GetTutorialAimHits() : 0;
+	}
+	if (Room == 3 && TutorialStage == ERLTutorialStage::WaitingForRingExplanation)
+	{
+		OpenRoute();
+	}
+	if (TutorialStage == ERLTutorialStage::WaitingForCombo)
+	{
+		TutorialComboBaseline = TutorialBoundPlayer ? TutorialBoundPlayer->GetParryComboCount() : 0;
+		if (Room == INDEX_NONE) { QueueTutorialStage(ERLTutorialStage::WaitingForCombo); }
+	}
+	else if (Room == INDEX_NONE && TutorialStage == ERLTutorialStage::WaitingForRingExplanation)
+	{
+		QueueTutorialStage(ERLTutorialStage::WaitingForRingExplanation);
+	}
+	NextTutorialProjectileRequestTimeSeconds = 0.0f;
 	if (TutorialStage == ERLTutorialStage::WaitingForShieldBreak || TutorialStage == ERLTutorialStage::Complete)
 	{
 		if (ARLGameModeBase* GameMode = GetWorld()
@@ -513,11 +647,6 @@ void URLTutorialFlowComponent::DismissTutorialPrompt()
 			else { GameMode->CompleteTutorialCombatIntroduction(); }
 		}
 	}
-
-	FInputModeGameAndUI InputMode;
-	InputMode.SetHideCursorDuringCapture(false);
-	Controller()->SetInputMode(InputMode);
-	Controller()->bShowMouseCursor = true;
 }
 
 void URLTutorialFlowComponent::HandleTutorialParryComboChanged(
@@ -533,12 +662,6 @@ void URLTutorialFlowComponent::HandleTutorialParryComboChanged(
 		HasActiveTutorialProjectile(ERLProjectileBehavior::Explosive, true))
 	{
 		bTutorialExplosiveParried = true;
-		return;
-	}
-	if (ComboCount > 0 && TutorialStage == ERLTutorialStage::WaitingForRallyParry &&
-		HasActiveTutorialProjectile(ERLProjectileBehavior::Rally, true))
-	{
-		QueueTutorialStage(ERLTutorialStage::WaitingForGuardProjectile);
 		return;
 	}
 	if (TutorialStage == ERLTutorialStage::WaitingForCombo && ComboCount == 0)
@@ -578,7 +701,7 @@ void URLTutorialFlowComponent::ShowComboTutorial()
 {
 	if (GetWorld())
 	{
-		ShowTutorialPrompt(
+		ShowTutorialPrompt(TEXT("TutorialCombo"),
 			LOCTEXT("ComboTitle", "BUILD THE COMBO"),
 			LOCTEXT(
 				"ComboBody",
@@ -594,7 +717,7 @@ void URLTutorialFlowComponent::CreateOrBindTutorialPromptWidget()
 		return;
 	}
 
-	if (!TutorialPromptWidget)
+	if (!TutorialPromptWidget && !TrainingMarker(GetWorld(), TEXT("TrainOut0")))
 	{
 		TutorialPromptWidget = CreateWidget<URLTutorialPromptWidget>(
 			Controller(), URLTutorialPromptWidget::StaticClass());
@@ -632,7 +755,7 @@ void URLTutorialFlowComponent::ObserveAimedReturn()
 {
 	if (TutorialStage == ERLTutorialStage::WaitingForAimedReturn)
 	{
-		QueueTutorialStage(ERLTutorialStage::WaitingForPerfectExplanation);
+		if (Room != 2) { QueueTutorialStage(ERLTutorialStage::WaitingForPerfectExplanation); }
 	}
 }
 
@@ -673,6 +796,8 @@ void URLTutorialFlowComponent::UnbindPlayer()
 	}
 	TutorialRing.Reset();
 	if (bTutorialPromptVisible) { DismissTutorialPrompt(); }
+	Doors.FinishAll();
+	TrainingCamera.Reset();
 	BindTutorialPlayer(nullptr);
 }
 void URLTutorialFlowComponent::EndPlay(const EEndPlayReason::Type Reason)

@@ -63,3 +63,20 @@ R03 일반전의 과부하병과 후계자는 첫 탄을 준비할 때 0.30~0.48
 URLSubjectDisposalComponent는 사망 기록 갱신 전의 번호로 연출을 시작하고 ReviveAtCheckpoint에서 새 번호와 원래 외형을 복원한다. 피격 이동과 관절 분리는 충돌 없는 임시 모델에서 처리한다. 0.91초에 모델과 화면 효과를 정리하고 보스 재시도는 사망 0.95초 후 실행한다. 조기 재투입 시에도 임시 모델과 효과를 제거한다.
 
 현재 플레이어에 최근 사망 지점 최대 4개를 충돌 없는 바닥 표식으로 보관한다. 같은 라운드·웨이브에서 125cm 미만으로 가까운 표식은 최신 번호로 대체하고 해당 전투를 클리어하면 지운다. 위치는 세이브에 기록하지 않는다.
+
+## 선형 튜토리얼
+
+선형 튜토리얼은 확인창 없이 시작한다. 베라가 영어로 안내하며 하단에 게임 언어로 자막이 표시된다. 좌측 상단의 조작 목표는 음성이 끝난 뒤에도 과제를 마칠 때까지 남는다. 실습은 방송 중에도 가능하다. 첫 방의 `VeraLamp` 표시등은 방송 중에 켜지고 자막은 음성 종료 0.5초 후 사라진다. 기존 단일 공간 맵은 이전 안내창을 유지한다.
+
+`DT_Vera`의 TutorialMove → TutorialRoll → TutorialRing → TutorialParry → TutorialAim → TutorialGuard → TutorialCombo → TutorialBomb → TutorialBarrier → TutorialBat → TutorialReward 순으로 안내한다. 빠르게 진행하면 다음 과제가 우선하도록 Priority를 오름차순으로 유지한다. TutorialPerfect와 TutorialClose는 개별 연습 단계용으로 현재 선형 경로에서는 호출되지 않는다. 기본 패리, 가드탄, 폭발탄은 방 진입 시 안내한다. 연습탄과 고리의 첫 요청에는 안내 시작 후 1.25초의 여유를 둔다.
+
+영어 음성은 유지하고 자막은 게임 언어를 따른다. 메인 메뉴와 일시정지 설정에서 표시 여부와 크기 3단계를 변경한다. 설정은 GameUserSettings.ini의 `ReflectionLab.Subtitles`에 저장한다.
+
+메뉴와 직접 PIE 모두 `/Game/ReflectionLab/Maps/Campaign/T00_Orientation`을 사용한다. Main과 이전 R00_Tutorial은 유지한다. 실습 순서는 RLTutorialFlowComponent가 관리한다. 각 방은 숫자를 접미사로 붙인 액터 태그를 사용한다.
+
+- TrainOut과 다음 방의 TrainIn은 동시에 통행 가능해진다. TrainStart의 전방 반대편으로 넘어가면 지나온 입구가 닫힌다.
+- TrainDeck 바닥 범위는 투사체 회수 경계다. TrainFrame은 카메라 구도이고 TrainShooter는 고정 훈련 더미의 위치다. 3번 방의 두 번째 발사 위치는 TrainAlternate다.
+- 2번 방은 정밀 조준을 거쳐 되돌린 탄이 훈련 사수에게 실제로 명중해야 열린다. 일반 반사탄 명중이나 조준 해제만으로는 열리지 않는다.
+- TrainShooter4는 자동 사격이 꺼진 BP_RLWallTurret이다. 이 방에서는 기존 더미를 숨기고 충돌을 끈다. 터렛은 훈련 진행 컴포넌트의 요청으로만 폭발탄을 발사한다. 입구까지 도달하도록 이 터렛의 발사 속도만 400 cm/s로 설정한다. TrainWall은 폭발 전용 가벽이다. 5번 방에서 더미를 다시 활성화한다. TrainFinal0과 TrainFinal1은 마지막 일반전의 스폰 지점이다.
+
+언리얼 에디터를 별도 프로세스로 실행할 때 프로젝트 경로 다음에 `/Game/ReflectionLab/Maps/Campaign/T00_Orientation -unattended -RenderOffscreen -nosound "-ExecCmds=Automation RunTests RLEditor.TutorialRoute;Quit" "-TestExit=Automation Test Queue Empty"`를 붙인다. 이 테스트는 진행 이벤트와 일부 명중을 직접 호출하므로 실제 조작감, 표적 조준 난이도와 화면 가독성은 수동 플레이로 평가한다. 튜토리얼 보상 선택은 `Scripts/Tests/RunLab.ps1 -Mode Test -Filter ReflectionLab.Run.TutorialReward`로 별도 확인한다.

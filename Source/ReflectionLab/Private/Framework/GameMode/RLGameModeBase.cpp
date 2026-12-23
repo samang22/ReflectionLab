@@ -1,5 +1,6 @@
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Framework/RLRunStatsComponent.h"
+#include "Enemies/RLFixedTurret.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Framework/RLArenaExperimentComponent.h"
 #include "Framework/RLWaveDefinitionResolver.h"
@@ -14,6 +15,8 @@
 #include "Data/RLRunDefinitionDataAsset.h"
 #include "Data/RLRunRewardDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLEnemySpawner.h"
+#include "Framework/RLTutorialFlowComponent.h"
 #include "Framework/RLWaveComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -81,6 +84,14 @@ bool ARLGameModeBase::IsChamberBossExposed() const
 
 FBox2D ARLGameModeBase::GetCampaignProjectilePlayArea() const
 {
+	if (bTutorialOnlyMode)
+	{
+		const auto* Controller = GetWorld()->GetFirstPlayerController();
+		if (const auto* Flow = Controller ? Controller->FindComponentByClass<URLTutorialFlowComponent>() : nullptr)
+		{
+			return Flow->GetTrainingArea();
+		}
+	}
 	return IsLinearCampaign() ? LinearChamber->GetProjectilePlayArea() : FBox2D(ForceInit);
 }
 
@@ -174,7 +185,8 @@ void ARLGameModeBase::InitGame(
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 	const FString RunMode = UGameplayStatics::ParseOption(Options, TEXT("RunMode"));
-	bTutorialOnlyMode = RunMode.Equals(TEXT("Tutorial"), ESearchCase::IgnoreCase);
+	bTutorialOnlyMode = RunMode.Equals(TEXT("Tutorial"), ESearchCase::IgnoreCase) ||
+		MapName.EndsWith(TEXT("T00_Orientation"));
 	if (!bTutorialOnlyMode && !LinearRunDefinition.IsNull())
 	{
 		if (auto* Campaign = LinearRunDefinition.LoadSynchronous()) { RunDefinition = Campaign; }
@@ -204,6 +216,7 @@ void ARLGameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ARLGameModeBase::StartRun()
 {
+	bTutorialPairDeployed = false;
 	bAwaitingChamberEntry = false;
 	LinearChamber->ClearEncounter();
 	bEnterFromChamber = false;
@@ -374,6 +387,11 @@ void ARLGameModeBase::ReturnToMainMenu()
 
 void ARLGameModeBase::StartMainGame()
 {
+	if (bTutorialOnlyMode)
+	{
+		UGameplayStatics::OpenLevel(this, TEXT("/Game/ReflectionLab/Maps/Main"), true, TEXT("RunMode=Main"));
+		return;
+	}
 	if (!GetWorld())
 	{
 		return;
@@ -971,6 +989,24 @@ void ARLGameModeBase::UpdateRound()
 	ClearActiveProjectiles();
 	if (RoundDefinition->bIsTutorial)
 	{
+		if (!bTutorialPairDeployed && bTutorialOnlyMode && !Waves->GetSpawners().IsEmpty())
+		{
+			bTutorialPairDeployed = true;
+			if (auto* Spawner = Waves->GetSpawners()[0].Get())
+			{
+				SetTutorialEnemyMovementLocked(false);
+				Spawner->SetMaxAliveEnemies(2);
+				for (FName Tag : {FName("TrainFinal0"), FName("TrainFinal1")})
+				{
+					TArray<AActor*> Points;
+					UGameplayStatics::GetAllActorsWithTag(this, Tag, Points);
+					if (Points.IsEmpty()) { continue; }
+					Spawner->SetNextSpawnTransform(Points[0]->GetActorTransform());
+					Spawner->SpawnEnemy();
+				}
+				if (GetRemainingEnemyCount() > 0) { return; }
+			}
+		}
 		FinishRound();
 		return;
 	}
@@ -1377,6 +1413,15 @@ void ARLGameModeBase::ApplyWaveDefinition(
 		Waves->GetIndex() + 1,
 		*Waves->GetWaveName().ToString(),
 		RequestedEnemyCount);
+}
+
+bool ARLGameModeBase::FireTutorialBomb(ARLFixedTurret& Turret)
+{
+	if (!IsCurrentRoundTutorial() || RunState != ERLRunState::PlayingRound) { return false; }
+	auto* Definition = FindTutorialProjectileDefinition(ERLProjectileBehavior::Explosive);
+	// Reach the entrance along the diagonal lane before the five-second fuse expires.
+	constexpr float TutorialBombSpeed = 400.f;
+	return Definition && Turret.FireManualVolley(Definition, TutorialBombSpeed);
 }
 
 bool ARLGameModeBase::RequestTutorialProjectile(

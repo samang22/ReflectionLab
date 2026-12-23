@@ -154,6 +154,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Run|Tutorial")
 	bool RequestTutorialProjectile(ERLProjectileBehavior ProjectileBehavior);
+	bool FireTutorialBomb(class ARLFixedTurret& Turret);
 
 	ARLExpandingRingAttack* RequestTutorialRingAttack();
 
@@ -301,6 +302,8 @@ private:
 	float GetRoundAttackFrequencyMultiplier() const;
 	friend class FRLShortRoundsTest;
 	friend class FRLTutorialRewardTest;
+	friend class URLTutorialFlowComponent;
+	bool bTutorialPairDeployed = false;
 	bool bShortRoundsPrepared = false;
 	bool bEnterFromChamber = false;
 	bool bAwaitingChamberEntry = false;

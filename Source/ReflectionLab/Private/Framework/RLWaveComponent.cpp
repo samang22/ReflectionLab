@@ -131,6 +131,15 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 				// Rally leaders and successors share mesh-only scaling in StartRally.
 				ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(ApproachSpawns[EnemyIndex].Transform);
 			}
+			else if (bTutorialRound && !Plan.bLinear)
+			{
+				for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+				{
+					if (!It->ActorHasTag(TEXT("TrainShooter1"))) { continue; }
+					ValidSpawners[SpawnerIndex]->SetNextSpawnTransform(It->GetActorTransform());
+					break;
+				}
+			}
 			else if (Plan.bLinear)
 			{
 				const bool bBoss = bTutorialRound || EnemyIndex == RequestedEnemyCount - 1;
