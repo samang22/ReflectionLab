@@ -1126,6 +1126,48 @@ msgctxt "ReflectionLabTutorial,AimReturnTitle"
 msgid "AIM YOUR RETURN"
 msgstr "정밀 조준"
 
+#. Key:	AimPlate
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(91)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(91)
+msgctxt "ReflectionLabTutorial,AimPlate"
+msgid "Hold left click and return a shot to the shooter"
+msgstr "좌클릭을 유지해 조준한 뒤 사수를 맞히세요"
+
+#. Key:	BlastPlate
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(98)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(98)
+msgctxt "ReflectionLabTutorial,BlastPlate"
+msgid "Reflect a bomb into the wall at the exit"
+msgstr "폭발탄을 출구 앞 가벽으로 반사하세요"
+
+#. Key:	WalkToRoom
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(101)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(101)
+msgctxt "ReflectionLabTutorial,WalkToRoom"
+msgid "Follow the cyan path to the next room"
+msgstr "청록색 길을 따라 다음 방으로 이동하세요"
+
+#. Key:	AimTraining
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(211)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(211)
+msgctxt "ReflectionLabTutorial,AimTraining"
+msgid "Hold left click when you parry. Aim at the shooter and release."
+msgstr "패리할 때 좌클릭을 유지하세요. 사수를 조준한 뒤 버튼을 놓으세요."
+
+#. Key:	BlastTraining
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(359)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(359)
+msgctxt "ReflectionLabTutorial,BlastTraining"
+msgid "Parry an explosive shot into the cracked wall at the exit."
+msgstr "폭발탄을 패리해 출구 앞 가벽을 부수세요."
+
+#. Key:	ComboTraining
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(371)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(371)
+msgctxt "ReflectionLabTutorial,ComboTraining"
+msgid "Parry two guard shots in a row. Try the outer ring for a perfect parry or wait for a close parry. Either counts."
+msgstr "가드탄을 두 번 연속 패리하세요. 바깥쪽에서 퍼펙트 패리, 가까이에서 근접 패리를 시도해 보세요. 어느 쪽도 콤보가 이어집니다."
+
 #. Key:	AimReturnBody
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
 #: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
@@ -1223,6 +1265,41 @@ msgstr "헛스윙하기 전까지 콤보가 이어집니다.\n3회, 5회, 8회 �
 msgctxt "ReflectionLabTutorial,FinishObjective"
 msgid "Defeat the enemy"
 msgstr "적을 처치하세요"
+
+#. Key:	SubOn
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+msgctxt "ReflectionLabLanguage,SubOn"
+msgid "Subtitles: On"
+msgstr "자막 켜짐"
+
+#. Key:	SubOff
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+msgctxt "ReflectionLabLanguage,SubOff"
+msgid "Subtitles: Off"
+msgstr "자막 꺼짐"
+
+#. Key:	SubSmall
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(61)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(61)
+msgctxt "ReflectionLabLanguage,SubSmall"
+msgid "Size: Small"
+msgstr "크기 작게"
+
+#. Key:	SubDefault
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+msgctxt "ReflectionLabLanguage,SubDefault"
+msgid "Size: Default"
+msgstr "크기 기본"
+
+#. Key:	SubLarge
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+msgctxt "ReflectionLabLanguage,SubLarge"
+msgid "Size: Large"
+msgstr "크기 크게"
 
 #. Key:	SelectedLanguage
 #. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(48)

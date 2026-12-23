@@ -1126,6 +1126,48 @@ msgctxt "ReflectionLabTutorial,AimReturnTitle"
 msgid "AIM YOUR RETURN"
 msgstr "AIM YOUR RETURN"
 
+#. Key:	AimPlate
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(91)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(91)
+msgctxt "ReflectionLabTutorial,AimPlate"
+msgid "Hold left click and return a shot to the shooter"
+msgstr "Hold left click and return a shot to the shooter"
+
+#. Key:	BlastPlate
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(98)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(98)
+msgctxt "ReflectionLabTutorial,BlastPlate"
+msgid "Reflect a bomb into the wall at the exit"
+msgstr "Reflect a bomb into the wall at the exit"
+
+#. Key:	WalkToRoom
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(101)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(101)
+msgctxt "ReflectionLabTutorial,WalkToRoom"
+msgid "Follow the cyan path to the next room"
+msgstr "Follow the cyan path to the next room"
+
+#. Key:	AimTraining
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(211)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(211)
+msgctxt "ReflectionLabTutorial,AimTraining"
+msgid "Hold left click when you parry. Aim at the shooter and release."
+msgstr "Hold left click when you parry. Aim at the shooter and release."
+
+#. Key:	BlastTraining
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(359)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(359)
+msgctxt "ReflectionLabTutorial,BlastTraining"
+msgid "Parry an explosive shot into the cracked wall at the exit."
+msgstr "Parry an explosive shot into the cracked wall at the exit."
+
+#. Key:	ComboTraining
+#. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(371)
+#: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(371)
+msgctxt "ReflectionLabTutorial,ComboTraining"
+msgid "Parry two guard shots in a row. Try the outer ring for a perfect parry or wait for a close parry. Either counts."
+msgstr "Parry two guard shots in a row. Try the outer ring for a perfect parry or wait for a close parry. Either counts."
+
 #. Key:	AimReturnBody
 #. SourceLocation:	Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
 #: Source/ReflectionLab/Private/Framework/RLTutorialFlowComponent.cpp(148)
@@ -1223,6 +1265,41 @@ msgstr "Your combo continues until you miss a swing.\nReach 3, 5, and 8 consecut
 msgctxt "ReflectionLabTutorial,FinishObjective"
 msgid "Defeat the enemy"
 msgstr "Defeat the enemy"
+
+#. Key:	SubOn
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+msgctxt "ReflectionLabLanguage,SubOn"
+msgid "Subtitles: On"
+msgstr "Subtitles: On"
+
+#. Key:	SubOff
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(59)
+msgctxt "ReflectionLabLanguage,SubOff"
+msgid "Subtitles: Off"
+msgstr "Subtitles: Off"
+
+#. Key:	SubSmall
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(61)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(61)
+msgctxt "ReflectionLabLanguage,SubSmall"
+msgid "Size: Small"
+msgstr "Size: Small"
+
+#. Key:	SubDefault
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+msgctxt "ReflectionLabLanguage,SubDefault"
+msgid "Size: Default"
+msgstr "Size: Default"
+
+#. Key:	SubLarge
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+#: Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(62)
+msgctxt "ReflectionLabLanguage,SubLarge"
+msgid "Size: Large"
+msgstr "Size: Large"
 
 #. Key:	SelectedLanguage
 #. SourceLocation:	Source/ReflectionLab/Private/UI/RLLanguageSettingsWidget.cpp(48)

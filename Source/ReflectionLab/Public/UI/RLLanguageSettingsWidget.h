@@ -18,6 +18,10 @@ protected:
 	virtual void NativeOnInitialized() override;
 
 private:
+	UFUNCTION() void ToggleSubtitles();
+	UFUNCTION() void CycleSize();
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> SubtitleLabel;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> SizeLabel;
 	UFUNCTION() void SelectEnglish();
 	UFUNCTION() void SelectKorean();
 	void SelectLanguage(const FString& Language);
