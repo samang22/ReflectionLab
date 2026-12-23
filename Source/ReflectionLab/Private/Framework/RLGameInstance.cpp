@@ -1,4 +1,5 @@
 #include "Framework/RLGameInstance.h"
+#include "UI/RLVeraCaption.h"
 #include "Framework/RLPlayerSaveGame.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -18,6 +19,12 @@ namespace
 void URLGameInstance::Init()
 {
 	Super::Init();
+	if (GConfig)
+	{
+		GConfig->GetBool(TEXT("ReflectionLab.Subtitles"), TEXT("Enabled"), bSubtitles, GGameUserSettingsIni);
+		GConfig->GetInt(TEXT("ReflectionLab.Subtitles"), TEXT("Size"), SubtitleSize, GGameUserSettingsIni);
+		SubtitleSize = FMath::Clamp(SubtitleSize, 0, 2);
+	}
 	FString SavedLanguage;
 	if (GConfig) { GConfig->GetString(LanguageSettingsSection, TEXT("Language"), SavedLanguage, GGameUserSettingsIni); }
 	if (ApplyGameLanguage(SavedLanguage)) { return; }
@@ -98,5 +105,26 @@ bool URLGameInstance::ApplyGameLanguage(const FString& Language)
 #endif
 	if (!FInternationalization::Get().SetCurrentLanguageAndLocale(Language)) { return false; }
 	GameLanguage = Language;
+	RefreshVeraCaption();
 	return true;
+}
+
+void URLGameInstance::RefreshVeraCaption()
+{
+	if (VeraCaption.IsValid()) { VeraCaption->Refresh(); }
+}
+
+void URLGameInstance::SetSubtitleOptions(bool bEnabled, int32 Size)
+{
+	bSubtitles = bEnabled;
+	SubtitleSize = FMath::Clamp(Size, 0, 2);
+	RefreshVeraCaption();
+	if (!GConfig) { return; }
+	GConfig->SetBool(TEXT("ReflectionLab.Subtitles"), TEXT("Enabled"), bSubtitles, GGameUserSettingsIni);
+	GConfig->SetInt(TEXT("ReflectionLab.Subtitles"), TEXT("Size"), SubtitleSize, GGameUserSettingsIni);
+	if (!GIsEditor)
+	{
+		if (auto* Settings = UGameUserSettings::GetGameUserSettings()) { Settings->SaveSettings(); }
+	}
+	GConfig->Flush(false, GGameUserSettingsIni);
 }

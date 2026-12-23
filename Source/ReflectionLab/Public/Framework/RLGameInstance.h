@@ -25,7 +25,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Settings|Language")
 	bool SetGameLanguage(const FString& Language);
 
+	bool AreSubtitlesEnabled() const { return bSubtitles; }
+	int32 GetSubtitleSize() const { return SubtitleSize; }
+	void SetSubtitleOptions(bool bEnabled, int32 Size);
+	void RefreshVeraCaption();
+	TWeakObjectPtr<class URLVeraCaption> VeraCaption;
+	TMap<FString, double> VeraCooldowns;
 private:
+	bool bSubtitles = true;
+	int32 SubtitleSize = 1;
 	UPROPERTY(Transient)
 	TObjectPtr<URLPlayerSaveGame> PlayerRecord;
 

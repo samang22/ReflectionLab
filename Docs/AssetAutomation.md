@@ -140,3 +140,14 @@ MCP 연결 검사는 임시 데이터 에셋에 대해 네 도구를 순서대�
 기믹 설정 분리 후 구조체 경로 관련 검사를 추가하여 단위 테스트 17개가 통과했다.
 엔진 내부 통합 검사에서 구조체 말단 적용·저장·재로드·복구, 같은 구조체의 미요청 속성 보존,
 구형 기믹 속성 경로 거부를 확인했다. 이는 직접 서비스 호출 검사이며 새 MCP 왕복 검사는 아니다.
+
+## VERA 영어 대사 자동 생성
+
+- `Korean`은 한국어 자막이다. 비우면 영어 원문을 표시한다. 자막만 수정할 때는 음성을 다시 생성하지 않는다.
+- `Priority`가 재생 중인 대사보다 높은 경우에만 끼어든다. 같거나 낮으면 해당 요청을 건너뛴다. `RepeatCooldown`은 같은 표의 같은 행이 다시 재생될 수 있는 최소 시간(실시간 초)이다. 0이면 제한하지 않는다.
+
+- 콘텐츠 브라우저에서 `/Game/ReflectionLab/Audio/VERA/DT_Vera`를 연다. 행을 추가하고 고유 Row Name과 English를 입력한 뒤 Ctrl+S로 저장한다. Expression은 기본 0.5이며 0~1 사이에서 조절한다. 한 행은 짧은 영어 문장으로 작성한다. ASCII 150자 및 음성 약 10초가 상한이다.
+- `Content/Python/rl_vera.py`가 시작 시와 저장 후 표를 확인한다. 미저장 편집과 PIE가 끝나야 반영한다. Output Log에서 `VERA: linked`를 확인한 뒤 Voice의 SoundWave를 미리 듣는다. 처리 중이나 생성 실패 시 이전 음성이 남아 있을 수 있다. 오류는 `Saved/VERA/Cache/generate.log`에서 확인하고 문장을 짧게 고쳐 저장한다.
+- 문장과 표현값이 같으면 같은 SoundWave를 쓴다. 기존 음성은 다른 곳에서 참조할 수 있어 자동 삭제하지 않는다. 음성 모델이나 방송 필터를 바꾸면 key의 버전도 올린다.
+- BP의 **Play Vera Line** 노드에 DT_Vera와 Row Name을 넣는다. 이벤트와 대사의 연결은 별도다. 배포할 때는 게임에서 참조하는 표와 생성된 사운드를 함께 포함하고 사용 권한을 검토한다.
+- 합성 전용 환경은 Windows `%LOCALAPPDATA%/ReflectionLab/VERA`에 둔다. Python 3.12 가상환경에 numpy 2.5.5, onnxruntime 1.32.0, soundfile 0.14.0, tokenizers 0.21.4를 사용한다. 루트에 reference.wav(24 kHz 모노), room.wav, ffmpeg.exe, tokenizer.json 및 onnx 폴더가 필요하다. 모델은 onnx-community/chatterbox-ONNX 리비전 3cab09af388d3f02bba43443fce88c1f4525ac43의 speech_encoder, embed_tokens, language_model_q4, conditional_decoder와 각각의 외부 가중치다. 이 환경은 저장소와 게임에 포함하지 않는다.

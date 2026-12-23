@@ -1,0 +1,29 @@
+#pragma once
+
+#include "Blueprint/UserWidget.h"
+#include "Data/RLVeraDialogue.h"
+#include "RLVeraCaption.generated.h"
+
+UCLASS()
+class REFLECTIONLAB_API URLVeraCaption : public UUserWidget
+{
+	GENERATED_BODY()
+public:
+	bool StartLine(const FRLVeraLine& Line, USoundWave* Sound);
+	void Refresh();
+protected:
+	virtual void NativeOnInitialized() override;
+	virtual void NativeDestruct() override;
+private:
+	UFUNCTION() void FinishLine();
+	void StopLine();
+	void HideCaption();
+	void SetIndicators(bool bLit);
+
+	UPROPERTY(Transient) TObjectPtr<class UTextBlock> Caption;
+	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> Audio;
+	FString English;
+	FString Korean;
+	int32 Priority = 0;
+	FTimerHandle HideTimer;
+};

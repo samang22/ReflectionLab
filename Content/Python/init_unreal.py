@@ -6,3 +6,9 @@ try:
     register()
 except Exception as error:
     unreal.log_error('RL asset automation registration failed: ' + str(error))
+
+try:
+    from rl_vera import register_vera
+    register_vera()
+except Exception as error:
+    unreal.log_error('VERA: registration failed: ' + str(error))
