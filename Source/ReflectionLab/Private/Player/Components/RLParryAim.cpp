@@ -234,6 +234,7 @@ bool URLParryComponent::FinishAim(bool bDiscard)
 		{
 			Shot->GetFieldResponse()->SetAimedBanks(PreviewBanks[0].Get(), PreviewBanks[1].Get());
 		}
+		if (bRedirect) { Shot->MarkAimedReturn(); }
 		Shot->SetProjectileSpeed(Held.Speed, Ray);
 		Shot->SetAimHeld(false);
 		bReleased = true;

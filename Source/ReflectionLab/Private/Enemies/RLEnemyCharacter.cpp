@@ -266,6 +266,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (IsSpawning()) { return RejectDamage(TEXT("SpawningEnemy")); }
 	if (bTutorialInvulnerable)
 	{
+		if (Projectile && Projectile->IsReflected() && Projectile->WasAimedReturn()) { ++TutorialAimHits; }
 		if (bTutorialShieldPractice && Projectile && Projectile->IsReflected()) { TryAbsorbReflectedProjectile(Projectile->GetVelocity()); }
 		return RejectDamage(TEXT("TutorialInvulnerability"));
 	}
@@ -478,6 +479,7 @@ void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
 	SetActorTransform(SpawnTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	// Restore gameplay state before the spawn presentation eventually enables collision.
 	bIsPoolActive = true;
+	TutorialAimHits = 0;
 	bTutorialInvulnerable = false;
 	bTutorialShieldPractice = false;
 	bRequiresBatHit = false;

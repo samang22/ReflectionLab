@@ -205,6 +205,7 @@ void ARLProjectile::ActivateProjectile(
 	ReflectionState.DamageMultiplier = 1.0f;
 	ReflectionState.BlockedParryAttemptId.Invalidate();
 	ReflectionState.ReflectionChain = 0;
+	ReflectionState.bAimedReturn = false;
 	ReflectionState.bWasPerfectParried = false;
 	ReflectionState.bWasCloseRangeParried = false;
 	ReflectionState.bWasOverdriveReflected = false;
@@ -404,6 +405,7 @@ bool ARLProjectile::Reflect(
 	ReflectionState.ReflectionChain = FMath::Max(0, ReflectionParams.ReflectionChain);
 	ReflectionState.DamageMultiplier = FMath::IsFinite(ReflectionParams.DamageMultiplier)
 		? FMath::Max(1.0f, ReflectionParams.DamageMultiplier) : 1.0f;
+	ReflectionState.bAimedReturn = false;
 	ReflectionState.bWasPerfectParried = ReflectionParams.bPerfectParry;
 	ReflectionState.bWasCloseRangeParried = ReflectionParams.bCloseRangeParry;
 	ReflectionState.bWasOverdriveReflected = ReflectionParams.bOverdrive;

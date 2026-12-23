@@ -43,6 +43,7 @@ struct FRLProjectileReflectionState
 	int32 RemainingPierces = 0;
 	float DamageMultiplier = 1.0f;
 	int32 ReflectionChain = 0;
+	bool bAimedReturn = false;
 	bool bWasPerfectParried = false;
 	bool bWasCloseRangeParried = false;
 	bool bWasOverdriveReflected = false;

@@ -69,6 +69,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Enemy|Tutorial")
 	void SetTutorialInvulnerable(bool bInvulnerable);
 	void SetTutorialShieldPractice(bool bEnabled);
+	uint32 GetTutorialAimHits() const { return TutorialAimHits; }
 	bool IsTutorialShieldPracticeActive() const { return bTutorialShieldPractice; }
 
 	UFUNCTION(BlueprintCallable, Category = "Enemy|Tutorial")
@@ -202,6 +203,7 @@ private:
 	void HandleDeath();
 
 	bool bIsPoolActive = true;
+	uint32 TutorialAimHits = 0;
 	bool bTutorialInvulnerable = false;
 	bool bTutorialShieldPractice = false;
 	bool bRequiresBatHit = false;

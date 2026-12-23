@@ -153,6 +153,8 @@ public:
 	void SetFanCounter(const TSharedPtr<FFanCounter>& Counter) { FanCounter = Counter; }
 	void SetProjectileSpeed(float NewSpeed, const FVector& Direction);
 	void SetAimHeld(bool bHeld);
+	void MarkAimedReturn() { ReflectionState.bAimedReturn = true; }
+	bool WasAimedReturn() const { return ReflectionState.bAimedReturn; }
 	void CopyLaunchOrigin(const ARLProjectile& Source);
 	bool WasLaunchedBy(const AActor* Shooter) const;
 	bool GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const;
