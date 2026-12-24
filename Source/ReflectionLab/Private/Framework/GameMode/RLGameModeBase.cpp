@@ -17,6 +17,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLEnemySpawner.h"
 #include "Framework/RLTutorialFlowComponent.h"
+#include "Combat/RLImpactMarks.h"
 #include "Framework/RLWaveComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -216,6 +217,10 @@ void ARLGameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ARLGameModeBase::StartRun()
 {
+	if (bTutorialOnlyMode)
+	{
+		GetWorld()->GetSubsystem<URLImpactMarks>()->BeginRoom(GetLevel());
+	}
 	bTutorialPairDeployed = false;
 	bAwaitingChamberEntry = false;
 	LinearChamber->ClearEncounter();

@@ -3,6 +3,7 @@
 #include "Combat/RLExplosionVisual.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Combat/RLImpactMarks.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -101,6 +102,7 @@ void ARLBreakableWall::ApplyHit(int32 Damage, const FVector& HitLocation)
 	if (bBroken)
 	{
 		GetCollisionComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		URLImpactMarks::TransferSurfaceMarks(*WallMesh, nullptr);
 		WallMesh->SetVisibility(false);
 		OnBroken.Broadcast();
 	}

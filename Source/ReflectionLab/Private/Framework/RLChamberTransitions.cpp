@@ -1,5 +1,6 @@
 #include "Framework/RLChamberTransitions.h"
 
+#include "Combat/RLImpactMarks.h"
 #include "RLApproachCamera.h"
 #include "Enemies/RLOverloadRallyBoss.h"
 #include "Components/StaticMeshComponent.h"
@@ -51,7 +52,11 @@ void FRLChamberDoors::Set(AActor* Door, bool bOpen, bool bAnimate)
 	}
 	Door->SetActorHiddenInGame(bOpen);
 	Door->SetActorEnableCollision(!bOpen);
-	if (!bAnimate || bWasOpen == bOpen || !Mesh || !Mesh->GetStaticMesh()) { return; }
+	if (!bAnimate || bWasOpen == bOpen || !Mesh || !Mesh->GetStaticMesh())
+	{
+		if (Mesh && bOpen) { URLImpactMarks::TransferSurfaceMarks(*Mesh, nullptr); }
+		return;
+	}
 
 	const float Height = Mesh->Bounds.BoxExtent.Z * 2.0f;
 	if (Height <= KINDA_SMALL_NUMBER) { return; }
@@ -66,6 +71,7 @@ void FRLChamberDoors::Set(AActor* Door, bool bOpen, bool bAnimate)
 	Panel->SetRelativeTransform(FTransform::Identity);
 	Panel->RegisterComponent();
 	Panel->SetWorldLocation(Mesh->GetComponentLocation() - FVector(0, 0, bOpen ? 0.0f : Height));
+	URLImpactMarks::TransferSurfaceMarks(*Mesh, Panel);
 	Mesh->SetVisibility(false);
 	DoorMotions.Add({Mesh, Panel, Height, bOpen});
 }
@@ -96,7 +102,11 @@ void FRLChamberDoors::FinishDoorMotion(int32 Index)
 		if (auto* Door = Mesh->GetOwner()) { Door->SetActorHiddenInGame(Motion.bOpening); }
 		Mesh->SetVisibility(true);
 	}
-	if (auto* Visual = Motion.Panel.Get()) { Visual->DestroyComponent(); }
+	if (auto* Visual = Motion.Panel.Get())
+	{
+		URLImpactMarks::TransferSurfaceMarks(*Visual, Motion.bOpening ? nullptr : Motion.DoorMesh.Get());
+		Visual->DestroyComponent();
+	}
 	DoorMotions.RemoveAtSwap(Index);
 }
 

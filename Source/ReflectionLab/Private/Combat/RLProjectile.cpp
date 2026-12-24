@@ -1,4 +1,5 @@
 #include "Combat/RLProjectile.h"
+#include "Combat/RLImpactMarks.h"
 #include "Framework/RLPlaytest.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
@@ -857,6 +858,11 @@ void ARLProjectile::HandleProjectileHit(
 		return;
 	}
 	ProjectileMovement->bShouldBounce = false;
+	if (bIsActive && !bIsFadingOut && !IsExplosive() && !IsGuardProjectile() && !IsRallyProjectile() &&
+		(!ActiveDefinition || ActiveDefinition->Behavior == ERLProjectileBehavior::Normal))
+	{
+		GetWorld()->GetSubsystem<URLImpactMarks>()->AddHit(Hit, IsReflected());
+	}
 	const bool bDoor = OtherComponent && OtherComponent->ComponentHasTag(TEXT("RLChamberDoor"));
 	ContactComponent->ResolveProjectileContact(OtherActor);
 	// Resolve explosive damage first, then skip the remaining fade at a closed door.
@@ -969,6 +975,7 @@ void ARLProjectile::RestartLifetime(float Duration)
 void ARLProjectile::NotifyExplosion(const FVector& Location, float Radius)
 {
 	FeedbackComponent->MarkExplosionPlayed();
+	GetWorld()->GetSubsystem<URLImpactMarks>()->AddBlast(Location, Radius);
 	OnExploded(Location, Radius);
 }
 

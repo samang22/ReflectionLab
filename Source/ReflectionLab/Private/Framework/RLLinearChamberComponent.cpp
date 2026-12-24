@@ -5,6 +5,7 @@
 #include "Enemies/Components/RLMirrorEnemyComponent.h"
 #include "Enemies/Components/RLBossSummonVisualComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Combat/RLImpactMarks.h"
 #include "Combat/RLBreakableWall.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
@@ -385,6 +386,7 @@ bool URLLinearChamberComponent::PrepareRoom(int32 Index, bool bArrivedOnFoot)
 
 void URLLinearChamberComponent::ApplyProjectileBounds(const AActor& Bounds)
 {
+	GetWorld()->GetSubsystem<URLImpactMarks>()->BeginRoom(Bounds.GetLevel());
 	const FVector2D Center(Bounds.GetActorLocation());
 	const FVector2D Extent = FVector2D(Bounds.GetActorScale3D().GetAbs()) * 100.0;
 	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);

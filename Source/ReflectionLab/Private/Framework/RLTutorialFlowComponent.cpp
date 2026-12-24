@@ -2,6 +2,7 @@
 #include "Framework/PlayerController/RLPlayerController.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Combat/RLProjectile.h"
+#include "Combat/RLImpactMarks.h"
 #include "Data/RLVeraDialogue.h"
 #include "Combat/RLBreakableWall.h"
 #include "Enemies/RLEnemyCharacter.h"
@@ -51,6 +52,7 @@ void URLTutorialFlowComponent::EnterRoom(ARLGameModeBase& Mode)
 	auto* Enemy = Mode.GetTutorialEnemy();
 	AActor* Anchor = TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainShooter%d"), Room));
 	if (!Enemy || !Anchor) { return; }
+	GetWorld()->GetSubsystem<URLImpactMarks>()->BeginRoom(Entry->GetLevel());
 	Doors.Set(TrainingMarker(GetWorld(), FString::Printf(TEXT("TrainIn%d"), Room)), false, true);
 	if (Room == 4)
 	{

@@ -70,6 +70,9 @@ public:
 	ARLGameModeBase();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
+	TObjectPtr<class UMaterialInterface> ImpactMarkMaterial;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
 	TObjectPtr<class UMaterialInterface> ShockwaveMaterial;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
