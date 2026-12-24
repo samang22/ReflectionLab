@@ -130,7 +130,7 @@ void URLPlayerHealthWidget::BuildWidgetTree()
 		UHorizontalBox::StaticClass(),
 		TEXT("HealthContainer"));
 	UCanvasPanelSlot* HealthSlot = RootCanvas->AddChildToCanvas(HealthContainer);
-	HealthSlot->SetAnchors(FAnchors(0.035f, 0.9f));
+	HealthSlot->SetAnchors(FAnchors(0.035f, 0.84f));
 	HealthSlot->SetAlignment(FVector2D(0.0f, 1.0f));
 	HealthSlot->SetAutoSize(true);
 

@@ -46,7 +46,7 @@ void URLVeraCaption::NativeOnInitialized()
 	Scale->SetStretch(EStretch::ScaleToFit);
 	Scale->SetStretchDirection(EStretchDirection::DownOnly);
 	auto* Position = Canvas->AddChildToCanvas(Scale);
-	Position->SetAnchors(FAnchors(.13f, .84f, .87f, .84f));
+	Position->SetAnchors(FAnchors(.13f, .91f, .87f, .91f));
 	Position->SetAlignment(FVector2D(0.f, .5f));
 	Position->SetOffsets(FMargin(0, 0, 0, 150));
 	auto* Panel = WidgetTree->ConstructWidget<UBorder>();
