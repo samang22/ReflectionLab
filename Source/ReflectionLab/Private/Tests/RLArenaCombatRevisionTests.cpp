@@ -30,6 +30,7 @@
 #include "Data/RLArenaExperimentDataAsset.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
@@ -645,6 +646,10 @@ bool FRLBreakableWallTest::RunTest(const FString& Parameters)
 			WallLocation + FVector(100, 0, 100), Channel) && Hit.GetActor() == Wall;
 	};
 
+	auto* Cracks = Wall->FindComponentByClass<UInstancedStaticMeshComponent>();
+	if (!TestNotNull(TEXT("Wall cracks"), Cracks)) { return false; }
+	const int32 InitialCount = Cracks->GetInstanceCount();
+	TestTrue(TEXT("Cracks visible before damage"), Cracks->IsVisible() && InitialCount > 0);
 	Strike(Normal, false);
 	Strike(Explosive, false);
 	TestEqual(TEXT("Hostile shots cannot damage the wall"), Wall->GetRemainingHealth(), 10);
@@ -659,6 +664,10 @@ bool FRLBreakableWallTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Tenth normal shot breaks it"), Wall->GetRemainingHealth(), 0);
 	TestFalse(TEXT("Destroyed wall no longer blocks pawns"), Blocks(ECC_Pawn));
 	TestFalse(TEXT("Destroyed wall no longer blocks projectiles"), Blocks(ECC_WorldDynamic));
+	TestFalse(TEXT("No floating cracks"), Cracks->IsVisible());
+	Wall->RestoreHealth();
+	TestTrue(TEXT("Reset restores initial cracks"), Cracks->IsVisible() && Cracks->GetInstanceCount() == InitialCount);
+	Wall->HitByExplosion(WallLocation);
 
 	Wall = World->SpawnActor<ARLBreakableWall>(WallLocation, FRotator::ZeroRotator);
 	if (!TestNotNull(TEXT("Fresh wall"), Wall)) { return false; }

@@ -39,9 +39,62 @@ ARLBreakableWall::ARLBreakableWall()
 }
 
 void ARLBreakableWall::BeginPlay()
+namespace
+{
+	// Lay out fractures on the stretched cube, but keep their stroke widths in cm.
+	void BuildWallCracks(UInstancedStaticMeshComponent& Cracks, const UStaticMeshComponent& Wall)
+	{
+		const FVector Scale = Wall.GetComponentScale();
+		Cracks.SetRelativeScale3D(FTransform::GetSafeScaleReciprocal(Scale));
+		const FVector Half = Scale.GetAbs() * 50.;
+		TArray<FTransform> Lines;
+		auto Stroke = [&Lines](double Width, std::initializer_list<FVector> Points)
+		{
+			FVector From = *Points.begin();
+			for (auto It = Points.begin() + 1; It != Points.end(); ++It)
+			{
+				const FVector Delta = *It - From;
+				Lines.Emplace(FQuat::FindBetweenNormals(FVector::ForwardVector, Delta.GetSafeNormal()),
+					(From + *It) * .5, FVector(Delta.Size() + Width * .55, Width, Width) / 100.);
+				From = *It;
+				Width *= .91;
+			}
+		};
+		const auto Top = [Half](double X, double Y) { return FVector(X * Half.X, Y * Half.Y, Half.Z - .6); };
+		Stroke(8, {Top(-1,-.77), Top(.22,-.65), Top(-.46,-.57), Top(.48,-.38), Top(1,-.4)});
+		Stroke(5, {Top(-.46,-.57), Top(-.22,-.46), Top(-1,-.32)});
+		Stroke(9, {Top(1,-.24), Top(-.16,-.11), Top(.34,-.04), Top(-.36,.12), Top(-1,.09)});
+		Stroke(5, {Top(-.16,-.11), Top(-.7,-.16), Top(-1,-.13)});
+		Stroke(6, {Top(-.36,.12), Top(.18,.21), Top(.06,.27), Top(1,.33)});
+		Stroke(8, {Top(-1,.44), Top(.44,.57), Top(-.22,.63), Top(.54,.76), Top(1,.74)});
+		Stroke(5, {Top(-.22,.63), Top(-.8,.79), Top(-.66,.89)});
+		for (double Side : {-1., 1.})
+		{
+			const auto Face = [Half, Side](double Y, double Z) { return FVector(Side * (Half.X - .6), Y * Half.Y, Z * Half.Z); };
+			const double Y0 = Side < 0 ? .09 : .33;
+			Stroke(8, {Face(Y0,1), Face(Y0-.12,.56), Face(Y0-.06,.43), Face(Y0-.2,-.23), Face(Y0-.16,-.75)});
+			Stroke(5, {Face(Y0-.12,.56), Face(Y0-.27,.42), Face(Y0-.32,.21)});
+			const double Y1 = Side < 0 ? -.77 : -.4;
+			Stroke(6, {Face(Y1,1), Face(Y1+.14,.47), Face(Y1+.1,.17)});
+		}
+		Stroke(6, {Top(.48,-.38), Top(.09,-.29), Top(.46,-.21), Top(-.16,-.11)});
+		Stroke(6, {Top(.06,.27), Top(-.38,.4), Top(.44,.57)});
+		Stroke(5, {Top(.54,.76), Top(.08,.85), Top(.19,1)});
+		Cracks.ClearInstances();
+		Cracks.AddInstances(Lines, false, false, false);
+		Cracks.SetVisibility(true);
+	}
+}
+
 {
 	Super::BeginPlay();
 	// Child actors can be instantiated from an archetype before component instance data is initialized.
+	if (GetCollisionComponent() == WallMesh)
+	{
+		BuildWallCracks(*DamageCracks, *WallMesh);
+		return;
+	}
+	// Boss parts have their own collision and retain the original half-health overlay.
 	DamageCracks->ClearInstances();
 	const auto AddCrack = [this](const FVector& Start, const FVector& End)
 	{
@@ -85,7 +138,8 @@ UPrimitiveComponent* ARLBreakableWall::GetCollisionComponent() const
 void ARLBreakableWall::RestoreHealth()
 {
 	RemainingHealth = GetMaxHealth();
-	DamageCracks->SetVisibility(false);
+	MissedBombs = 0;
+	DamageCracks->SetVisibility(GetCollisionComponent() == WallMesh);
 	WallMesh->SetVisibility(true);
 	GetCollisionComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 }
@@ -98,7 +152,7 @@ void ARLBreakableWall::ApplyHit(int32 Damage, const FVector& HitLocation)
 	const bool bBroken = RemainingHealth == 0;
 	const FVector DebrisLocation = bBroken
 		? WallMesh->Bounds.Origin : WallMesh->Bounds.GetBox().GetClosestPointTo(HitLocation);
-	DamageCracks->SetVisibility(!bBroken && RemainingHealth <= GetMaxHealth() / 2);
+	DamageCracks->SetVisibility(!bBroken && (GetCollisionComponent() == WallMesh || RemainingHealth <= GetMaxHealth() / 2));
 	if (bBroken)
 	{
 		GetCollisionComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
