@@ -14,6 +14,7 @@
 #include "Data/RLEnemyCombatRow.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Framework/RLLinearChamberComponent.h"
 #include "Enemies/Components/RLRallyFocusComponent.h"
 #include "Enemies/Components/RLProjectileEvasionComponent.h"
 #include "Enemies/RLOverloadRallyBoss.h"
@@ -594,8 +595,19 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Returning the counter breaks the barrier"), Archer->IsShieldEmitterActive());
 		if (Ball->IsPoolActive()) { Ball->ReturnToPool(); }
 		Marker->Tags[0] = TEXT("RL.Bomber");
-		Role->Configure(nullptr, Marker, 0, NormalDefinition, nullptr);
+		auto* Bomb = NewObject<URLProjectileDefinitionDataAsset>();
+		Bomb->Behavior = ERLProjectileBehavior::Explosive;
+		Bomb->ProjectileSpeed = 400.f;
+		Bomb->ExplosiveSpeedMultiplier = .5f;
+		TStrongObjectPtr<URLLinearChamberComponent> Room(NewObject<URLLinearChamberComponent>(Archer));
+		Role->Configure(Room.Get(), Marker, 0, Bomb, nullptr);
 		TestFalse(TEXT("Bomber has a dedicated attack"), Role->IsRegularShooter());
+		for (int32 Step = 0; Step < 50 && !FindCounter(); ++Step) { Advance(1); }
+		auto* Shot = FindCounter();
+		if (!TestNotNull(TEXT("Bomber fires"), Shot)) { return false; }
+		TestTrue(TEXT("Bomber uses full explosive speed"), Shot->IsExplosive() &&
+			FMath::IsNearlyEqual(Shot->GetTravelSpeed(), 400.f, .1f));
+		Shot->ReturnToPool();
 		Marker->Destroy();
 		EnemyPool->ReleaseEnemy(Archer);
 	}

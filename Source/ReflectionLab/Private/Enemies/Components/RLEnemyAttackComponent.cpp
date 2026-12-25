@@ -824,11 +824,11 @@ void URLEnemyAttackComponent::SetTutorialCombatControlled(bool bControlled)
 	}
 }
 
-bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride)
+bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride, URLProjectileDefinitionDataAsset* Definition)
 {
 	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	return Enemy && Enemy->IsPoolActive() && !Enemy->IsSpawning() && bTutorialCombatControlled &&
-		SpawnProjectile(DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, SpeedOverride);
+		SpawnProjectile(Definition ? Definition : DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, SpeedOverride);
 }
 
 bool URLEnemyAttackComponent::FireTutorialProjectile(

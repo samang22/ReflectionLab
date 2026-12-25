@@ -130,9 +130,11 @@ void URLAssaultEnemyComponent::Act()
 	if (Paint) { Paint->SetScalarParameterValue(TEXT("EmissiveIntensity"), bWarning ? 6.f : 1.25f); }
 	Light->SetIntensity(bWarning ? 6500.f : 650.f);
 	if (bWarning) { Schedule(0.6f); return; }
-	if (Enemy->FireTutorialProjectile(Bomb))
+	// Bombers launch at the definition speed, bypassing the shared explosive slowdown.
+	auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>();
+	if (Bomb && Attack->FireControlledShot(Bomb->ProjectileSpeed, Bomb))
 	{
-		if (bRing && ++Shots % 3 == 0) { Enemy->FindComponentByClass<URLEnemyAttackComponent>()->FireStandaloneRing(); }
+		if (bRing && ++Shots % 3 == 0) { Attack->FireStandaloneRing(); }
 		Enemy->FindComponentByClass<URLEnemyMovementComponent>()->BeginReposition(0.85f);
 	}
 	Schedule(1.9f);

@@ -63,7 +63,7 @@ public:
 	void SetExperimentAttackAllowed(bool bAllowed, bool bResume = true);
 	bool IsExperimentAttackAllowed() const { return bExperimentAttackAllowed; }
 	void Fire();
-	bool FireControlledShot(float SpeedOverride = 0.f);
+	bool FireControlledShot(float SpeedOverride = 0.f, URLProjectileDefinitionDataAsset* Definition = nullptr);
 	void SetAimMirror(ARLProjectileMirrorWall* Mirror);
 	void PlayLaunchSound(const URLProjectileDefinitionDataAsset* Definition, const FVector& Location) const;
 	void SetTutorialCombatControlled(bool bControlled);

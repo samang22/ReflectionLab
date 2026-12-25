@@ -15,7 +15,7 @@
 
 | 방 | 익힐 행동 | 구현과 회귀 시나리오 |
 |---|---|---|
-| R01_Explosion | 폭발탄으로 부위 파괴 후 그로기 때 근접 공격 | [SetupExplosiveBoss](../Source/ReflectionLab/Private/Framework/RLLinearChamberExplosiveBoss.cpp)에서 파츠와 레이저 레인을 연결한다. 피해 기회를 놓친 경우에도 파츠 복구 후 재공략 가능한지 확인 |
+| R01_Explosion | 일반 폭발병은 폭발탄 기본 속도(400 cm/s)로 발사한다. 보스전은 폭발탄으로 부위 파괴 후 그로기 때 근접 공격 | [SetupExplosiveBoss](../Source/ReflectionLab/Private/Framework/RLLinearChamberExplosiveBoss.cpp)에서 파츠와 레이저 레인을 연결한다. 피해 기회를 놓친 경우에도 파츠 복구 후 재공략 가능한지 확인 |
 | R02_Reflection | 방패 방향을 유도하고 벽에 튕겨 우회 | [방패 보스](../Source/ReflectionLab/Private/Enemies/RLDirectionalShieldBoss.cpp)와 [방 제어](../Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp)의 ReleaseOccupiedMirror를 함께 추적한다. 일반 탈환 누적, 정밀 도탄 예외, 그로기 종료 뒤 배리어 복귀를 구분 |
 | R03_OverloadRally | 빨라지는 공을 짧게 패리해 랠리 유지 | [일반전](../Source/ReflectionLab/Private/Enemies/Components/RLChamberPracticeComponent.cpp)의 StartRallyGroup과 OnDefeated, [보스](../Source/ReflectionLab/Private/Enemies/RLOverloadRallyBoss.cpp)를 구분한다. 후계자가 생긴 뒤 사수가 경로를 가려도 랠리가 지속되어야 한다. 보스는 별도로 검사 |
 | R04_TwinCores | 한쪽의 탄을 다른 쪽으로 반사 | [쌍둥이](../Source/ReflectionLab/Private/Enemies/RLCrossReturnBoss.cpp)의 TryHandleReflectedProjectile에서 상대가 발사한 유효탄만 피해를 준다. 자기 탄, 폭발 예외, 주 개체의 체력 처리와 동시 퇴장 확인 |

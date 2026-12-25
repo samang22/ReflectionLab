@@ -695,18 +695,8 @@ void URLRunStatusWidget::UpdateExplosiveWarning(float DeltaTime)
 			continue;
 		}
 
-		const FVector ToPlayer = PlayerPawn->GetActorLocation() - Projectile->GetActorLocation();
-		const float Distance = ToPlayer.Size();
-		if (Distance > ExplosiveWarningDistance)
-		{
-			continue;
-		}
-
-		const FVector Velocity = Projectile->GetVelocity();
-		const bool bInsideBlastRadius = Distance <= Projectile->GetExplosionRadius();
-		const bool bApproachingPlayer = !Velocity.IsNearlyZero() &&
-			FVector::DotProduct(Velocity.GetSafeNormal(), ToPlayer.GetSafeNormal()) > 0.25f;
-		if (!bInsideBlastRadius && !bApproachingPlayer)
+		const float Distance = FVector::Distance(PlayerPawn->GetActorLocation(), Projectile->GetActorLocation());
+		if (Distance > ExplosiveWarningDistance || Distance > Projectile->GetExplosionRadius())
 		{
 			continue;
 		}
@@ -728,19 +718,9 @@ void URLRunStatusWidget::UpdateExplosiveWarning(float DeltaTime)
 		return;
 	}
 
-	const bool bInsideBlastRadius =
-		MostUrgentDistance <= MostUrgentProjectile->GetExplosionRadius();
 	const FNumberFormattingOptions OneDecimal = FNumberFormattingOptions().SetMinimumFractionalDigits(1).SetMaximumFractionalDigits(1);
 	const FText Fuse = FText::AsNumber(MostUrgentFuse, &OneDecimal);
-	if (bInsideBlastRadius)
-	{
-		ExplosiveWarningText->SetText(FText::Format(LOCTEXT("BlastDanger", "BLAST DANGER  {0}s"), Fuse));
-	}
-	else
-	{
-		ExplosiveWarningText->SetText(FText::Format(LOCTEXT("ExplosiveIncoming", "EXPLOSIVE INCOMING  {0}s  {1}m"),
-			Fuse, FText::AsNumber(MostUrgentDistance / 100.0f, &OneDecimal)));
-	}
+	ExplosiveWarningText->SetText(FText::Format(LOCTEXT("BlastDanger", "BLAST DANGER  {0}s"), Fuse));
 	const float Pulse = 0.72f +
 		0.28f * FMath::Sin(World->GetTimeSeconds() * 12.0f);
 	ExplosiveWarningText->SetRenderOpacity(Pulse);
