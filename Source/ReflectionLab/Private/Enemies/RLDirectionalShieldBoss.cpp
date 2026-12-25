@@ -1,4 +1,5 @@
 #include "Enemies/RLDirectionalShieldBoss.h"
+#include "Framework/RLCampaignVera.h"
 #include "Framework/RLPlaytest.h"
 
 #include "Combat/RLProjectile.h"
@@ -145,6 +146,7 @@ bool ARLDirectionalShieldBoss::TryAbsorbReflectedProjectile(const FVector& Incom
 		OnBankHit.ExecuteIfBound(bDouble);
 		if (bStaggered)
 		{
+			if (Banks == 2) { URLCampaignVera::Cue(this, TEXT("R02Double")); }
 			FRLPlaytest::Event(this, bDouble ? TEXT("stagger_double_bank") : TEXT("stagger_bank"));
 		}
 	}
@@ -379,6 +381,7 @@ bool ARLDirectionalShieldBoss::BeginShieldThrow()
 	SetPlateTint(FLinearColor(2.f, 0.42f, 0.06f));
 	ThrowTime = 0.f;
 	bThrowContact = false;
+	bPlateParried = false;
 	SetTutorialCombatControlled(true);
 	SetTutorialMovementLocked(true);
 	EnemyMovementComponent->SetFacingLocked(true);
@@ -435,6 +438,7 @@ FVector ARLDirectionalShieldBoss::GetPlateLocation() const
 void ARLDirectionalShieldBoss::ParryPlate(const FVector& Direction, bool bHold)
 {
 	if (!CanParryPlate()) { return; }
+	bPlateParried = true;
 	ThrowDirection = Direction.GetSafeNormal2D();
 	ThrowPhase = EThrowPhase::Held;
 	SetPlateTint(FLinearColor(0.03f, 2.f, 2.5f));
@@ -627,6 +631,7 @@ void ARLDirectionalShieldBoss::UpdateShieldThrow(float DeltaSeconds)
 	}
 	if (bReturning && End.Equals(Home, 1.))
 	{
+		if (!bPlateParried) { URLCampaignVera::Cue(this, TEXT("R02Shield")); }
 		CancelShieldThrow();
 		ResumeMirrorAttacks();
 	}

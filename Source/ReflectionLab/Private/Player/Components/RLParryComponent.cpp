@@ -1,5 +1,6 @@
 #include "Player/Components/RLParryComponent.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLCampaignVera.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Animation/AnimMontage.h"
@@ -9,6 +10,7 @@
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Data/RLPlayerStatsDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
 #include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
@@ -591,10 +593,14 @@ bool URLParryComponent::TryParryProjectile(
 
 	const FVector Incoming = Projectile->IsBossRallyShot() ? Projectile->GetVelocity().GetSafeNormal2D() : FVector::ZeroVector;
 	const float IncomingExplosiveSpeed = bExplosive ? Projectile->GetTravelSpeed() : 0.0f;
+	const auto* Shooter = Cast<ARLEnemyCharacter>(Projectile->GetOwner());
+	const auto* Attack = Shooter ? Shooter->FindComponentByClass<URLEnemyAttackComponent>() : nullptr;
+	const bool bBatCounter = Attack && Attack->IsBatCounter(*Projectile);
 	if (!Projectile->Reflect(GetOwner(), CastChecked<ACharacter>(GetOwner()), SplitDirections[0], ReflectionParams))
 	{
 		return false;
 	}
+	if (bBatCounter) { URLCampaignVera::Cue(this, TEXT("R01Reply")); }
 	SpawnAdditionalReflectedProjectiles(Projectile, SplitDirections, ReflectionParams, IncomingExplosiveSpeed);
 	HoldReturn(Projectile, SplitDirections[0], Incoming);
 	bOutPerfectParry = bPerfectParry;

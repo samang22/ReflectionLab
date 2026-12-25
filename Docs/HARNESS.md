@@ -62,6 +62,10 @@ Saved/Lab/Runs/실행ID 아래 **frame*.png**, **session.json**, **PIE.log**를 
 | 애니메이션·VFX | -Swing, -Seconds, 동일 구도 녹화 | 경계 시점, 가독성, 효과음 |
 | UI | ReflectionLab.Localization. 및 -UI | 한국어·영어, 해상도, 일시정지와 복귀 |
 
+### 본편 방송 확인
+
+R01_Explosion, R02_Reflection, R03_OverloadRally 맵을 각각 독립 에디터에서 열고 `-unattended -AudioMixer -ExecCmds="Automation RunTests RLEditor.CampaignVera;Quit"`로 실행한다. Start From Boss를 끄고 오디오 장치를 활성화한다. 다른 맵은 건너뛰므로 로그에서 `VERA campaign:` 행 두 개도 확인한다. 도입 방송 종료 후 첫 웨이브를 디버그 클리어해 다음 방송과 자막 위젯을 검사한다. 보스 공략과 실제 음질은 별도 확인한다.
+
 ## 실시간 조정
 
 플레이 중 게임 뷰포트에서 **F2**를 누른다. 패널을 닫아도 배율은 유지된다. 싱글플레이 PIE와 Development 게임에서 로컬 권한을 가진 첫 컨트롤러만 사용한다. Shipping에서 코드와 단축키를 제외한다. 게임 입력이 허용되는 동안만 표시하며 피격 회복 중에는 수치 적용을 막는다.

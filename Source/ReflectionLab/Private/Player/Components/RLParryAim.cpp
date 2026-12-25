@@ -9,6 +9,7 @@
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
 #include "Framework/GameMode/RLGameModeBase.h"
+#include "Framework/RLCampaignVera.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/Components/RLParryFeedbackComponent.h"
@@ -76,6 +77,7 @@ bool URLParryComponent::UpdateOverloadHold(bool bReleasing)
 		FeedbackComponent->RestoreTimeDilation();
 		FeedbackComponent->PlayOverloadBurst(Contact);
 		FinishAim(false);
+		URLCampaignVera::Cue(this, TEXT("R03Hold"));
 		SetComponentTickEnabled(true);
 		return true;
 	}

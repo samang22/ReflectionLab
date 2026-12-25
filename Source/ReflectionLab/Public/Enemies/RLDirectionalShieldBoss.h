@@ -67,6 +67,7 @@ private:
 	static constexpr float LeadShotSpeed = 1600.f;
 	static constexpr float LeadShotInterval = 0.24f;
 	bool bThrowContact = false;
+	bool bPlateParried = false;
 	int32 PlateBanks = 0;
 	static constexpr int32 MaxPlateBanks = 2;
 	bool BeginShieldThrow();

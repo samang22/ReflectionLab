@@ -66,6 +66,7 @@ void URLEnemyAttackComponent::ClearOvercharge()
 void URLEnemyAttackComponent::ResetPoolState()
 {
 	bBatCounterEnabled = false;
+	BatCounterShot.Reset();
 	NextBatCounterTime = 0.;
 	ClearOvercharge();
 	CrossfireRoom.Reset();
@@ -294,6 +295,11 @@ bool URLEnemyAttackComponent::CanProvokeBatCounter() const
 		!Enemy->FindComponentByClass<URLChamberPracticeComponent>() &&
 		(!Assault || Assault->IsRegularShooter()) &&
 		!Enemy->FindComponentByClass<URLMirrorEnemyComponent>();
+}
+
+bool URLEnemyAttackComponent::IsBatCounter(const ARLProjectile& Projectile) const
+{
+	return BatCounterShot.Get() == &Projectile && BatCounterSerial == Projectile.GetLaunchSerial();
 }
 
 bool URLEnemyAttackComponent::ProvokeBatCounter()
@@ -742,6 +748,11 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		if (Projectile)
 		{
 			Projectile->InitializeFromDefinition(ProjectileDefinition, TargetPawn);
+			if (bBatCounterPending)
+			{
+				BatCounterShot = Projectile;
+				BatCounterSerial = Projectile->GetLaunchSerial();
+			}
 			if (bOvercharged && Projectile->IsPoolActive() && ProjectileDefinition->Behavior == ERLProjectileBehavior::Normal)
 			{
 				Projectile->Overcharge();

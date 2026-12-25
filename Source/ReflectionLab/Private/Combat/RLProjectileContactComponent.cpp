@@ -1,4 +1,5 @@
 #include "Combat/RLProjectileContactComponent.h"
+#include "Framework/RLCampaignVera.h"
 
 #include "Combat/RLBreakableWall.h"
 #include "Enemies/RLExplosiveBossPart.h"
@@ -177,12 +178,18 @@ float URLProjectileContactComponent::ApplyDamageToActor(AActor* TargetActor, flo
 	{
 		if (auto* Player = Cast<ARLPlayerCharacter>(TargetActor)) { Player->TryRewardPerfectDodge(RequestedDamage); }
 	}
+	// Damage can synchronously return the shot to its pool.
+	const auto* ReclaimedTarget = Projectile->WasTakenByBossMirror() ? Cast<ARLPlayerCharacter>(TargetActor) : nullptr;
 	const float AppliedDamage = UGameplayStatics::ApplyDamage(
 		TargetActor,
 		FMath::Max(0.0f, RequestedDamage),
 		Projectile->GetInstigatorController(),
 		Projectile,
 		UDamageType::StaticClass());
+	if (ReclaimedTarget && AppliedDamage > 0.f && ReclaimedTarget->IsDead())
+	{
+		URLCampaignVera::Cue(this, TEXT("R02Retry"));
+	}
 	if (Projectile->IsReflected() && Projectile->GetRallyComponent()->IsRallyProjectile())
 	{
 		// Keep the actual contact actor: a wall/floor hit can look like an enemy

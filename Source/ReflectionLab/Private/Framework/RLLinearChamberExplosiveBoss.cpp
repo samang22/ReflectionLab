@@ -1,5 +1,6 @@
 #include "Framework/RLLinearChamberComponent.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLCampaignVera.h"
 
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectile.h"
@@ -47,6 +48,8 @@ void URLLinearChamberComponent::SetupExplosiveBoss()
 	// Pool activation can turn the enemy toward the player before the encounter is configured.
 	Boss->SetActorRotation(GetSpawnTransform(TEXT("BossSpawnPoint")).GetRotation());
 
+	bFirstPartBroken = false;
+	MissedRepairIndex = INDEX_NONE;
 	NextExplosiveVolley = FirstBombDelay;
 	SpecialIndex = 0;
 	LastSpecialPhase = 0;
@@ -94,6 +97,12 @@ void URLLinearChamberComponent::HandleExplosivePartBroken(ARLExplosiveBossPart* 
 	CancelSpecial();
 	CoreStateEndTime = Elapsed + CoreExposureDuration;
 	SetExplosiveBossExposed(true);
+	if (Part && !bFirstPartBroken)
+	{
+		bFirstPartBroken = true;
+		MissedRepairIndex = PendingLaserIndex;
+		URLCampaignVera::Cue(this, TEXT("R01Stagger"));
+	}
 	WarningPart.Reset();
 	if (Cue) { Cue->SetActorHiddenInGame(true); }
 }
@@ -110,6 +119,11 @@ void URLLinearChamberComponent::BeginCoreRecovery(float StartTime)
 {
 	if (!IsExplosiveBossExposed()) { return; }
 	CoreState = ECoreState::Recovering;
+	if (LaserLanes.IsValid() && PendingLaserIndex != INDEX_NONE &&
+		!PartRepairTimes.ContainsByPredicate([](float Deadline) { return Deadline > 0.f; }))
+	{
+		URLCampaignVera::Cue(this, TEXT("R01Laser"));
+	}
 	ExplosiveBossDamageRemaining = 0.f;
 	CoreStateEndTime = StartTime + CoreRecoveryDuration;
 	if (auto* Boss = ActiveBoss.Get())
@@ -192,6 +206,11 @@ void URLLinearChamberComponent::UpdatePartRepairs(const APawn& Player)
 
 		if (LaserLanes.IsValid()) { LaserLanes->RemoveEmitter(Index); }
 		Part->RestoreHealth();
+		if (Index == MissedRepairIndex)
+		{
+			MissedRepairIndex = INDEX_NONE;
+			URLCampaignVera::Cue(this, TEXT("R01Repair"));
+		}
 		Deadline = 0.f;
 		if (bExplosiveFinal)
 		{
@@ -215,6 +234,7 @@ bool URLLinearChamberComponent::TryStrikeExplosiveBoss(APawn* Player, FHitResult
 	const float Before = Boss->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth();
 	const float AppliedDamage = Boss->TakeBatHit(FMath::Min(BatStrikeDamage, ExplosiveBossDamageRemaining), Player);
 	if (AppliedDamage <= 0.0f) { return false; }
+	if (PendingLaserIndex == MissedRepairIndex) { MissedRepairIndex = INDEX_NONE; }
 	FRLPlaytest::Event(this, TEXT("stagger_damage"), FMath::Min(Before, AppliedDamage));
 	if (auto* FX = Boss->FindComponentByClass<URLExplosiveBossPresentationComponent>()) { FX->KickCore(); }
 	if (OutHit) { *OutHit = Hit; }

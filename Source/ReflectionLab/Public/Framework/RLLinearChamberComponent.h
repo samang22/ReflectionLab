@@ -54,6 +54,7 @@ public:
 		TArray<FRLChamberApproachSpawn>& OutSpawns) const;
 	void SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
 	void PrepareBankRoom(TArray<FRLChamberApproachSpawn>& Spawns);
+	void ObserveBankAttempt(const FGuid& Attempt, const ARLProjectile& Shot, APawn* Target, APawn* BlockingGuard);
 	void ConfigureBankEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker, URLProjectileDefinitionDataAsset* Shot, int32 ReserveIndex = INDEX_NONE);
 	void SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns);
 	bool AwaitReinforcements(const FRLChamberApproachDefinition& Approach, int32 Alive,
@@ -64,6 +65,8 @@ public:
 	UMaterialInterface* GetChargeMaterial() const { return ChargeMaterial.Get(); }
 	void UpdateMirrorPressure(int32 Alive);
 	void TrackApproachEnemies(TConstArrayView<ARLEnemyCharacter*> Enemies);
+	TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> GetApproachEnemies() const { return ApproachEnemies; }
+	TWeakObjectPtr<class ARLBreakableWall> VeraWall;
 	bool HasIntactApproachBarrier(const FRLChamberApproachDefinition& Approach) const;
 	bool HasDeployableMirrors() const { return !ChamberMirrors.IsEmpty(); }
 	void OpenApproachRoute(const FRLChamberApproachDefinition& Approach, bool bNextIsBoss);
@@ -164,6 +167,9 @@ private:
 	TArray<FCrossfireAttack> CrossfireAttacks;
 	double NextCrossfireStart = 0.;
 	int32 BankStage = 0;
+	FGuid LastBankAttempt;
+	TWeakObjectPtr<APawn> LastBlockingGuard;
+	int32 MissedBanks = 0;
 	int32 BankSniperIndex = 0;
 	UPROPERTY(Transient) TObjectPtr<class URLBossSummonVisualComponent> SpawnWarnings;
 	UPROPERTY(EditDefaultsOnly, Category="Approach") TObjectPtr<UMaterialInterface> WarningMaterial;
@@ -229,6 +235,8 @@ private:
 	int32 PendingLaserIndex = INDEX_NONE;
 	TArray<float> PartRepairTimes;
 	bool bExplosiveFinal = false;
+	int32 MissedRepairIndex = INDEX_NONE;
+	bool bFirstPartBroken = false;
 	TWeakObjectPtr<ARLExplosiveBossPart> WarningPart;
 	float CoreStateEndTime = 0.0f;
 	float ExplosiveBossDamageRemaining = 0.0f;

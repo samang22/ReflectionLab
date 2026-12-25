@@ -1,0 +1,280 @@
+#include "Framework/RLCampaignVera.h"
+#include "RLVeraDeath.h"
+#include "RLVeraVictory.h"
+#include "Data/RLVeraDialogue.h"
+#include "Enemies/Components/RLRallyFocusComponent.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Framework/GameMode/RLGameModeBase.h"
+#include "Framework/RLGameInstance.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/Components/RLHealthComponent.h"
+#include "Player/RLPlayerCharacter.h"
+#include "UI/RLVeraCaption.h"
+#include "TimerManager.h"
+
+void URLCampaignVera::Cue(const UObject* Context, FName Row)
+{
+	UWorld* World = Context ? Context->GetWorld() : nullptr;
+	auto* Mode = World ? World->GetAuthGameMode<ARLGameModeBase>() : nullptr;
+	if (Mode && Mode->CampaignDialogue && (Mode->GetRunState() == ERLRunState::PlayingRound || Row == TEXT("R02Retry")))
+	{
+		if (auto* Vera = Mode->FindComponentByClass<URLCampaignVera>()) { Vera->Receive(Row); }
+	}
+}
+
+void URLCampaignVera::EnterRound(int32 Number, bool bBossStart)
+{
+	ClearPending();
+	if (Number <= Round)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(VictoryTimer);
+		bExitWaiting = false;
+	}
+	bFighting = false;
+	bBossFight = false;
+	bReaction = false;
+	if (Round != Number)
+	{
+		LastBossDeathLine = NAME_None;
+		RoundDeaths = BossDeaths = BlastDeaths = 0;
+		PreviousRemaining = MAX_flt;
+	}
+	Round = Number;
+	if (bBossStart) { return; }
+	switch (Round)
+	{
+	case 1: Say(TEXT("R01Intake"), 2.f); break;
+	case 2: Say(TEXT("R02Entry"), 2.f); break;
+	case 3: Say(TEXT("R03Entry"), 2.f); break;
+	}
+}
+
+void URLCampaignVera::BeginWave(int32 Index, bool bBoss)
+{
+	if (Round < 1 || Round > 5) { return; }
+	WaveStart = GetWorld()->GetTimeSeconds();
+	bFighting = true;
+	bReaction = bFloor = bHit = false;
+	QuietSince = -1.;
+	bBossFight = bBoss;
+	if (bBoss)
+	{
+		if (auto* Player = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+		{
+			PreviousPlayerHealth = Player->GetCurrentHealth();
+			Player->OnHealthChanged.AddUniqueDynamic(this, &ThisClass::TrackBossHealth);
+		}
+		if (BossDeaths > 0)
+		{
+			if (Round == 1 && BlastDeaths >= 2 && bBlastDeath) { Say(TEXT("R01Retry")); }
+			if (Round == 2 && bMirrorDeath) { Say(TEXT("R02Retry")); }
+			if (Round == 3 && bLateDeath) { Say(TEXT("R03RetryLate")); }
+			else if (Round == 3 && bImproving) { Say(TEXT("R03Retry")); }
+		}
+		bBlastDeath = bMirrorDeath = bLateDeath = false;
+		FinalFail = -100.;
+	}
+	else if (Round == 3 && Index == 2) { Say(TEXT("R03Succession")); }
+}
+
+bool URLCampaignVera::IsDueling() const
+{
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const auto* Focus = Player ? Player->FindComponentByClass<URLRallyFocusComponent>() : nullptr;
+	return Focus && Focus->IsDueling();
+}
+
+void URLCampaignVera::TrackBossHealth(float Health, float MaxHealth)
+{
+	if (!bBossFight || !bFighting) { return; }
+	bHit |= Health < PreviousPlayerHealth;
+	PreviousPlayerHealth = Health;
+}
+
+void URLCampaignVera::Update(ARLGameModeBase& Mode)
+{
+	if (!bFighting || !Mode.CampaignDialogue) { return; }
+	if (Round == 1 && !bBossFight && !Heard.Contains(TEXT("R01Knock")) && !Heard.Contains(TEXT("R01Reply")))
+	{
+		CheckKnock(Mode);
+	}
+}
+
+void URLCampaignVera::OpenRoute(int32 Index, bool bNextIsBoss)
+{
+	bFighting = false;
+	if (Round == 1)
+	{
+		if (bNextIsBoss) { Say(TEXT("R01Boss"), 4.f); }
+		else if (!Index) { Say(TEXT("R01Contact"), 5.f); }
+		else if (bFloor && !bReaction) { Say(TEXT("R01Floor")); }
+	}
+	if (Round == 2 && bNextIsBoss)
+	{
+		Say(Heard.Contains(TEXT("R01Contact")) ? TEXT("R02Notice") : TEXT("R02NoticeAlt"), 4.f);
+	}
+	if (Round == 3)
+	{
+		if (bNextIsBoss) { Say(TEXT("R03Boss"), 4.f); }
+		else if (!Index) { Say(TEXT("R03Ring"), 4.f); }
+	}
+}
+
+void URLCampaignVera::PlayerDied(int32 PeakCombo)
+{
+	ClearPending();
+	if (!bFighting) { return; }
+	bFighting = false;
+	bool bClose = false;
+	if (bBossFight)
+	{
+		++BossDeaths;
+		LastBossDeathLine = NAME_None;
+		bLateDeath = GetWorld()->GetTimeSeconds() - FinalFail < 6.;
+		if (auto* Boss = CastChecked<ARLGameModeBase>(GetOwner())->GetChamberBoss())
+		{
+			if (auto* Health = Boss->FindComponentByClass<URLHealthComponent>())
+			{
+				const float Remaining = Health->GetCurrentHealth();
+				bClose = Remaining > 0.f && Remaining <= Health->GetMaxHealth() * .1f;
+				bImproving = BossDeaths >= 2 && Remaining < PreviousRemaining;
+				PreviousRemaining = FMath::Min(PreviousRemaining, Remaining);
+			}
+		}
+	}
+	if (auto* Game = GetWorld()->GetGameInstance<URLGameInstance>())
+	{
+		if (auto* Caption = Game->VeraCaption.Get()) { Caption->RemoveFromParent(); }
+	}
+	const RLVeraDeath::FAttempt Attempt{Round, ++RoundDeaths, bBossFight ? BossDeaths : 0,
+		PeakCombo, GetWorld()->GetTimeSeconds() - WaveStart, bClose};
+	const FName Row = RLVeraDeath::Select(Attempt, RecentDeaths, FMath::FRand());
+	if (!Row.IsNone())
+	{
+		GetWorld()->GetTimerManager().SetTimer(PendingTimer,
+			FTimerDelegate::CreateUObject(this, &ThisClass::PlayDeathLine, Row), .6f, false);
+	}
+}
+
+void URLCampaignVera::PlayDeathLine(FName Row)
+{
+	auto* Mode = CastChecked<ARLGameModeBase>(GetOwner());
+	if (bFighting || (Mode->GetRunState() != ERLRunState::GameOver &&
+		Mode->GetRunState() != ERLRunState::PlayingRound)) { return; }
+	if (URLVeraDialogue::PlayVeraLine(this, Mode->CampaignDialogue.Get(), Row))
+	{
+		if (bBossFight) { LastBossDeathLine = Row; }
+		RecentDeaths.Add(Row);
+		if (RecentDeaths.Num() > 5) { RecentDeaths.RemoveAt(0); }
+		LastLine = GetWorld()->GetTimeSeconds();
+		UE_LOG(LogTemp, Display, TEXT("VERA death: %s"), *Row.ToString());
+	}
+}
+
+void URLCampaignVera::BossDefeated()
+{
+	if (!bBossFight || !bFighting) { return; }
+	bFighting = bBossFight = false;
+	ClearPending();
+	// FinishRound restores health immediately after this callback.
+	const auto* Player = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const bool bClose = Player && Player->GetCurrentHealth() <= .1f * Player->GetMaxHealth();
+	const FName Row = RLVeraVictory::Select(Round, BossDeaths, bHit, bClose, LastBossDeathLine);
+	bExitWaiting = false;
+	GetWorld()->GetTimerManager().SetTimer(VictoryTimer,
+		FTimerDelegate::CreateUObject(this, &ThisClass::PlayVictory, Row), 1.2f, false);
+}
+
+void URLCampaignVera::PlayVictory(FName Row)
+{
+	GetWorld()->GetTimerManager().ClearTimer(VictoryTimer);
+	auto* Mode = CastChecked<ARLGameModeBase>(GetOwner());
+	if (URLVeraDialogue::PlayVeraLine(this, Mode->CampaignDialogue.Get(), Row))
+	{
+		LastLine = GetWorld()->GetTimeSeconds();
+		UE_LOG(LogTemp, Display, TEXT("VERA victory: %s"), *Row.ToString());
+	}
+	if (bExitWaiting)
+	{
+		bExitWaiting = false;
+		ExitOpened();
+	}
+}
+
+void URLCampaignVera::ExitOpened()
+{
+	if (Round == 3)
+	{
+		if (GetWorld()->GetTimerManager().TimerExists(VictoryTimer))
+		{
+			bExitWaiting = true;
+			return;
+		}
+		Say(Heard.Contains(TEXT("R01Contact")) ? TEXT("R03Contact") : TEXT("R03ContactAlt"), 7.f);
+	}
+}
+
+void URLCampaignVera::Receive(FName Row)
+{
+	if (Round < 1 || Round > 3 || !Row.ToString().StartsWith(FString::Printf(TEXT("R%02d"), Round))) { return; }
+	// Death may arrive inside TakeDamage, before the projectile callback returns.
+	if (Row == TEXT("R02Retry")) { bMirrorDeath = bBossFight; return; }
+	if (Row == TEXT("R01Retry"))
+	{
+		if (bBossFight && !bBlastDeath) { ++BlastDeaths; bBlastDeath = true; }
+		return;
+	}
+	if (!bFighting) { return; }
+	if (Row == TEXT("R03RetryLate")) { FinalFail = GetWorld()->GetTimeSeconds(); return; }
+	if (Row == TEXT("R01Floor")) { bFloor = true; return; }
+	if (Row == TEXT("R01Reply") && Heard.Contains(TEXT("R01Knock"))) { return; }
+	if (Row == TEXT("R03Stagger")) { FinalFail = -100.; }
+	// Misplays arrive before the duel releases focus on this frame.
+	const bool bAfterDuel = Row == TEXT("R03Hold") || Row == TEXT("R03Feint");
+	Say(Row, Row == TEXT("R02Sniper") ? 3.f : (bAfterDuel ? 1.5f : 0.f));
+}
+
+void URLCampaignVera::ClearPending()
+{
+	GetWorld()->GetTimerManager().ClearTimer(PendingTimer);
+	Pending = NAME_None;
+}
+
+void URLCampaignVera::TryPending()
+{
+	if (GetWorld()->GetTimeSeconds() >= Expires) { ClearPending(); return; }
+	Say(Pending);
+}
+
+void URLCampaignVera::Say(FName Row, float WaitSeconds)
+{
+	if (Row.IsNone() || Heard.Contains(Row)) { return; }
+	auto* Table = CastChecked<ARLGameModeBase>(GetOwner())->CampaignDialogue.Get();
+	const auto* Line = Table ? Table->FindRow<FRLVeraLine>(Row, TEXT("CampaignVera"), false) : nullptr;
+	if (!Line) { return; }
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bReactionLine = Line->Priority == 10;
+	const bool bUrgent = Row == TEXT("R03Punish") || Row == TEXT("R03Stagger") || Row == TEXT("R01Stagger");
+	if (bReactionLine && (bReaction || !Pending.IsNone() || Now - LastLine < 6.)) { return; }
+	const bool bWaitForFocus = Round == 3 && !bUrgent && IsDueling();
+	auto* Game = GetWorld()->GetGameInstance<URLGameInstance>();
+	if (!Game) { return; }
+	if (!bUrgent && (bWaitForFocus || Game->VeraCaption.IsValid() || Now - LastLine < 2.))
+	{
+		if (WaitSeconds > 0.f && (Pending.IsNone() || Row != TEXT("R03Feint")))
+		{
+			Pending = Row;
+			Expires = Now + WaitSeconds;
+			GetWorld()->GetTimerManager().SetTimer(PendingTimer, this, &ThisClass::TryPending, .2f, true);
+		}
+		return;
+	}
+	if (Pending == Row) { ClearPending(); }
+	if (URLVeraDialogue::PlayVeraLine(this, Table, Row))
+	{
+		Heard.Add(Row);
+		LastLine = Now;
+		bReaction |= bReactionLine;
+		UE_LOG(LogTemp, Display, TEXT("VERA campaign: %s"), *Row.ToString());
+	}
+}

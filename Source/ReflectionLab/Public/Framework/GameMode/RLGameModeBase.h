@@ -69,6 +69,9 @@ class REFLECTIONLAB_API ARLGameModeBase : public AGameModeBase
 public:
 	ARLGameModeBase();
 
+	UPROPERTY(EditDefaultsOnly, Category="VERA")
+	TObjectPtr<class UDataTable> CampaignDialogue;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
 	TObjectPtr<class UMaterialInterface> ImpactMarkMaterial;
 
@@ -277,6 +280,9 @@ protected:
 	FName MainMenuLevelName = TEXT("MainMenu");
 
 private:
+	UPROPERTY(VisibleAnywhere, Category="VERA")
+	TObjectPtr<class URLCampaignVera> CampaignVera;
+
 	UPROPERTY(VisibleAnywhere, Category="Run")
 	TObjectPtr<URLRunStatsComponent> RunStats;
 

@@ -155,6 +155,7 @@ public:
 	void SetAimHeld(bool bHeld);
 	void MarkAimedReturn() { ReflectionState.bAimedReturn = true; }
 	bool WasAimedReturn() const { return ReflectionState.bAimedReturn; }
+	bool WasTakenByBossMirror() const { return bTakenByBossMirror; }
 	void CopyLaunchOrigin(const ARLProjectile& Source);
 	bool WasLaunchedBy(const AActor* Shooter) const;
 	bool GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const;
@@ -258,6 +259,8 @@ private:
 	bool bOvercharged = false;
 	bool bEscortCounter = false;
 	bool bBossRallyShot = false;
+	bool bTakenByBossMirror = false;
+	void ReportBankAttempt(APawn* Target, APawn* BlockingGuard) const;
 	FGuid LastPlayerParryAttempt;
 	UPROPERTY(VisibleAnywhere, Category="Projectile|Components")
 	TObjectPtr<URLProjectileFieldResponseComponent> FieldResponse;

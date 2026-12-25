@@ -17,6 +17,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLEnemySpawner.h"
 #include "Framework/RLTutorialFlowComponent.h"
+#include "Framework/RLCampaignVera.h"
 #include "Combat/RLImpactMarks.h"
 #include "Framework/RLWaveComponent.h"
 #include "Engine/World.h"
@@ -41,6 +42,7 @@
 ARLGameModeBase::ARLGameModeBase()
 {
 	Waves = CreateDefaultSubobject<URLWaveComponent>(TEXT("Waves"));
+	CampaignVera = CreateDefaultSubobject<URLCampaignVera>(TEXT("CampaignVera"));
 	RunStats = CreateDefaultSubobject<URLRunStatsComponent>(TEXT("RunStats"));
 	LinearChamber = CreateDefaultSubobject<URLLinearChamberComponent>(TEXT("LinearChamber"));
 	LinearRunDefinition = TSoftObjectPtr<URLRunDefinitionDataAsset>(FSoftObjectPath(
@@ -419,6 +421,7 @@ void ARLGameModeBase::NotifyPlayerDied()
 	GetWorldTimerManager().ClearTimer(RoundUpdateTimerHandle);
 	GetWorldTimerManager().ClearTimer(IntermissionTimerHandle);
 	GetWorldTimerManager().ClearTimer(CountdownTimerHandle);
+	CampaignVera->PlayerDied(RunStats->GetAttemptPeakCombo());
 	RunStats->EndAttempt(TEXT("death"));
 	Waves->StopEnemySpawners();
 	if (const FRLRoundDefinition* RoundDefinition = GetCurrentRoundDefinition())
@@ -486,6 +489,7 @@ void ARLGameModeBase::DebugWave(bool bClear)
 				return;
 			}
 			LinearChamber->OpenApproachRoute(Stage, Index + 1 == Round.GetChamberApproachCount());
+			CampaignVera->OpenRoute(Index, Index + 1 == Round.GetChamberApproachCount());
 			bWaitingForChamberEntry = true;
 			return;
 		}
@@ -777,6 +781,7 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex, int32 FirstWaveIndex
 		LinearChamber->BeginMirrorDeployment(CountdownDuration);
 	}
 	SetRunState(ERLRunState::Countdown);
+	if (IsLinearCampaign()) { CampaignVera->EnterRound(GetCurrentRoundNumber(), FirstWaveIndex > 0); }
 
 	if (CountdownDuration <= KINDA_SMALL_NUMBER)
 	{
@@ -949,6 +954,7 @@ void ARLGameModeBase::UpdateRound()
 		return;
 	}
 
+	CampaignVera->Update(*this);
 	const int32 Alive = GetRemainingEnemyCount();
 	if (Waves->GetIndex() >= 0 && Waves->GetIndex() < ApproachCount && RoundDefinition->ChamberEncounter == ERLChamberEncounter::Mirror &&
 		RoundDefinition->GetChamberApproach(Waves->GetIndex()).bEnabled)
@@ -986,6 +992,7 @@ void ARLGameModeBase::UpdateRound()
 			return;
 		}
 		LinearChamber->OpenApproachRoute(Approach, Waves->GetIndex() + 1 == ApproachCount);
+		CampaignVera->OpenRoute(ClearedWave, ClearedWave + 1 == ApproachCount);
 		bWaitingForChamberEntry = true;
 		return;
 	}
@@ -1097,6 +1104,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	const int32 RequestedEnemyCount = Layout.bApproach ? ApproachSpawns.Num() :
 		(bTutorialRound ? 1 : FMath::Max(1, WaveDefinition.EnemyCount));
 	ApplyWaveDefinition(WaveDefinition, WaveIndex, RequestedEnemyCount);
+	if (IsLinearCampaign() && !bTutorialRound) { CampaignVera->BeginWave(WaveIndex, !Layout.bApproach); }
 	const FRLWaveDeployment Plan{Layout, *RoundDefinition, WaveDefinition, ApproachSpawns, *LinearChamber, *ArenaExperiment,
 		Experiment, CurrentRoundIndex, WaveIndex, RequestedEnemyCount, IsLinearCampaign()};
 	const auto Result = Waves->Deploy(Plan, TutorialEnemy);
@@ -1127,7 +1135,11 @@ void ARLGameModeBase::FinishRound()
 		SetRunState(ERLRunState::RunCompleted);
 		return;
 	}
-	if (IsLinearCampaign()) { LinearChamber->MarkCleared(); }
+	if (IsLinearCampaign())
+	{
+		CampaignVera->BossDefeated();
+		LinearChamber->MarkCleared();
+	}
 	if (RoundDefinition->bIsTutorial)
 	{
 		if (IsLinearCampaign()) { RoundsCleared = GetCurrentRoundNumber(); }
@@ -1333,6 +1345,7 @@ void ARLGameModeBase::FinishIntermission()
 		}
 		else { ChamberExit->OpenExit(ArenaCenterLocation, Travel.ExitOffset, Travel.ExitHalfWidth); }
 		SetRunState(ERLRunState::AwaitingExit);
+		CampaignVera->ExitOpened();
 		UE_LOG(LogTemp, Display, TEXT("Round %d: awaiting outward chamber exit crossing."), GetCurrentRoundNumber());
 		return;
 	}

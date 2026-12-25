@@ -106,6 +106,8 @@ void ARLOverloadRallyBoss::StepSpecial(APawn& Player, float Now)
 		if (Attack == EAttack::Gravity)
 		{
 			StartGravityView(Player);
+			const auto* Character = Cast<ARLPlayerCharacter>(&Player);
+			PlayerHealthAtGravityStart = Character ? Character->GetCurrentHealth() : 0.f;
 			PatternStep = 1;
 			NextActionTime = Now + .45f;
 			return;

@@ -1,6 +1,7 @@
 #include "Enemies/Components/RLBossChargeComponent.h"
 
 #include "Combat/RLProjectile.h"
+#include "Framework/RLCampaignVera.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -229,6 +230,7 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 		if (bAssaultCharge && !(bMirrorCharge && Mirror) && !bContactAttempted && Hit.IsValidBlockingHit() &&
 			!Cast<APawn>(Hit.GetActor()) && FMath::Abs(Hit.ImpactNormal.Z) < 0.7f)
 		{
+			URLCampaignVera::Cue(this, TEXT("R01Rush"));
 			OnChargerStagger.ExecuteIfBound();
 		}
 	}

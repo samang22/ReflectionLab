@@ -1,5 +1,7 @@
 #include "Combat/RLProjectileExplosionComponent.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLLinearChamberComponent.h"
+#include "Framework/GameMode/RLGameModeBase.h"
 #include "Combat/RLProjectileFeedbackComponent.h"
 #include "Combat/RLBreakableWall.h"
 #include "Enemies/RLExplosiveBossPart.h"
@@ -274,6 +276,15 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 	}
 	SpawnExplosionVisual(ExplosionLocation, BlastRadius);
 	Projectile->NotifyExplosion(ExplosionLocation, BlastRadius);
+	// Check the active objective before the blast. Boss parts also derive from ARLBreakableWall.
+	ARLBreakableWall* Objective = nullptr;
+	if (const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+		Mode && Projectile->IsExplosive() && Mode->CampaignDialogue && Mode->IsLinearCampaign() && Mode->GetCurrentRoundNumber() == 1 && !Mode->GetChamberBoss())
+	{
+		const auto* Room = Mode->FindComponentByClass<URLLinearChamberComponent>();
+		auto* Wall = Room ? Room->VeraWall.Get() : nullptr;
+		if (Wall && Wall->GetRemainingHealth() > 0) { Objective = Wall; }
+	}
 	bool bBossShieldRuptured = false;
 	if (Projectile->IsReflected() && Projectile->IsExplosive())
 	{
@@ -320,6 +331,7 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 			bBossShieldRuptured = bHadShield && IsValid(Boss) && !Boss->IsShieldEmitterActive();
 		}
 	}
+	if (IsValid(Objective)) { Objective->RecordBombResult(); }
 	if (Settings.ExplosionSound)
 	{
 		// Leave room for the shield rupture cue on the blast that exposes the core.

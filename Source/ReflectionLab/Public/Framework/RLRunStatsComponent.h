@@ -15,6 +15,7 @@ class REFLECTIONLAB_API URLRunStatsComponent : public UActorComponent
 public:
 	FRLPlaytest Playtest;
 	void BeginAttempt(int32 Round, int32 Wave, bool bBoss);
+	int32 GetAttemptPeakCombo() const { return AttemptPeakCombo; }
 	void EndAttempt(const TCHAR* Result);
 	void ResetRun();
 	void BindPlayer(ARLPlayerCharacter* Player);
@@ -32,6 +33,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	int32 AttemptPeakCombo = 0;
 	UFUNCTION()
 	void HandleParryChainChanged(int32 Count);
 	UFUNCTION()

@@ -15,6 +15,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "Engine/StaticMesh.h"
 #include "Framework/GameMode/RLGameModeBase.h"
+#include "Framework/RLCampaignVera.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/RLPlayerCharacter.h"
@@ -406,6 +407,11 @@ void URLRallyFocusComponent::UpdateTransfer(FStunnedEnemy& Entry, ARLEnemyCharac
 	if (!Entry.bArrived && Age >= Entry.Arrival)
 	{
 		Entry.bArrived = true;
+		if (!bTransferAnnounced)
+		{
+			bTransferAnnounced = true;
+			URLCampaignVera::Cue(this, TEXT("R03Transfer"));
+		}
 		Enemy.FindComponentByClass<URLEnemyAttackComponent>()->ShowOvercharge();
 		Entry.Halo = MakeRing(End + FVector(0, 0, Enemy.GetSimpleCollisionHalfHeight() + 20.), 48.f, .14f);
 	}

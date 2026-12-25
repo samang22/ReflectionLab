@@ -21,6 +21,7 @@ public:
 		const FVector& ImpactVelocity, UProjectileMovementComponent& Movement, bool bPlayerShot);
 	void NotifyPracticeHit(APawn& Target);
 	int32 GetPlayerRicochets() const { return PlayerRicochets; }
+	bool HasBankHit() const { return bRecordedBankHit; }
 	float GetMirrorGrowthMultiplier() const { return 1.f + 0.1f * MirrorRicochets; }
 	void ResetForActivation(const FVector& Position) { SpeedMultiplier = 1; FlightStart = Position; MirrorBounceCount = 0; bAccelerationCharged = false; ++ActivationSerial; }
 	bool TryConsumeMirrorBounce(int32 Limit) { if (MirrorBounceCount >= Limit) { return false; } ++MirrorBounceCount; return true; }

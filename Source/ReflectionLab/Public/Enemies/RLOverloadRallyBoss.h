@@ -199,6 +199,7 @@ private:
 	EBacklash Backlash = EBacklash::None;
 	int32 BacklashTier = 0;
 	int32 GravityHits = 0;
+	float PlayerHealthAtGravityStart = 0.f;
 	bool bFeint = false;
 	bool bReleaseCue = false;
 	float SpecialStart = 0.f;

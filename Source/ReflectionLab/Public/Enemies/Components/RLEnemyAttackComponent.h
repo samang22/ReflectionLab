@@ -33,6 +33,7 @@ public:
 	bool CanProvokeBatCounter() const;
 	bool CanShowBatBlock() const { return bBatCounterEnabled && !bBatCounterPending; }
 	bool ProvokeBatCounter();
+	bool IsBatCounter(const ARLProjectile& Projectile) const;
 	bool HasPendingBurstShots() const { return Cadence.HasShots(); }
 	void SetOpeningShotDelay(float DelaySeconds);
 	void SetCrossfireRoom(URLLinearChamberComponent* Room);
@@ -87,6 +88,8 @@ private:
 	void ReleaseBatCounter();
 	bool bBatCounterEnabled = false;
 	bool bBatCounterPending = false;
+	TWeakObjectPtr<ARLProjectile> BatCounterShot;
+	uint64 BatCounterSerial = 0;
 	double NextBatCounterTime = 0.;
 	void FireNextShot();
 	void ScheduleNextBurst(bool bReposition);

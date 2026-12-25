@@ -41,6 +41,7 @@ void URLRunStatsComponent::RecordParry(int32 Combo, int32 MultiCount, int32 Enha
 	// Combo resets, level changes and perfect rolls also broadcast, with no parried shots.
 	const auto* Mode = GetOwner<ARLGameModeBase>();
 	if (MultiCount <= 0 || !Mode || Mode->GetRunState() != ERLRunState::PlayingRound) { return; }
+	AttemptPeakCombo = FMath::Max(AttemptPeakCombo, FMath::Max(1, Combo));
 	if (auto* Instance = GetWorld()->GetGameInstance<URLGameInstance>())
 	{
 		auto* Record = Instance->GetPlayerRecord();
@@ -91,6 +92,7 @@ void URLRunStatsComponent::SaveSegment()
 
 void URLRunStatsComponent::BeginAttempt(int32 Round, int32 Wave, bool bBoss)
 {
+	AttemptPeakCombo = 0;
 	EndAttempt(TEXT("interrupted"));
 	if (const auto* Player = BoundPlayer.Get())
 	{

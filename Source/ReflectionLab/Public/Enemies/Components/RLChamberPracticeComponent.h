@@ -56,6 +56,9 @@ private:
 	int32 Returns = 0;
 	int32 CounterStage = 0;
 	bool bRetryCounter = false;
+	bool bOpeningReturned = false;
+	int32 MissedOpeners = 0;
+	int32 MissedFeints = 0;
 	FVector FinalImpact = FVector::ZeroVector;
 	void FireFlanks(ARLEnemyCharacter& Enemy, const FVector& Spawn, const FVector& Direction, float Speed);
 	void AdvanceFormation(ARLEnemyCharacter& Enemy, APawn& Player, float Dt, double Now);

@@ -1,5 +1,6 @@
 #include "Enemies/RLOverloadRallyBoss.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLCampaignVera.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Combat/RLExpandingRingAttack.h"
@@ -370,6 +371,7 @@ bool ARLOverloadRallyBoss::TryHandleReflectedProjectile(ARLProjectile& Projectil
 	{
 		FRLPlaytest::Event(this, TEXT("rally_win"));
 		EnterExposed();
+		URLCampaignVera::Cue(this, TEXT("R03Stagger"));
 		return true;
 	}
 	if (auto* Player = UGameplayStatics::GetPlayerPawn(this, 0))
@@ -672,6 +674,14 @@ void ARLOverloadRallyBoss::FinishCombo(float Now)
 
 void ARLOverloadRallyBoss::FinishPattern(float Now, float Delay)
 {
+	if (Attack == EAttack::Gravity && PatternStep > 0)
+	{
+		const auto* Hero = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		if (Hero && PlayerHealthAtGravityStart > 0.f && Hero->GetCurrentHealth() >= PlayerHealthAtGravityStart)
+		{
+			URLCampaignVera::Cue(this, TEXT("R03Pull"));
+		}
+	}
 	TravelSeconds = 0.f;
 	PatternStep = 0;
 	const int32 Stage = HealthPhase();
@@ -695,6 +705,11 @@ void ARLOverloadRallyBoss::FinishPattern(float Now, float Delay)
 	if (bRegular) { ++ChainIndex; }
 	ChainStep = 0;
 	++CompletedPatterns;
+	// Leave one complete attack before the final serve so the charge remains audible.
+	if (Stage == 4 && !bRetry && CompletedPatterns == PatternGoal() - 1)
+	{
+		URLCampaignVera::Cue(this, TEXT("R03Final"));
+	}
 	SelectPattern();
 	NextActionTime = Now + AttackInterval(Delay);
 }
@@ -1143,6 +1158,8 @@ void ARLOverloadRallyBoss::Tick(float DeltaSeconds)
 	}
 
 	// Use progress before the loss. The last health phase always has the full response.
+	if (HealthPhase() == 4) { URLCampaignVera::Cue(this, TEXT("R03RetryLate")); }
+	URLCampaignVera::Cue(this, TEXT("R03Punish"));
 	BacklashTier = HealthPhase() == 4 ? 4 : OverloadCount * 3 >= GetRequiredReturns() * 2 ? 3 :
 		OverloadCount * 3 >= GetRequiredReturns() ? 2 : 1;
 	OverloadCount = FMath::Max(0, OverloadCount - 2);

@@ -4,6 +4,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Combat/RLImpactMarks.h"
+#include "Framework/RLCampaignVera.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -38,7 +39,6 @@ ARLBreakableWall::ARLBreakableWall()
 	DamageCracks->SetVisibility(false);
 }
 
-void ARLBreakableWall::BeginPlay()
 namespace
 {
 	// Lay out fractures on the stretched cube, but keep their stroke widths in cm.
@@ -86,15 +86,16 @@ namespace
 	}
 }
 
+void ARLBreakableWall::BeginPlay()
 {
 	Super::BeginPlay();
-	// Child actors can be instantiated from an archetype before component instance data is initialized.
 	if (GetCollisionComponent() == WallMesh)
 	{
 		BuildWallCracks(*DamageCracks, *WallMesh);
 		return;
 	}
 	// Boss parts have their own collision and retain the original half-health overlay.
+	// Child actors can be instantiated from an archetype before component instance data is initialized.
 	DamageCracks->ClearInstances();
 	const auto AddCrack = [this](const FVector& Start, const FVector& End)
 	{
@@ -128,6 +129,15 @@ void ARLBreakableWall::HitByNormalProjectile(const FVector& ImpactLocation)
 void ARLBreakableWall::HitByExplosion(const FVector& ExplosionLocation)
 {
 	ApplyHit(BlastDamage, ExplosionLocation);
+}
+
+void ARLBreakableWall::RecordBombResult()
+{
+	if (RemainingHealth == 0)
+	{
+		if (!MissedBombs) { URLCampaignVera::Cue(this, TEXT("R01WallClean")); }
+	}
+	else if (++MissedBombs == 2) { URLCampaignVera::Cue(this, TEXT("R01Wall")); }
 }
 
 UPrimitiveComponent* ARLBreakableWall::GetCollisionComponent() const

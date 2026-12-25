@@ -17,6 +17,7 @@
 #include "Framework/RLGameInstance.h"
 #include "Framework/RLPlayerSaveGame.h"
 #include "Framework/GameMode/RLGameModeBase.h"
+#include "Framework/RLCampaignVera.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Player/Components/RLDodgeRollComponent.h"
@@ -246,6 +247,14 @@ float ARLPlayerCharacter::TakeDamage(
 #endif
 	if (AppliedDamage >= GetCurrentHealth())
 	{
+		if (const auto* Bomb = Cast<ARLProjectile>(DamageCauser); Bomb && Bomb->IsExplosive())
+		{
+			const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+			if (Mode && Bomb->WasLaunchedBy(Mode->GetChamberBoss()))
+			{
+				URLCampaignVera::Cue(this, TEXT("R01Retry"));
+			}
+		}
 		FVector Direction = DamageCauser ? GetActorLocation() - DamageCauser->GetActorLocation() : FVector::ZeroVector;
 		if (Cast<ARLProjectile>(DamageCauser) && !DamageCauser->GetVelocity().IsNearlyZero())
 		{

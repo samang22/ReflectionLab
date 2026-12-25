@@ -1,4 +1,5 @@
 #include "Combat/RLImpactMarks.h"
+#include "Framework/RLCampaignVera.h"
 #include "Combat/RLBreakableWall.h"
 #include "Components/DecalComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -78,6 +79,7 @@ void URLImpactMarks::AddBlast(const FVector& Center, float Radius)
 		const FVector N = Hit.ImpactNormal;
 		const FVector Foot = Center - N * FVector::DotProduct(Center - FVector(Hit.ImpactPoint), N);
 		Place(*Surface, Surface->Bounds.GetBox().IsInsideOrOn(Foot) ? Foot : FVector(Hit.ImpactPoint), N, true, false);
+		if (Index < 0 && N.Z > .7) { URLCampaignVera::Cue(this, TEXT("R01Floor")); }
 	}
 }
 

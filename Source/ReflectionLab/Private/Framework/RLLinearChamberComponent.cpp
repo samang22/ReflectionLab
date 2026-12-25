@@ -1,4 +1,5 @@
 #include "Framework/RLLinearChamberComponent.h"
+#include "Framework/RLCampaignVera.h"
 #include "Framework/RLPlaytest.h"
 #include "Enemies/RLEnemySpawner.h"
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
@@ -426,6 +427,7 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 		}
 	}
 	if (bStartAtBoss) { return PrepareBossRoom(false); }
+	VeraWall = Cast<ARLBreakableWall>(FindMutableRoomMarker(Approach.GetRoomTag(TEXT("RequiredWall"))));
 	SetDoor(ActiveRoomIndex, TEXT("BossRoomDoor"), false);
 	ApplyProjectileBounds(*Bounds);
 	RoomCamera.SetRallyApproach(Approach.Rule == ERLChamberApproachRule::Rally);
@@ -496,6 +498,9 @@ void URLLinearChamberComponent::ResetReinforcements()
 	CrossfireAttacks.Reset();
 	NextCrossfireStart = 0.;
 	BankStage = 0;
+	LastBlockingGuard.Reset();
+	LastBankAttempt.Invalidate();
+	MissedBanks = 0;
 	BankSniperIndex = 0;
 	BreachGroup.Reset();
 	ReserveGroup.Reset();
@@ -518,6 +523,34 @@ void URLLinearChamberComponent::PrepareBankRoom(TArray<FRLChamberApproachSpawn>&
 		else { return false; }
 		return true;
 	});
+}
+
+void URLLinearChamberComponent::ObserveBankAttempt(const FGuid& Attempt, const ARLProjectile& Shot,
+	APawn* Target, APawn* BlockingGuard)
+{
+	if (!BankStage || !Attempt.IsValid()) { return; }
+	if (Target)
+	{
+		// A successful pellet takes precedence over misses from the same swing.
+		LastBankAttempt = Attempt;
+		LastBlockingGuard.Reset();
+		MissedBanks = 0;
+		if (Shot.GetPlayerRicochets() > 0 && Shot.GetVelocity().Dot(Target->GetActorForwardVector()) > 0. &&
+			Target->FindComponentByTag<UStaticMeshComponent>(TEXT("RL.FixedGuard")))
+		{
+			URLCampaignVera::Cue(this, TEXT("R02Bank"));
+		}
+		return;
+	}
+	if (LastBankAttempt == Attempt) { return; }
+	LastBankAttempt = Attempt;
+	if (BlockingGuard && LastBlockingGuard.Get() == BlockingGuard)
+	{
+		URLCampaignVera::Cue(this, TEXT("R02Front"));
+	}
+	LastBlockingGuard = BlockingGuard;
+	if (Shot.WasAimedReturn() || BlockingGuard || !Shot.GetPlayerRicochets()) { MissedBanks = 0; }
+	else if (++MissedBanks == 2) { URLCampaignVera::Cue(this, TEXT("R02Precision")); }
 }
 
 void URLLinearChamberComponent::ConfigureBankEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker,
@@ -753,6 +786,17 @@ void URLLinearChamberComponent::OpenApproachRoute(const FRLChamberApproachDefini
 	StopCrossfire();
 	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("ExitDoor")), true, true);
 	SetDoor(ActiveRoomIndex, Approach.GetRoomTag(TEXT("CorridorEndDoor")), true, true);
+	if (const auto* Level = GetActiveLevel(); Level && !bNextIsBoss)
+	{
+		for (const AActor* Marker : Level->Actors)
+		{
+			if (IsValid(Marker) && Marker->ActorHasTag(TEXT("BankCrossfireEnemySpawn")) && Marker->ActorHasTag(TEXT("RL.BankSniper")))
+			{
+				URLCampaignVera::Cue(this, TEXT("R02Sniper"));
+				break;
+			}
+		}
+	}
 	if (bNextIsBoss)
 	{
 		const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
@@ -786,6 +830,7 @@ bool URLLinearChamberComponent::PrepareBossRoom(bool bAnimateDoor)
 	if (!Bounds) { return false; }
 	const FName Door = FindRoomMarker(TEXT("BossRoomDoor")) ? TEXT("BossRoomDoor") : TEXT("EntranceDoor");
 	SetDoor(ActiveRoomIndex, Door, false, bAnimateDoor);
+	VeraWall.Reset();
 	ApplyProjectileBounds(*Bounds);
 	ApplyRoomCamera(RoomCameraLengths[ActiveRoomIndex], FindRoomMarker(TEXT("CameraBounds")), 1.0f, FindRoomMarker(TEXT("CombatCameraFrame")));
 	return true;
@@ -969,7 +1014,11 @@ void URLLinearChamberComponent::UpdateMirrorPossession(APawn* Boss)
 			const bool bClaimed = MirrorControl == EMirrorControl::Occupied && Wall->GetPossessor() != Boss;
 			Wall->SetPossession(MirrorControl == EMirrorControl::Occupied ? Boss : nullptr,
 				MirrorControl == EMirrorControl::Warning);
-			if (bClaimed) { CastChecked<ARLDirectionalShieldBoss>(Boss)->PlayMirrorClaimSound(); }
+			if (bClaimed)
+			{
+				CastChecked<ARLDirectionalShieldBoss>(Boss)->PlayMirrorClaimSound();
+				URLCampaignVera::Cue(this, bFirstMirrorReleased ? TEXT("R02Reclaim") : TEXT("R02Possession"));
+			}
 		}
 	}
 }
@@ -1122,6 +1171,7 @@ void URLLinearChamberComponent::HandleMirrorCounter()
 	FRLPlaytest::Event(this, TEXT("stagger_shield_return"));
 	ReleaseOccupiedMirror(true);
 	if (MirrorControl != EMirrorControl::Stagger) { ForceMirrorStagger(*Boss); }
+	URLCampaignVera::Cue(this, TEXT("R02Return"));
 }
 
 void URLLinearChamberComponent::ReleaseOccupiedMirror(bool bAimedDoubleBank)

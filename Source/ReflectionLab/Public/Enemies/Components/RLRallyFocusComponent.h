@@ -60,6 +60,7 @@ private:
 	float PushProgress = 0.f;
 	bool bVolley = false;
 	bool bTransferring = false;
+	bool bTransferAnnounced = false;
 	bool bSecondVolley = false;
 	void UpdateEscorts(float Age);
 	void Stun(TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts);

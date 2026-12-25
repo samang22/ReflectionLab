@@ -1,6 +1,7 @@
 #include "Combat/RLProjectile.h"
 #include "Combat/RLImpactMarks.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLLinearChamberComponent.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
@@ -190,6 +191,7 @@ void ARLProjectile::ActivateProjectile(
 	bOvercharged = false;
 	bEscortCounter = false;
 	bBossRallyShot = false;
+	bTakenByBossMirror = false;
 	LastPlayerParryAttempt.Invalidate();
 	LifeSeconds = GlobalProjectileLifeSeconds;
 	const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
@@ -395,6 +397,7 @@ bool ARLProjectile::Reflect(
 	ProjectileMovement->Activate(true);
 	ProjectileMovement->UpdateComponentVelocity();
 	bIsReflected = true;
+	bTakenByBossMirror = false;
 	if (IsExplosive()) { FRLPlaytest::Event(this, TEXT("explosive_return")); }
 	CollisionComponent->SetCollisionResponseToChannel(URLEnemyShieldComponent::CollisionChannel, ECR_Block);
 	SpecialComponent->PrepareForReflection();
@@ -491,6 +494,10 @@ void ARLProjectile::ReturnToPool()
 		return;
 	}
 
+	if (IsReflected() && GetPlayerRicochets() > 0 && !FieldResponse->HasBankHit())
+	{
+		ReportBankAttempt(nullptr, nullptr);
+	}
 	bIsFadingOut = true;
 	bCanBeReflected = false;
 	GetWorldTimerManager().ClearTimer(LifetimeTimerHandle);
@@ -540,6 +547,7 @@ void ARLProjectile::DeactivateForPool()
 	bOvercharged = false;
 	bEscortCounter = false;
 	bBossRallyShot = false;
+	bTakenByBossMirror = false;
 	LastPlayerParryAttempt.Invalidate();
 	bIsFadingOut = false;
 	bIsReflected = false;
@@ -766,9 +774,22 @@ float ARLProjectile::GetMirrorGrowthMultiplier() const
 	return FieldResponse->GetMirrorGrowthMultiplier();
 }
 
+void ARLProjectile::ReportBankAttempt(APawn* Target, APawn* BlockingGuard) const
+{
+	if (!LastPlayerParryAttempt.IsValid()) { return; }
+	auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+	if (!Mode || Mode->GetRunState() != ERLRunState::PlayingRound || Mode->GetCurrentRoundNumber() != 2) { return; }
+	if (auto* Chamber = Mode->FindComponentByClass<URLLinearChamberComponent>())
+	{
+		Chamber->ObserveBankAttempt(LastPlayerParryAttempt, *this, Target, BlockingGuard);
+	}
+}
+
 void ARLProjectile::NotifyPracticeRicochetHit(APawn& Target) const
 {
-	if (IsReflected()) { FieldResponse->NotifyPracticeHit(Target); }
+	if (!IsReflected()) { return; }
+	ReportBankAttempt(&Target, nullptr);
+	FieldResponse->NotifyPracticeHit(Target);
 }
 
 static APawn* GetReflectingShieldOwner(AActor* Actor, UPrimitiveComponent* Surface)
@@ -792,8 +813,10 @@ void ARLProjectile::HandleProjectileBounce(const FHitResult& Hit, const FVector&
 		HostileOwner = GetReflectingShieldOwner(Hit.GetActor(), Hit.GetComponent());
 	}
 	if (!IsReflected() || !HostileOwner) { return; }
+	bTakenByBossMirror = Hit.GetActor() && Hit.GetActor()->IsA<ARLProjectileMirrorWall>() && HostileOwner->IsA<ARLDirectionalShieldBoss>();
 	if (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("RL.FixedGuard")))
 	{
+		ReportBankAttempt(nullptr, HostileOwner);
 		const float Speed = ImpactVelocity.Size() * 1.3f;
 		ProjectileMovement->MaxSpeed = Speed;
 		ProjectileMovement->Velocity = ProjectileMovement->Velocity.GetSafeNormal() * Speed;

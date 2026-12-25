@@ -20,6 +20,7 @@ public:
 	void HitByNormalProjectile(const FVector& ImpactLocation);
 	virtual void HitByExplosion(const FVector& ExplosionLocation);
 	void RestoreHealth();
+	void RecordBombResult();
 	int32 GetRemainingHealth() const { return RemainingHealth; }
 	UStaticMeshComponent* GetWallMesh() const { return WallMesh; }
 	virtual UPrimitiveComponent* GetCollisionComponent() const;
@@ -45,6 +46,7 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Wall")
 	int32 RemainingHealth = BlastDamage;
+	int32 MissedBombs = 0;
 
 	UPROPERTY(EditAnywhere, Category = "Wall")
 	bool bRequiresExplosion = false;

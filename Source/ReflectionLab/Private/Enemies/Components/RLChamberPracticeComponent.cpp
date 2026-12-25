@@ -1,5 +1,6 @@
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLCampaignVera.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Enemies/Components/RLRallyFocusComponent.h"
@@ -177,6 +178,7 @@ void URLChamberPracticeComponent::OnDefeated()
 		if (ChainStage != INDEX_NONE)
 		{
 			Next->ChainStage = ChainStage + 1;
+			if (Next->ChainStage == 2) { URLCampaignVera::Cue(this, TEXT("R03Heir")); }
 			// Stun has already stopped firing and returned any held counter.
 			Candidate->FindComponentByClass<URLEnemyAttackComponent>()->ClearOvercharge();
 		}
@@ -263,6 +265,7 @@ void URLChamberPracticeComponent::OnRallyParry(ARLProjectile& Shot, APawn& Playe
 		// Each ownership change clears movement ignores. Keep the duel lane clear on every return.
 		Shot.GetCollisionSphere()->IgnoreActorWhenMoving(Enemy, true);
 	}
+	if (!bInDuel) { bOpeningReturned = true; }
 	if (bInDuel && Focus.IsValid()) { Focus->ParryBeat(Returns + 1); }
 }
 
@@ -278,6 +281,8 @@ void URLChamberPracticeComponent::BeginDuel(ARLProjectile& Shot, APawn& Player)
 		}
 	}
 	bInDuel = true;
+	MissedOpeners = 0;
+	bOpeningReturned = false;
 	if (Focus.IsValid()) { Focus->DestroyComponent(); }
 	auto* Effect = NewObject<URLRallyFocusComponent>(&Player);
 	Focus = Effect;
@@ -468,6 +473,7 @@ void URLChamberPracticeComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		auto* Feedback = Player->FindComponentByClass<URLParryFeedbackComponent>();
 		if (Feedback && Feedback->IsHitStopActive()) { return; }
 		if (Feedback) { Feedback->PlayOverloadBurst(Enemy->GetActorLocation()); }
+		if (!bAdvancedRally) { URLCampaignVera::Cue(this, TEXT("R03FirstWin")); }
 		OpenBarrier(FinalImpact);
 		auto* Health = Enemy->FindComponentByClass<URLHealthComponent>();
 		// OnDeath transfers the charge and returns this actor to its pool synchronously.
@@ -530,6 +536,18 @@ void URLChamberPracticeComponent::UpdateRally(ARLEnemyCharacter& Enemy, APawn& P
 		if (RallyPhase != ERallyPhase::Charging)
 		{
 			FRLPlaytest::Event(this, TEXT("rally_fail"), Returns > 0 ? static_cast<float>(CounterStage) : 0.f);
+			// Distinguish a misdirected return from not parrying or missing the ring.
+			if (!bInDuel)
+			{
+				MissedOpeners = bOpeningReturned ? MissedOpeners + 1 : 0;
+				if (MissedOpeners == 2) { URLCampaignVera::Cue(this, TEXT("R03Miss")); }
+				bOpeningReturned = false;
+			}
+			else if (RallyPhase == ERallyPhase::Incoming && ChainStage != 0 &&
+				CounterStage > 0 && Beats[CounterStage - 1].bDelayed && ++MissedFeints == 2)
+			{
+				URLCampaignVera::Cue(this, TEXT("R03Feint"));
+			}
 		}
 		// Delay the next rally until the warning and the synchronized shot have finished.
 		const double VolleyDuration = bInDuel && Focus.IsValid() ? Focus->BeginVolley() : 0.;
