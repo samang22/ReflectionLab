@@ -5,6 +5,15 @@
 namespace RLApproachCamera
 {
 	inline constexpr float MaxArmLength = 6240.f;
+	inline constexpr float MaxZoomSpeed = 2400.f; // cm/s in either direction
+
+	inline float StepZoom(float Current, float Desired, float SafetyLength, float DeltaTime, float ZoomSpeed)
+	{
+		// Apply the travel budget last so even an urgent edge correction cannot jump.
+		const float Next = FMath::Max(SafetyLength, FMath::FInterpTo(Current, Desired, DeltaTime, ZoomSpeed));
+		const float MaxStep = MaxZoomSpeed * FMath::Max(0.f, DeltaTime);
+		return FMath::Clamp(Next, Current - MaxStep, Current + MaxStep);
+	}
 
 	// Stable combat silhouettes, excluding trails and transient rally effects.
 	inline void AddDuelBounds(TArray<FVector, TInlineAllocator<16>>& Points, const FVector& Player, const FVector& Boss)
@@ -19,6 +28,16 @@ namespace RLApproachCamera
 					Points.Add(Boss + FVector(135 * X, 135 * Y, 120 * Z));
 				}
 			}
+		}
+	}
+
+	// Only one ordinary target may influence either zoom or the edge safety correction.
+	inline void ConsiderNearest(TArray<FVector, TInlineAllocator<16>>& Points, const FVector& Player, const FVector& Candidate)
+	{
+		if (Points.IsEmpty()) { Points.Add(Candidate); }
+		else if (FVector::DistSquared2D(Player, Candidate) < FVector::DistSquared2D(Player, Points[0]))
+		{
+			Points[0] = Candidate;
 		}
 	}
 

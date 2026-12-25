@@ -131,18 +131,22 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 {
 	auto* Boom = CameraBoom.Get();
 	if (!Boom || !Boom->GetOwner()) { return; }
-	FVector Offset = DefaultCameraOffset;
-	if (CameraBounds.IsValid)
+	// Normal combat tracks the player only. Preserve the overload boss's two-subject framing.
+	const bool bPlayerCentered = !Enemies.IsEmpty() &&
+		!(Enemies.Num() == 1 && Enemies[0].IsValid() && Enemies[0]->IsA<ARLOverloadRallyBoss>());
+	const FVector Player = Boom->GetOwner()->GetActorLocation();
+	const FVector Socket = Boom->GetTargetRotation().RotateVector(Boom->SocketOffset);
+	FVector Offset = bPlayerCentered ? Player - Boom->GetComponentLocation() - Socket : DefaultCameraOffset;
+	if (!bPlayerCentered && CameraBounds.IsValid)
 	{
-		const FVector Position = Boom->GetOwner()->GetActorLocation();
-		const FVector Clamped = CameraBounds.GetClosestPointTo(Position);
-		Offset += FVector(Clamped.X - Position.X, Clamped.Y - Position.Y, 0.0);
+		const FVector Clamped = CameraBounds.GetClosestPointTo(Player);
+		Offset += FVector(Clamped.X - Player.X, Clamped.Y - Player.Y, 0.0);
 	}
 	float DesiredLength = TargetArmLength;
 	float ZoomSpeed = 4.f;
 	float SafetyLength = 0.f;
 	const FVector PreviousOffset = Boom->TargetOffset - MirrorCameraKick;
-	const auto SmoothOffset = [&]() { return FMath::VInterpTo(PreviousOffset, Offset, DeltaTime, 6.f); };
+	const auto SmoothOffset = [&]() { return bPlayerCentered ? Offset : FMath::VInterpTo(PreviousOffset, Offset, DeltaTime, 6.f); };
 	if (!Enemies.IsEmpty() || CombatCameraFrame.IsValid)
 	{
 		auto* Controller = UGameplayStatics::GetPlayerController(Boom, 0);
@@ -173,19 +177,27 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 							break;
 						}
 					}
-					Points.Add(Enemy->GetActorLocation());
+					RLApproachCamera::ConsiderNearest(Points, Player, Enemy->GetActorLocation());
 				}
-				const FVector Player = Boom->GetOwner()->GetActorLocation();
-				const FVector Socket = Boom->GetTargetRotation().RotateVector(Boom->SocketOffset);
-				FVector Center = DefaultCameraOffset + Socket;
+				FVector Center = bPlayerCentered ? FVector::ZeroVector : DefaultCameraOffset + Socket;
 				const FVector2D Projection(View.ProjectionMatrix.M[0][0], View.ProjectionMatrix.M[1][1]);
-				const float Required = RLApproachCamera::Fit(Player, Points, Boom->GetTargetRotation(),
-					Projection, CameraBounds, TargetArmLength, Center);
+				const bool bKeepDistance = bAssaultReinforced && !Points.IsEmpty() &&
+					RLApproachCamera::PanSafetyLength(Player, Points, Boom->GetTargetRotation(), Projection, Player) <= Boom->TargetArmLength;
+				float Required = RLApproachCamera::Fit(Player, Points, Boom->GetTargetRotation(),
+					Projection, bPlayerCentered ? FBox(Player, Player) : CameraBounds, TargetArmLength, Center);
 				if (!Points.IsEmpty())
 				{
-					Offset = Center - Boom->GetComponentLocation() - Socket;
-					SafetyLength = RLApproachCamera::PanSafetyLength(Player, Points, Boom->GetTargetRotation(),
+					if (!bPlayerCentered) { Offset = Center - Boom->GetComponentLocation() - Socket; }
+					// New reserves may enter from outside the view. Only the player needs an edge correction.
+					const TConstArrayView<FVector> SafetyPoints = bAssaultReinforced ? TConstArrayView<FVector>() : TConstArrayView<FVector>(Points);
+					SafetyLength = RLApproachCamera::PanSafetyLength(Player, SafetyPoints, Boom->GetTargetRotation(),
 						Projection, Boom->GetComponentLocation() + Socket + SmoothOffset());
+				}
+				if (bKeepDistance)
+				{
+					const float Limit = FMath::Max(TargetArmLength, Boom->TargetArmLength);
+					Required = FMath::Min(Required, Limit);
+					ApproachZoom = FMath::Min(ApproachZoom, Limit);
 				}
 				RLApproachCamera::UpdateZoom(Required, DeltaTime, ApproachZoom, ZoomInDelay, SafetyLength);
 				DesiredLength = ApproachZoom;
@@ -194,15 +206,14 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 			else
 			{
 				FBox Visible = CombatCameraFrame;
-				const FVector Pawn = Boom->GetOwner()->GetActorLocation();
-				Visible += FVector(Pawn.X, Pawn.Y, CombatCameraFrame.Min.Z);
+				Visible += FVector(Player.X, Player.Y, CombatCameraFrame.Min.Z);
 				const FVector Center = Visible.GetCenter();
 				// Reserve tracking slack so following the player inside the frame never changes zoom.
 				constexpr double FollowFraction = 0.05;
-				const FVector FollowTarget = CameraBounds.IsValid ? CameraBounds.GetClosestPointTo(Pawn) : Pawn;
+				const FVector FollowTarget = CameraBounds.IsValid ? CameraBounds.GetClosestPointTo(Player) : Player;
 				const FVector Follow = Visible.GetClosestPointTo(FollowTarget) - Center;
 				// Aim at the combat floor. Account for depth variation across the tilted view.
-				Offset = Center + Follow * FollowFraction - Boom->GetComponentLocation() - Boom->GetTargetRotation().RotateVector(Boom->SocketOffset);
+				Offset = Center + Follow * FollowFraction - Boom->GetComponentLocation() - Socket;
 				const FRotationMatrix Axes(Boom->GetTargetRotation());
 				const double Horizontal = View.ProjectionMatrix.M[0][0] / 0.90;
 				const double Vertical = View.ProjectionMatrix.M[1][1] / 0.90;
@@ -221,7 +232,7 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 			}
 		}
 	}
-	Boom->TargetArmLength = FMath::Max(SafetyLength, FMath::FInterpTo(Boom->TargetArmLength, DesiredLength, DeltaTime, ZoomSpeed));
+	Boom->TargetArmLength = RLApproachCamera::StepZoom(Boom->TargetArmLength, DesiredLength, SafetyLength, DeltaTime, ZoomSpeed);
 	const FVector Smoothed = SmoothOffset();
 	MirrorCameraKick = FVector::ZeroVector;
 	if (MirrorLockTime >= 0)

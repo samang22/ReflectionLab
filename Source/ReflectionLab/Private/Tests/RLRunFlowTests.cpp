@@ -83,6 +83,26 @@ bool FRLApproachCameraTest::RunTest(const FString&)
 		return RLApproachCamera::Fit(Player, Points, Rotation, Projection, Bounds, 1950.f, Center);
 	};
 	TestEqual(TEXT("No targets"), Fit({}), 1950.f);
+	for (double Side : {-1., 1.})
+	{
+		const float FixedDistance = Fit({Player + FVector(1400 * Side, 0, 0)}, FBox(Player, Player));
+		TestTrue(TEXT("One-sided groups keep the player centered"), Center.Equals(Player));
+		TestTrue(TEXT("Only distance changes to fit the far target"),
+			FMath::IsNearlyEqual(1400 * Projection.X / FixedDistance, .86, .001));
+	}
+	{
+		TArray<FVector, TInlineAllocator<16>> Group;
+		const FVector Near = Player + FVector(180, 120, 0);
+		RLApproachCamera::ConsiderNearest(Group, Player, Player + FVector(-3000, 0, 0));
+		RLApproachCamera::ConsiderNearest(Group, Player, Near);
+		RLApproachCamera::ConsiderNearest(Group, Player, Player + FVector(0, 2800, 0));
+		TestTrue(TEXT("Only nearest active enemy affects framing"), Group.Num() == 1 && Group[0].Equals(Near));
+		Center = FVector::ZeroVector;
+		TestEqual(TEXT("Distant enemies cannot widen centered view"), RLApproachCamera::Fit(Player, Group, Rotation,
+			Projection, FBox(Player, Player), 1950.f, Center), 1950.f);
+		TestTrue(TEXT("Distant enemies cannot force instant zoom"), RLApproachCamera::PanSafetyLength(
+			Player, Group, Rotation, Projection, Player) < 1950.f);
+	}
 	TestEqual(TEXT("Nearby enemies retain base distance"), Fit({FVector(150, 0, 90)}), 1950.f);
 	const TArray<FVector> Spread = {FVector(-1100, 0, 90), FVector(1100, 0, 90)};
 	const float Distance = Fit(Spread);
@@ -127,6 +147,21 @@ bool FRLApproachCameraTest::RunTest(const FString&)
 	Center = FVector::ZeroVector;
 	TestEqual(TEXT("Nearby boss keeps base distance"),
 		RLApproachCamera::Fit(DuelPlayer, Duel, Rotation, WideProjection, FBox(ForceInit), 1950.f, Center), 1950.f);
+	for (int32 FPS : {30, 60, 120})
+	{
+		const float Dt = 1.f / FPS;
+		const float Step = RLApproachCamera::MaxZoomSpeed * Dt;
+		TestEqual(TEXT("Urgent safety correction respects zoom budget"),
+			RLApproachCamera::StepZoom(2000.f, 2000.f, 5000.f, Dt, 3.f), 2000.f + Step);
+		TestEqual(TEXT("Zoom out respects zoom budget"),
+			RLApproachCamera::StepZoom(2000.f, 6000.f, 0.f, Dt, 10.f), 2000.f + Step);
+		TestEqual(TEXT("Zoom in respects zoom budget"),
+			RLApproachCamera::StepZoom(6000.f, 2000.f, 0.f, Dt, 3.f), 6000.f - Step);
+	}
+	TestEqual(TEXT("Paused safety correction cannot move camera"),
+		RLApproachCamera::StepZoom(2000.f, 3000.f, 5000.f, 0.f, 10.f), 2000.f);
+	TestEqual(TEXT("Small corrections retain easing"),
+		RLApproachCamera::StepZoom(2000.f, 2060.f, 0.f, 1.f / 60.f, 10.f), 2010.f);
 	float SmallTarget = 3000.f, SmallDelay = 0.f;
 	RLApproachCamera::UpdateZoom(3120.f, .01f, SmallTarget, SmallDelay, 2850.f);
 	TestEqual(TEXT("Small changes remain filtered when safe"), SmallTarget, 3000.f);

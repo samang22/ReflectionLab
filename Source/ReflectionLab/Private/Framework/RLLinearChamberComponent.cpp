@@ -671,7 +671,11 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 					ConfigureBankEnemy(*Enemy, Spawn.Marker.Get(), Approach.Wave.DefaultProjectileDefinition, Index);
 					MirrorPressureCount = INDEX_NONE;
 				}
-				else { ConfigureAssaultEnemy(*Enemy, Spawn.Marker.Get(), Index); }
+				else
+				{
+					ConfigureAssaultEnemy(*Enemy, Spawn.Marker.Get(), Index);
+					RoomCamera.OnAssaultReinforced();
+				}
 				Enemy->FindComponentByClass<URLEnemyAttackComponent>()->EnableBatCounter();
 				ApproachEnemies.AddUnique(Enemy);
 				Group.RemoveAt(Index);

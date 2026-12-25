@@ -35,7 +35,8 @@ public:
 	void Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Enemies);
 	void Reset();
 	void SetRallyApproach(bool bEnabled) { bRallyApproach = bEnabled; }
-	void StartTracking() { ApproachZoom = TargetArmLength; ZoomInDelay = 0.f; }
+	void StartTracking() { ApproachZoom = TargetArmLength; ZoomInDelay = 0.f; bAssaultReinforced = false; }
+	void OnAssaultReinforced() { bAssaultReinforced = true; }
 	void OnMirrorLock(double Time) { MirrorLockTime = Time; }
 	void CancelMirrorLock() { MirrorLockTime = -1; }
 	bool IsActive() const { return CameraBoom.IsValid(); }
@@ -48,6 +49,7 @@ private:
 	FBox CameraBounds = FBox(ForceInit);
 	FBox CombatCameraFrame = FBox(ForceInit);
 	bool bRallyApproach = false;
+	bool bAssaultReinforced = false;
 	float ApproachZoom = 0.f;
 	float ZoomInDelay = 0.f;
 	double MirrorLockTime = -1;
