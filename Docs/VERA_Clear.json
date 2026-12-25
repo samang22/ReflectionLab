@@ -1,0 +1,218 @@
+[
+  {
+    "Name": "Victory01Standard",
+    "English": "The equipment was considerably more expensive than you.",
+    "Korean": "저 장비는 당신보다 훨씬 비싼 물건이었는데요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory02Standard",
+    "English": "I was rather hoping you'd hit yourself.",
+    "Korean": "사실 본인이 맞을 줄 기대했는데요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory03Standard",
+    "English": "That last return was beautiful. For the record.",
+    "Korean": "마지막 반격은 정말 멋졌어요. …기록상으로요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory04Standard",
+    "English": "I don't particularly enjoy watching you die anymore.",
+    "Korean": "이제 당신이 죽는 모습을 보는 게 별로 즐겁지 않네요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory05Standard",
+    "English": "Test complete. I'm glad you're still here.",
+    "Korean": "실험 종료. …당신이 아직 여기 있어서 다행이에요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory01First",
+    "English": "Already? I haven't finished the safety briefing.",
+    "Korean": "벌써요? 안전 교육도 안 끝났는데요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory02First",
+    "English": "First try? I'll have the mirrors checked.",
+    "Korean": "한 번에요? 반사벽 점검을 요청해야겠네요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory03First",
+    "English": "I had money on the other guy. Hypothetically.",
+    "Korean": "전 상대에게 걸었는데요. 가정이 그렇다는 거예요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory04First",
+    "English": "Both of them? On your first try? Nicely done.",
+    "Korean": "둘 다요? 첫 시도에요? 잘했어요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory05First",
+    "English": "One attempt. I knew you could do it.",
+    "Korean": "단 한 번에. 해낼 줄 알았어요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory01Perfect",
+    "English": "No injuries? Let me check the sensors.",
+    "Korean": "부상자가 없다고요? 센서부터 확인해 보겠습니다.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory02Perfect",
+    "English": "Not a scratch. Even your reflection looks smug.",
+    "Korean": "흠집 하나 없네요. 거울 속 당신도 의기양양해 보여요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory03Perfect",
+    "English": "A perfect game. I forgot to take notes.",
+    "Korean": "완벽한 경기였어요. 기록하는 걸 깜빡했네요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory04Perfect",
+    "English": "Two of them, and neither laid a finger on you.",
+    "Korean": "둘이나 있었는데 손끝 하나 못 댔네요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "Victory05Perfect",
+    "English": "Not a scratch. That's my favorite result.",
+    "Korean": "한 군데도 안 다쳤네요. 제가 제일 좋아하는 결과예요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryRetryEarly",
+    "English": "There. You've found the trick.",
+    "Korean": "이제 요령을 알아내셨군요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryRetryGood",
+    "English": "All right. That was actually quite good.",
+    "Korean": "인정할게요. 방금 건 꽤 좋았어요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryRetryRelief",
+    "English": "Finally. Oh, is this thing on?",
+    "Korean": "…드디어. 아, 마이크 켜져 있나요?",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryRetryProud",
+    "English": "You earned that one. Every bit of it.",
+    "Korean": "직접 해낸 거예요. 처음부터 끝까지요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryRetryLong",
+    "English": "You did it. You really did it.",
+    "Korean": "해냈어요. 정말로 해냈어요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryRetryStay",
+    "English": "I wouldn't have missed that for the world.",
+    "Korean": "이 순간을 놓치지 않아서 다행이에요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryCloseEarly",
+    "English": "That was a little too close for the paperwork.",
+    "Korean": "하마터면 서류 한 장 더 쓸 뻔했네요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryCloseMid",
+    "English": "Could you leave a little more room for error next time?",
+    "Korean": "다음부터는 조금만 더 여유 있게 해주시겠어요?",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryCloseLate",
+    "English": "You're still breathing. That's what matters.",
+    "Korean": "아직 숨 쉬고 있네요. 그거면 됐어요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryAfterThird",
+    "English": "I suppose that's the end of your little friendship.",
+    "Korean": "두 분의 짧은 우정도 이걸로 끝이군요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryAfterFifth",
+    "English": "I said I'd be here. I'm glad I stayed.",
+    "Korean": "여기 있겠다고 했잖아요. 남아 있길 잘했네요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "VictoryAfterTenth",
+    "English": "See? I told you.",
+    "Korean": "거봐요. 제가 뭐랬어요.",
+    "Priority": 50,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  }
+]
