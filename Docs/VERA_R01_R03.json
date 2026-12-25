@@ -1,0 +1,402 @@
+[
+  {
+    "Name": "R01Intake",
+    "English": "Experiment one. All impacts will be recorded. Including yours.",
+    "Korean": "실험 1. 모든 충격을 기록합니다. 당신이 받는 충격도 포함됩니다.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Knock",
+    "English": "Tap a shooter's barrier. They're required to respond.",
+    "Korean": "사수의 배리어를 두드려 보세요. 응답은 의무입니다.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Reply",
+    "English": "Good. That usually takes a written request.",
+    "Korean": "좋습니다. 보통은 서면으로 요청해야 하거든요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Contact",
+    "English": "Your emergency contact was blank. I've put down my extension for now.",
+    "Korean": "비상 연락처가 비어 있어요. 일단 제 내선을 적어 뒀습니다.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Rush",
+    "English": "The wall passed its impact test.",
+    "Korean": "벽은 충격 시험을 통과했습니다.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Floor",
+    "English": "That mark on the floor will be coming out of my budget.",
+    "Korean": "바닥에 저 자국, 제 예산으로 지워야 합니다.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Wall",
+    "English": "See the cracks? That's where the bomb goes.",
+    "Korean": "금이 간 곳이 보이시죠? 폭발탄은 거기로 보내세요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01WallClean",
+    "English": "I'll let maintenance know you've installed a door.",
+    "Korean": "문을 하나 내셨다고 시설팀에 전하겠습니다.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Boss",
+    "English": "Return its bombs to the four units on either side. Start with any one.",
+    "Korean": "폭발탄은 본체 양옆의 네 부품으로 돌려보내세요. 순서는 자유입니다.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Stagger",
+    "English": "Barrier down. Use the bat.",
+    "Korean": "배리어 해제. 방망이 차례입니다.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Laser",
+    "English": "The broken parts still have power. Watch the floor.",
+    "Korean": "부서진 부품에도 전원이 들어옵니다. 바닥을 보세요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Repair",
+    "English": "It repairs itself. You'll get another swing.",
+    "Korean": "자동으로 수리됩니다. 다시 칠 기회가 올 거예요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Retry",
+    "English": "We've established that the bombs work. Let's test the bat.",
+    "Korean": "폭발탄 성능은 확인했습니다. 이번엔 방망이를 시험해 보죠.",
+    "Priority": 15,
+    "RepeatCooldown": 180,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Clean",
+    "English": "No injuries? Wait, this field won't accept zero.",
+    "Korean": "부상 건수 0건이요? 잠시만요. 여긴 0이 안 들어가는데.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R01Clear",
+    "English": "Experiment complete. Please take the bat. It's on loan.",
+    "Korean": "실험 종료. 방망이는 챙겨 가세요. 대여품입니다.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Entry",
+    "English": "Experiment two. The shields will follow you. The walls won't.",
+    "Korean": "실험 2. 방패는 당신을 따라 돌아갑니다. 벽은 그대로고요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Front",
+    "English": "You've got its attention, now try the wall behind it.",
+    "Korean": "시선은 잘 끌었어요. 이제 뒤쪽 벽을 노려 보세요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Bank",
+    "English": "Oh. You were aiming at the wall.",
+    "Korean": "아. 벽을 노리신 거였군요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Sniper",
+    "English": "Watch where the sniper looks. That's where the shot will bounce.",
+    "Korean": "저격병의 시선을 보세요. 그쪽 벽에서 탄이 튕겨 나옵니다.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Precision",
+    "English": "Hold the left mouse button as you parry. Take a look at the angle.",
+    "Korean": "패리할 때 좌클릭을 유지하세요. 각도를 한번 보시죠.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Notice",
+    "English": "Your death notice just came through. It's dated tomorrow.",
+    "Korean": "방금 당신의 사망 통지서가 왔습니다. 날짜가 내일이네요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02NoticeAlt",
+    "English": "The next room is under observation. Please ignore the empty chairs.",
+    "Korean": "다음 방은 관찰 중입니다. 빈 의자들은 신경 쓰지 마세요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Possession",
+    "English": "Red wall. Anything that comes off it is hostile.",
+    "Korean": "빨간 벽에서 튕겨 나온 탄은 전부 적탄입니다.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Reclaim",
+    "English": "You got it back. It's taken another one.",
+    "Korean": "되찾았어요. 저쪽도 다른 벽을 가져갔군요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Shield",
+    "English": "Next time it throws the shield, send it right back.",
+    "Korean": "다음에 방패를 던지면 그대로 돌려주세요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Return",
+    "English": "It really should have held on to that.",
+    "Korean": "저건 그냥 들고 있는 편이 나았겠네요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Double",
+    "English": "Twice? I need to see that again.",
+    "Korean": "두 번이나요? 방금 그거 다시 봐야겠는데요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Retry",
+    "English": "That was your shot, briefly.",
+    "Korean": "당신이 친 탄이 맞습니다. 잠깐은요.",
+    "Priority": 15,
+    "RepeatCooldown": 180,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Clean",
+    "English": "I had a whole speech about perseverance.",
+    "Korean": "끈기에 관한 연설을 준비해 뒀는데요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R02Clear",
+    "English": "You may proceed. I'll stay here and explain the glass.",
+    "Korean": "먼저 가세요. 유리 얘기는 제가 알아서 할게요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Entry",
+    "English": "Experiment three. This one hits back. Keep sending the same ball back to it.",
+    "Korean": "실험 3. 이번 상대는 받아칩니다. 같은 탄을 계속 돌려보내세요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Hold",
+    "English": "Just tap. Hold that one and it'll knock you back.",
+    "Korean": "짧게 누르세요. 그 탄은 붙잡고 있으면 밀려나요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Miss",
+    "English": "Send it back to the one who served it.",
+    "Korean": "처음에 탄을 보낸 상대에게 돌려주세요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03FirstWin",
+    "English": "That was my first time seeing one lose.",
+    "Korean": "쟤가 지는 건 저도 처음 봐요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Ring",
+    "English": "Roll through the pink ring and be ready for the return.",
+    "Korean": "분홍 고리는 굴러서 넘으세요. 바로 다음 탄이 옵니다.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Feint",
+    "English": "Watch the ball. It's trying to get you to swing early.",
+    "Korean": "탄을 보세요. 먼저 휘두르게 하려는 거예요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Transfer",
+    "English": "See that? The charge found somewhere else to go.",
+    "Korean": "보셨어요? 전하가 옮겨 갈 곳을 찾았네요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Succession",
+    "English": "Stay here. They want a rematch.",
+    "Korean": "잠깐만요. 저쪽에서 한 판 더 하재요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Heir",
+    "English": "That one was trying very hard to look busy.",
+    "Korean": "쟤는 안 뽑히려고 바쁜 척까지 했는데.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Boss",
+    "English": "Hit the barrier with reflected shots to start a rally.",
+    "Korean": "반사탄으로 배리어를 계속 맞히세요. 그래야 랠리가 시작돼요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Pull",
+    "English": "Even my microphone moved.",
+    "Korean": "제 마이크까지 끌려갔어요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Punish",
+    "English": "Move. It's not finished.",
+    "Korean": "움직여요. 아직 안 끝났어요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Stagger",
+    "English": "Now. Get in close.",
+    "Korean": "지금이에요. 붙으세요.",
+    "Priority": 30,
+    "RepeatCooldown": 90,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Retry",
+    "English": "I checked the footage. You get a little closer every time.",
+    "Korean": "녹화본을 봤어요. 매번 조금씩 가까워지고 있어요.",
+    "Priority": 15,
+    "RepeatCooldown": 180,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03RetryLate",
+    "English": "After the last ring, wait for the flash. Then swing.",
+    "Korean": "마지막 고리를 넘고 나면 빛날 때까지 기다려요. 그때 쳐요.",
+    "Priority": 15,
+    "RepeatCooldown": 180,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Final",
+    "English": "I'm still here.",
+    "Korean": "저 여기 있어요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Clean",
+    "English": "I forgot to take notes.",
+    "Korean": "기록하는 걸 깜빡했어요.",
+    "Priority": 10,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Clear",
+    "English": "You did it. Was my microphone on the whole time?",
+    "Korean": "해냈네요. 혹시 제 마이크 계속 켜져 있었어요?",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03Contact",
+    "English": "About your emergency contact. Can I leave my number there?",
+    "Korean": "그 비상 연락처 말인데요. 제 번호, 그냥 둬도 될까요?",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  },
+  {
+    "Name": "R03ContactAlt",
+    "English": "If anyone asks, I was timing you. I wasn't cheering.",
+    "Korean": "누가 물으면 시간 재고 있었다고 해 주세요. 응원한 거 아니에요.",
+    "Priority": 20,
+    "RepeatCooldown": 600,
+    "Expression": 0.5
+  }
+]
