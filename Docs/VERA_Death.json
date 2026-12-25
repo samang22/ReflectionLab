@@ -1,0 +1,194 @@
+[
+  {
+    "Name": "DeathBrief",
+    "English": "That was... brief.",
+    "Korean": "꽤… 짧았네요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathWell",
+    "English": "Well. That happened.",
+    "Korean": "뭐, 그렇게 됐네요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathReport",
+    "English": "I'll leave that one out of the report.",
+    "Korean": "이번 건 보고서에서 빼드릴게요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathFloor",
+    "English": "Were you testing the floor?",
+    "Korean": "바닥을 시험하고 계셨나요?",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathStrategy",
+    "English": "Interesting strategy.",
+    "Korean": "흥미로운 전략이네요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathPretend",
+    "English": "Let's pretend that didn't happen.",
+    "Korean": "방금 일은 없었던 걸로 하죠.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathWorse",
+    "English": "I've seen worse. Not recently.",
+    "Korean": "더 심한 경우도 봤어요. 최근에는 없었지만요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathEquipment",
+    "English": "At least the equipment is fine.",
+    "Korean": "그래도 장비는 멀쩡하네요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathBat",
+    "English": "Shall we try using the bat this time?",
+    "Korean": "이번에는 방망이를 사용해 볼까요?",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathAgain",
+    "English": "Oh. Again.",
+    "Korean": "아. 또요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathWarmup",
+    "English": "That was a warm-up, right?",
+    "Korean": "준비 운동이었죠?",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathNoParry",
+    "English": "We did give you a bat.",
+    "Korean": "방망이는 지급해 드렸는데요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathCombo",
+    "English": "You were doing so well.",
+    "Korean": "방금까진 꽤 잘하고 있었는데.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathClose",
+    "English": "Oh. I got my hopes up.",
+    "Korean": "아… 저도 모르게 기대했네요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathThird",
+    "English": "You two must know each other pretty well by now.",
+    "Korean": "이제 서로 꽤 익숙해지셨겠어요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathFifth",
+    "English": "Take a break if you need one. I'll be here.",
+    "Korean": "잠시 쉬었다 오셔도 됩니다. 저는 여기 있을게요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathTenth",
+    "English": "Try again. I think you can do it this time.",
+    "Korean": "…다시 해봐요. 이번엔 될 것 같아요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathBreathe",
+    "English": "Take a breath. The timer can wait.",
+    "Korean": "숨 좀 돌려요. 시간은 제가 알아서 할게요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathWorried",
+    "English": "I was worried about the equipment. Obviously.",
+    "Korean": "걱정한 건 장비예요. 당연히요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathHere",
+    "English": "I'm still here. Whenever you're ready.",
+    "Korean": "저 여기 있어요. 준비되면 시작해요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathTogether",
+    "English": "We'll get through this. Both of us.",
+    "Korean": "해낼 수 있어요. 우리 둘 다요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathTime",
+    "English": "Take your time. I'm not going anywhere.",
+    "Korean": "천천히 해요. 전 어디 안 가요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathReady",
+    "English": "Ready when you are.",
+    "Korean": "준비되면 말해요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  },
+  {
+    "Name": "DeathAgainSoft",
+    "English": "One more try. I'm with you.",
+    "Korean": "한 번만 더 해봐요. 제가 옆에 있을게요.",
+    "Priority": 40,
+    "RepeatCooldown": 0,
+    "Expression": 0.5
+  }
+]
