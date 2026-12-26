@@ -13,6 +13,7 @@ class REFLECTIONLAB_API ARLExplosiveBossPart : public ARLBreakableWall
 public:
 	ARLExplosiveBossPart();
 	virtual UPrimitiveComponent* GetCollisionComponent() const override;
+	float GetDurabilityFraction() const { return float(GetRemainingHealth()) / FMath::Max(1, GetMaxHealth()); }
 	void SetEncounterActive(bool bActive);
 	virtual void HitByExplosion(const FVector& ExplosionLocation) override;
 

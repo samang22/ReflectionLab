@@ -95,6 +95,13 @@ public:
 	void BeginCrossfire(const FRLCoverCrossfireSettings& Settings, bool bApproach);
 	void ClearEncounter();
 	ARLEnemyCharacter* GetBoss() const { return ActiveBoss.Get(); }
+	ERLChamberEncounter GetEncounter() const { return ActiveEncounter; }
+	const TArray<TObjectPtr<ARLExplosiveBossPart>>& GetExplosiveParts() const { return ExplosiveParts; }
+	float GetCoreSecondsLeft() const { return FMath::Max(0.f, CoreStateEndTime - Elapsed); }
+	bool HasReclaimedMirror() const { return bFirstMirrorReleased; }
+	bool IsClaimingMirror() const { return MirrorControl == EMirrorControl::Warning; }
+	bool HasOccupiedMirror() const { return MirrorControl == EMirrorControl::Occupied; }
+	bool IsNextShotFromRight() const { return bFireRightTwinNext; }
 #if WITH_EDITOR
 	bool CanDebugStagger() const;
 	void DebugStaggerBoss();

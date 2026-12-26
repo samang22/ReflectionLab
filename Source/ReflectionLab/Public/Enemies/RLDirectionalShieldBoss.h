@@ -26,6 +26,7 @@ public:
 	void PlayMirrorClaimSound() const;
 	void ReleaseMirror(ARLProjectileMirrorWall& Wall);
 	void BeginCaptureCounter();
+	float GetStaggerSecondsLeft() const { return bStaggered ? FMath::Max(0.f, RecoveryRemaining) : 0.f; }
 	bool IsThrowingShield() const { return ThrowPhase != EThrowPhase::Idle; }
 	bool CanParryPlate() const;
 	FVector GetPlateLocation() const;

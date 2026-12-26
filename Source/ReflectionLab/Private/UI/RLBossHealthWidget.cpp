@@ -1,37 +1,191 @@
 #include "UI/RLBossHealthWidget.h"
-
-#include "Blueprint/WidgetTree.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
+#include "UI/RLHudStyle.h"
 #include "Components/ProgressBar.h"
+#include "Components/SizeBox.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Enemies/RLRobotBossCharacter.h"
+#include "Enemies/RLDirectionalShieldBoss.h"
+#include "Enemies/RLOverloadRallyBoss.h"
+#include "Enemies/RLExplosiveBossPart.h"
+#include "Enemies/RLCrossReturnBoss.h"
+#include "Enemies/Components/RLBossChargeComponent.h"
+#include "Enemies/Components/RLBossLaserComponent.h"
 #include "Enemies/Components/RLBossOverloadComponent.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Framework/GameMode/RLGameModeBase.h"
+#include "Framework/RLLinearChamberComponent.h"
+
+#define LOCTEXT_NAMESPACE "RLBossHUD"
 
 void URLBossHealthWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	auto* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+	auto* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
 	WidgetTree->RootWidget = Canvas;
-	auto* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Panel = Box;
-	auto* BoxSlot = Canvas->AddChildToCanvas(Box);
-	// Center the boss bar along the bottom of the viewport.
-	BoxSlot->SetAnchors(FAnchors(0.5f, 1.0f));
-	BoxSlot->SetAlignment(FVector2D(0.5f, 1.0f));
-	BoxSlot->SetPosition(FVector2D(0.0f, -20.0f));
-	BoxSlot->SetSize(FVector2D(580.0f, 20.0f));
-	HealthBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
-	Box->AddChildToVerticalBox(HealthBar)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto* Box = WidgetTree->ConstructWidget<UVerticalBox>();
+	Panel = RLHud::Card(WidgetTree, Box, FMargin(20,10));
+	auto* Position = Canvas->AddChildToCanvas(Panel);
+	Position->SetAnchors(FAnchors(.5f,.024f));
+	Position->SetAlignment(FVector2D(.5,0));
+	Position->SetAutoSize(true);
+	auto AddLine = [this,Box](UTextBlock* Left, UTextBlock* Right)
+	{
+		auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+		Row->AddChildToHorizontalBox(Left)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Row->AddChildToHorizontalBox(Right)->SetVerticalAlignment(VAlign_Center);
+		Box->AddChildToVerticalBox(Row);
+	};
+	Title = RLHud::Label(WidgetTree,TEXT("BossTitle"),16,FLinearColor::White);
+	Vital = RLHud::Label(WidgetTree,TEXT("BossHealth"),15,RLHud::Dim);
+	AddLine(Title,Vital);
+	auto MakeBar = [this](UProgressBar*& Bar, float Height)
+	{
+		auto* Size = WidgetTree->ConstructWidget<USizeBox>();
+		Size->SetHeightOverride(Height);
+		Bar = WidgetTree->ConstructWidget<UProgressBar>();
+		Bar->SetBorderPadding(FVector2D::ZeroVector);
+		Size->SetContent(Bar);
+		return Size;
+	};
+	UProgressBar* Bar = nullptr;
+	auto* Main = MakeBar(Bar,12);
+	Main->SetWidthOverride(654);
+	HealthBar = Bar;
+	Box->AddChildToVerticalBox(Main)->SetPadding(FMargin(0,6,0,7));
+	Cue = RLHud::Label(WidgetTree,TEXT("BossAction"),14,RLHud::Cyan);
+	Detail = RLHud::Label(WidgetTree,TEXT("BossPhase"),14,RLHud::Dim);
+	AddLine(Cue,Detail);
+	auto* Track = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Box->AddChildToVerticalBox(Track);
+	for (int32 I=0; I<4; ++I)
+	{
+		auto* Size = MakeBar(Bar,6);
+		auto* Cell = Track->AddChildToHorizontalBox(Size);
+		Cell->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Cell->SetPadding(FMargin(I ? 5.f : 0.f,6,0,0));
+		Cells.Add(Bar);
+	}
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 	Panel->SetVisibility(ESlateVisibility::Collapsed);
 }
 
+void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinearChamberComponent* Room)
+{
+	FText Name, Action, State;
+	FLinearColor Tint = RLHud::Cyan;
+	TArray<float,TInlineAllocator<4>> Progress;
+	float Stagger = 0;
+	const auto Recovery = LOCTEXT("Recovery","Barrier reforming");
+	const auto Fraction = [](float Value, float Goal)
+	{
+		return FText::Format(INVTEXT("{0} / {1}"), FMath::FloorToInt(Value), FMath::CeilToInt(Goal));
+	};
+	if (Room && Room->GetEncounter() == ERLChamberEncounter::Explosion)
+	{
+		Name = LOCTEXT("Explosion","01    /    EXPLOSION");
+		Action = LOCTEXT("Bomb","Return bombs to break the parts");
+		Tint = RLHud::Amber;
+		int32 Alive = 0;
+		for (const auto& Part : Room->GetExplosiveParts())
+		{
+			const float Value = IsValid(Part) ? Part->GetDurabilityFraction() : 0.f;
+			Progress.Add(Value);
+			Alive += Value > 0;
+		}
+		State = FText::Format(LOCTEXT("Parts","Parts   {0} / {1}"),Alive,Progress.Num());
+		if (Room->IsExplosiveBossRecovering()) { Action = Recovery; }
+		else if (Room->IsExplosiveBossExposed()) { Stagger = Room->GetCoreSecondsLeft(); }
+		else if (Room->IsExplosiveBossFinal()) { Action = LOCTEXT("Core","Core exposed  /  Strike with the bat"); }
+	}
+	else if (const auto* Mirror = Cast<ARLDirectionalShieldBoss>(&Boss); Mirror && Room)
+	{
+		Name = LOCTEXT("Mirror","02    /    REFLECTION");
+		const bool bFirst = Room->HasReclaimedMirror();
+		Stagger = Mirror->GetStaggerSecondsLeft();
+		if (Mirror->IsReformingBarrier()) { Action = Recovery; }
+		else if (Mirror->IsThrowingShield()) { Action = LOCTEXT("Plate","Parry the shield back at the boss"); }
+		else if (Room->IsClaimingMirror()) { Action = LOCTEXT("Claim","Wall takeover incoming"); Tint = RLHud::Amber; }
+		else if (Room->HasOccupiedMirror()) { Action = LOCTEXT("Bank","Bank a shot past the frontal shield"); Tint = RLHud::Danger; }
+		else { Action = LOCTEXT("Side","Aim for the sides or rear"); }
+		if (Stagger<=0 && !Mirror->IsReformingBarrier())
+		{
+			State = FText::Format(LOCTEXT("Recapture","Reclaimed   {0} / 2"),bFirst ? 1 : 0);
+			Progress.Add(bFirst ? 1.f : 0.f);
+			Progress.Add(0.f);
+		}
+	}
+	else if (const auto* Rally = Cast<ARLOverloadRallyBoss>(&Boss))
+	{
+		Name = LOCTEXT("Overload","03    /    OVERLOAD");
+		Tint = RLHud::Violet;
+		if (Rally->IsExposed()) { Stagger = FMath::Max(.01f,Rally->GetExposureEndTime()-float(GetWorld()->GetTimeSeconds())); }
+		else if (Rally->IsRecovering()) { Action = Recovery; }
+		else if (Rally->IsRallyOpportunity()) { Action = LOCTEXT("Opening","Parry the purple shot"); }
+		else
+		{
+			const bool bDuel = Rally->IsRallyInProgress();
+			const float Goal = bDuel ? Rally->GetRequiredReturns() : Rally->GetRallyDamageThreshold();
+			const float Value = bDuel ? Rally->GetOverloadCount() : Rally->GetRallyDamage();
+			Action = bDuel ? (Rally->IsLastHealthPhase() ? LOCTEXT("Final","Final rally") : LOCTEXT("Rally","Rally  /  Return the shot and dodge rings"))
+				: LOCTEXT("Charge","Return shots to charge overload");
+			State = Fraction(Value,Goal);
+			Progress.Add(Value / FMath::Max(Goal,1.f));
+		}
+	}
+	else if (Boss.IsA<ARLCrossReturnBoss>() && Room)
+	{
+		Name = LOCTEXT("Twins","04    /    TWIN CORES");
+		const bool bRight = Room->IsNextShotFromRight();
+		Action = bRight ? LOCTEXT("Right","Next shot   RIGHT  >  return to LEFT") : LOCTEXT("Left","Next shot   LEFT  >  return to RIGHT");
+		Tint = bRight ? RLHud::Amber : RLHud::Cyan;
+		State = LOCTEXT("Shared","Shared health");
+	}
+	else
+	{
+		Name = LOCTEXT("Robot","05    /    FINAL TEST");
+		const auto* Overload = Boss.FindComponentByClass<URLBossOverloadComponent>();
+		const auto* Laser = Boss.FindComponentByClass<URLBossLaserComponent>();
+		const auto* Dash = Boss.FindComponentByClass<URLBossChargeComponent>();
+		if (Overload && Overload->IsAbsorbing()) { Action = LOCTEXT("Absorb","Absorbing projectiles"); Tint = RLHud::Violet; }
+		else if (Laser && (Laser->IsPreparing() || Laser->IsFiring()))
+		{
+			Action = Laser->IsPreparing() ? LOCTEXT("BeamPrep","Laser charging") : LOCTEXT("Beam","Laser firing");
+			Tint = RLHud::Danger;
+		}
+		else if (Dash && (Dash->IsPreparingCharge() || Dash->IsCharging()))
+		{
+			Action = Dash->IsPreparingCharge() ? LOCTEXT("DashPrep","Preparing charge") : LOCTEXT("Dash","Charging");
+			Tint = RLHud::Amber;
+		}
+		else if (Overload && Overload->IsOverloading()) { Action = LOCTEXT("Surge","Overload active"); Tint = RLHud::Violet; }
+		else { Action = LOCTEXT("Turret","Dodge the beam and return turret fire"); }
+	}
+	if (Stagger > 0)
+	{
+		Tint = RLHud::Amber;
+		Action = LOCTEXT("Stagger","STAGGER  /  Strike with the bat");
+		State = FText::Format(LOCTEXT("Seconds","{0} s"),FText::AsNumber(FMath::CeilToFloat(Stagger*10.f)/10.f));
+		Progress.Reset();
+	}
+	Title->SetText(Name);
+	Cue->SetText(Action);
+	Cue->SetColorAndOpacity(Tint);
+	Detail->SetText(State);
+	for (int32 I=0; I<Cells.Num(); ++I)
+	{
+		auto* Cell = Cells[I].Get();
+		const bool bShow = Progress.IsValidIndex(I);
+		Cell->GetParent()->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		if (bShow)
+		{
+			Cell->SetPercent(FMath::Clamp(Progress[I],0.f,1.f));
+			Cell->SetFillColorAndOpacity(Tint);
+		}
+	}
+}
 void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
@@ -39,7 +193,7 @@ void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	const auto* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ARLGameModeBase>() : nullptr;
 	if (Mode && Mode->IsLinearCampaign())
 	{
-		BoundBoss = Mode->GetChamberBoss();
+		BoundBoss = Mode->IsCurrentRoundTutorial() || Mode->GetRunState() != ERLRunState::PlayingRound ? nullptr : Mode->GetChamberBoss();
 	}
 	else if (!BoundBoss.IsValid() || !BoundBoss->IsPoolActive())
 	{
@@ -56,10 +210,17 @@ void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	}
 	ARLEnemyCharacter* Boss = BoundBoss.Get();
 	URLHealthComponent* Health = Boss ? Boss->FindComponentByClass<URLHealthComponent>() : nullptr;
-	if (!Boss || Boss->IsSpawning() || !Health || Health->IsDead())
+	if (!Boss || !Boss->IsPoolActive() || Boss->IsSpawning() || !Health || Health->IsDead())
 	{
 		Panel->SetVisibility(ESlateVisibility::Collapsed);
 		return;
+	}
+	RefreshDelay -= InDeltaTime;
+	if (RefreshDelay <= 0 || Panel->GetVisibility() == ESlateVisibility::Collapsed)
+	{
+		RefreshDelay = .05f;
+		Vital->SetText(FText::Format(INVTEXT("{0}  /  {1}"), FMath::CeilToInt(Health->GetCurrentHealth()), FMath::CeilToInt(Health->GetMaxHealth())));
+		UpdateMechanic(*Boss, Mode ? Mode->FindComponentByClass<URLLinearChamberComponent>() : nullptr);
 	}
 	const auto* Overload = Boss->FindComponentByClass<URLBossOverloadComponent>();
 	const bool bAbsorbing = Overload && Overload->IsAbsorbing();
@@ -67,3 +228,5 @@ void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	HealthBar->SetFillColorAndOpacity(bAbsorbing ? FLinearColor(0.7f, 0.04f, 1.0f) : FLinearColor(1.0f, 0.12f, 0.04f));
 	Panel->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
+
+#undef LOCTEXT_NAMESPACE

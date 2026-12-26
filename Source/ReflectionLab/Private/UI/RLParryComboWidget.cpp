@@ -1,4 +1,5 @@
 #include "UI/RLParryComboWidget.h"
+#include "UI/RLHudStyle.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -48,7 +49,7 @@ void URLParryComboWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 
 	PopTimeRemaining = FMath::Max(0.0f, PopTimeRemaining - InDeltaTime);
 	const float PopAlpha = FMath::Clamp(PopTimeRemaining / 0.12f, 0.0f, 1.0f);
-	SetRenderScale(FVector2D(FMath::Lerp(1.0f, 1.25f, PopAlpha)));
+	if (ComboText) { ComboText->SetRenderScale(FVector2D(FMath::Lerp(1.f, 1.12f, PopAlpha))); }
 }
 
 void URLParryComboWidget::BindToPlayer(ARLPlayerCharacter* PlayerCharacter)
@@ -255,48 +256,50 @@ void URLParryComboWidget::BuildWidgetTree()
 	UVerticalBox* ComboContainer = WidgetTree->ConstructWidget<UVerticalBox>(
 		UVerticalBox::StaticClass(),
 		TEXT("ComboContainer"));
-	UCanvasPanelSlot* ContainerSlot = RootCanvas->AddChildToCanvas(ComboContainer);
-	ContainerSlot->SetAnchors(FAnchors(0.5f, 0.18f));
-	ContainerSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+	UCanvasPanelSlot* ContainerSlot = RootCanvas->AddChildToCanvas(RLHud::Card(WidgetTree, ComboContainer));
+	ContainerSlot->SetAnchors(FAnchors(.978f, .825f));
+	ContainerSlot->SetAlignment(FVector2D(1.0f, 1.0f));
 	ContainerSlot->SetAutoSize(true);
 
 	FeedbackText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("FeedbackText"));
-	FeedbackText->SetJustification(ETextJustify::Center);
+	FeedbackText->SetWrapTextAt(290.f);
+	FeedbackText->SetJustification(ETextJustify::Right);
 	FeedbackText->SetColorAndOpacity(FLinearColor(0.3f, 0.9f, 1.0f));
 	FeedbackText->SetShadowOffset(FVector2D(2.0f, 2.0f));
 	FeedbackText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
 	FSlateFontInfo FeedbackFont = FeedbackText->GetFont();
-	FeedbackFont.Size = 20;
+	FeedbackFont.Size = 16;
 	FeedbackText->SetFont(FeedbackFont);
 	UVerticalBoxSlot* FeedbackSlot = ComboContainer->AddChildToVerticalBox(FeedbackText);
-	FeedbackSlot->SetHorizontalAlignment(HAlign_Center);
+	FeedbackSlot->SetHorizontalAlignment(HAlign_Right);
 
 	EnhancementText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("EnhancementText"));
-	EnhancementText->SetJustification(ETextJustify::Center);
+	EnhancementText->SetJustification(ETextJustify::Right);
 	EnhancementText->SetShadowOffset(FVector2D(2.0f, 2.0f));
 	EnhancementText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
 	FSlateFontInfo EnhancementFont = EnhancementText->GetFont();
-	EnhancementFont.Size = 22;
+	EnhancementFont.Size = 14;
 	EnhancementText->SetFont(EnhancementFont);
 	UVerticalBoxSlot* EnhancementSlot = ComboContainer->AddChildToVerticalBox(EnhancementText);
-	EnhancementSlot->SetHorizontalAlignment(HAlign_Center);
+	EnhancementSlot->SetHorizontalAlignment(HAlign_Right);
 	EnhancementSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 2.0f));
 
 	ComboText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("ComboText"));
-	ComboText->SetJustification(ETextJustify::Center);
-	ComboText->SetShadowOffset(FVector2D(3.0f, 3.0f));
+	ComboText->SetRenderTransformPivot(FVector2D(1,.5));
+	ComboText->SetJustification(ETextJustify::Right);
+	ComboText->SetShadowOffset(FVector2D(1.0f, 1.0f));
 	ComboText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.9f));
 	FSlateFontInfo ComboFont = ComboText->GetFont();
-	ComboFont.Size = 42;
+	ComboFont.Size = 29;
 	ComboText->SetFont(ComboFont);
 	UVerticalBoxSlot* ComboSlot = ComboContainer->AddChildToVerticalBox(ComboText);
-	ComboSlot->SetHorizontalAlignment(HAlign_Center);
+	ComboSlot->SetHorizontalAlignment(HAlign_Right);
 
 	USizeBox* ProgressSizeBox = WidgetTree->ConstructWidget<USizeBox>(
 		USizeBox::StaticClass(),
@@ -309,19 +312,19 @@ void URLParryComboWidget::BuildWidgetTree()
 	ComboProgressBar->SetFillColorAndOpacity(FLinearColor(0.05f, 0.75f, 1.0f));
 	ProgressSizeBox->AddChild(ComboProgressBar);
 	UVerticalBoxSlot* ProgressSlot = ComboContainer->AddChildToVerticalBox(ProgressSizeBox);
-	ProgressSlot->SetHorizontalAlignment(HAlign_Center);
+	ProgressSlot->SetHorizontalAlignment(HAlign_Right);
 	ProgressSlot->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 0.0f));
 
 	MilestoneText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("MilestoneText"));
-	MilestoneText->SetJustification(ETextJustify::Center);
+	MilestoneText->SetJustification(ETextJustify::Right);
 	MilestoneText->SetColorAndOpacity(FLinearColor(0.65f, 0.8f, 1.0f));
 	FSlateFontInfo MilestoneFont = MilestoneText->GetFont();
 	MilestoneFont.Size = 13;
 	MilestoneText->SetFont(MilestoneFont);
 	UVerticalBoxSlot* MilestoneSlot = ComboContainer->AddChildToVerticalBox(MilestoneText);
-	MilestoneSlot->SetHorizontalAlignment(HAlign_Center);
+	MilestoneSlot->SetHorizontalAlignment(HAlign_Right);
 	MilestoneSlot->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
 }
 
@@ -335,7 +338,7 @@ void URLParryComboWidget::ResetDisplay()
 	PopTimeRemaining = 0.0f;
 	ComboBreakTimeRemaining = 0.0f;
 	DisplayedComboCount = 0;
-	SetRenderScale(FVector2D(1.0f));
+	if (ComboText) { ComboText->SetRenderScale(FVector2D(1.0f)); }
 	SetRenderOpacity(1.0f);
 	SetVisibility(ESlateVisibility::Collapsed);
 	if (ComboProgressBar)

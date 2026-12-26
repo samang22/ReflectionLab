@@ -22,6 +22,8 @@ public:
 #if WITH_EDITOR
 	void DebugExpose();
 #endif
+	float GetExposureEndTime() const { return NextActionTime; }
+	bool IsLastHealthPhase() const { return HealthPhase() == 4; }
 	bool IsExposed() const { return Phase == EPhase::Exposed; }
 	bool IsRallyInProgress() const { return Phase == EPhase::Rally; }
 	bool IsRallyOpportunity() const { return Phase == EPhase::Charging || Phase == EPhase::OpeningShot; }

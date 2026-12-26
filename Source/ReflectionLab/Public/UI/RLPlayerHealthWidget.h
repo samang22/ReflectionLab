@@ -80,10 +80,10 @@ private:
 	static constexpr int32 SegmentsPerRow = 10;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Health UI|Layout", meta = (ClampMin = "24.0", ClampMax = "96.0"))
-	float SegmentDisplaySize = 48.0f;
+	float SegmentDisplaySize = 24.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Health UI|Layout")
-	float SegmentVerticalOffset = 14.0f;
+	float SegmentVerticalOffset = 6.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Health UI|Damage Fragments", meta = (ClampMin = "1", ClampMax = "24"))
 	int32 DamageFragmentCount = 8;

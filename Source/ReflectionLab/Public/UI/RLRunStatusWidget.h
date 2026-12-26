@@ -20,6 +20,7 @@ class REFLECTIONLAB_API URLRunStatusWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	void ShowDamage(const FVector& Position, float Amount);
 	void BindToGameMode(ARLGameModeBase* GameMode);
 
 protected:
@@ -28,6 +29,13 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
+	struct FDamageLabel
+	{
+		TWeakObjectPtr<class UTextBlock> Text;
+		FVector Position;
+		float Start;
+	};
+	TArray<FDamageLabel> DamageLabels;
 	UFUNCTION()
 	void HandleRunStateChanged(ERLRunState NewState, int32 RoundIndex);
 
@@ -73,6 +81,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> StatusContainer;
+	UPROPERTY(Transient) TObjectPtr<UWidget> StatusCard;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> StateText;

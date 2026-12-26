@@ -1,4 +1,5 @@
 #include "UI/RLRunStatusWidget.h"
+#include "UI/RLHudStyle.h"
 #include "UI/RLRewardSelectionWidget.h"
 #include "Data/RLRunRewardDataAsset.h"
 
@@ -7,6 +8,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Combat/RLProjectile.h"
 #include "Components/CanvasPanel.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
@@ -51,9 +53,47 @@ void URLRunStatusWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
+void URLRunStatusWidget::ShowDamage(const FVector& Position, float Amount)
+{
+	auto* Canvas = Cast<UCanvasPanel>(WidgetTree->RootWidget);
+	if (!Canvas) { return; }
+	auto* Label = DamageLabels.FindByPredicate([](const FDamageLabel& L) { return L.Text->GetVisibility() == ESlateVisibility::Collapsed; });
+	if (!Label && DamageLabels.Num() < 24)
+	{
+		auto* Text = WidgetTree->ConstructWidget<UTextBlock>();
+		auto Font = Text->GetFont();
+		Font.Size = 17;
+		Font.OutlineSettings.OutlineSize = 2;
+		Text->SetFont(Font);
+		auto* Entry = Canvas->AddChildToCanvas(Text);
+		Entry->SetAutoSize(true);
+		Entry->SetAlignment(FVector2D(.5,1));
+		Label = &DamageLabels.Add_GetRef({Text, Position, 0.f});
+	}
+	if (!Label) { Label = &DamageLabels[0]; }
+	Label->Position = Position;
+	Label->Start = GetWorld()->GetTimeSeconds();
+	Label->Text->SetText(FText::AsNumber(FMath::RoundToFloat(Amount*10.f)/10.f));
+	Label->Text->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
 void URLRunStatusWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	for (const auto& Label : DamageLabels)
+	{
+		auto* Text = Label.Text.Get();
+		if (!Text || Text->GetVisibility() == ESlateVisibility::Collapsed) { continue; }
+		const float Age = GetWorld()->GetTimeSeconds() - Label.Start;
+		FVector2D Screen;
+		if (Age >= .55f || Age < 0 || !UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(GetOwningPlayer(), Label.Position, Screen, true))
+		{
+			Text->SetVisibility(ESlateVisibility::Collapsed);
+			continue;
+		}
+		Text->SetRenderOpacity(FMath::Clamp((.55f - Age)*5.f,0.f,1.f));
+		CastChecked<UCanvasPanelSlot>(Text->Slot)->SetPosition(Screen - FVector2D(0, 42+Age*90));
+	}
 	RoundClearMessageRemaining = FMath::Max(
 		0.0f,
 		RoundClearMessageRemaining - InDeltaTime);
@@ -150,57 +190,58 @@ void URLRunStatusWidget::BuildWidgetTree()
 	StatusContainer = WidgetTree->ConstructWidget<UVerticalBox>(
 		UVerticalBox::StaticClass(),
 		TEXT("StatusContainer"));
-	UCanvasPanelSlot* StatusSlot = RootCanvas->AddChildToCanvas(StatusContainer);
-	StatusSlot->SetAnchors(FAnchors(0.5f, 0.025f));
-	StatusSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+	UCanvasPanelSlot* StatusSlot = RootCanvas->AddChildToCanvas(StatusCard = RLHud::Card(WidgetTree, StatusContainer));
+	StatusSlot->SetAnchors(FAnchors(.022f,.03f));
+	StatusSlot->SetAlignment(FVector2D(0.f, 0.f));
 	StatusSlot->SetAutoSize(true);
 
 	RoundText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("RoundText"));
-	RoundText->SetJustification(ETextJustify::Center);
+	RoundText->SetJustification(ETextJustify::Left);
 	RoundText->SetColorAndOpacity(FLinearColor(0.55f, 0.85f, 1.0f));
 	RoundText->SetShadowOffset(FVector2D(2.0f, 2.0f));
 	FSlateFontInfo RoundFont = RoundText->GetFont();
-	RoundFont.Size = 20;
+	RoundFont.Size = 14;
 	RoundText->SetFont(RoundFont);
 	UVerticalBoxSlot* RoundSlot = StatusContainer->AddChildToVerticalBox(RoundText);
-	RoundSlot->SetHorizontalAlignment(HAlign_Center);
+	RoundSlot->SetHorizontalAlignment(HAlign_Left);
 
 	TimerText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("TimerText"));
-	TimerText->SetJustification(ETextJustify::Center);
+	TimerText->SetJustification(ETextJustify::Left);
 	TimerText->SetColorAndOpacity(FLinearColor::White);
-	TimerText->SetShadowOffset(FVector2D(3.0f, 3.0f));
+	TimerText->SetShadowOffset(FVector2D(1.f, 1.f));
 	TimerText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.9f));
 	FSlateFontInfo TimerFont = TimerText->GetFont();
-	TimerFont.Size = 36;
+	TimerFont.Size = 22;
 	TimerText->SetFont(TimerFont);
 	UVerticalBoxSlot* TimerSlot = StatusContainer->AddChildToVerticalBox(TimerText);
-	TimerSlot->SetHorizontalAlignment(HAlign_Center);
+	TimerSlot->SetHorizontalAlignment(HAlign_Left);
 
 	PhaseText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("PhaseText"));
-	PhaseText->SetJustification(ETextJustify::Center);
+	PhaseText->SetJustification(ETextJustify::Left);
+	PhaseText->SetWrapTextAt(360);
 	PhaseText->SetColorAndOpacity(FLinearColor(0.7f, 0.75f, 0.85f));
 	FSlateFontInfo PhaseFont = PhaseText->GetFont();
 	PhaseFont.Size = 14;
 	PhaseText->SetFont(PhaseFont);
 	UVerticalBoxSlot* PhaseSlot = StatusContainer->AddChildToVerticalBox(PhaseText);
-	PhaseSlot->SetHorizontalAlignment(HAlign_Center);
+	PhaseSlot->SetHorizontalAlignment(HAlign_Left);
 
 	NextPhaseText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("NextPhaseText"));
-	NextPhaseText->SetJustification(ETextJustify::Center);
+	NextPhaseText->SetJustification(ETextJustify::Left);
 	NextPhaseText->SetColorAndOpacity(FLinearColor(0.5f, 0.65f, 0.8f));
 	FSlateFontInfo NextPhaseFont = NextPhaseText->GetFont();
 	NextPhaseFont.Size = 12;
 	NextPhaseText->SetFont(NextPhaseFont);
 	UVerticalBoxSlot* NextPhaseSlot = StatusContainer->AddChildToVerticalBox(NextPhaseText);
-	NextPhaseSlot->SetHorizontalAlignment(HAlign_Center);
+	NextPhaseSlot->SetHorizontalAlignment(HAlign_Left);
 
 	StateText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
@@ -507,6 +548,13 @@ void URLRunStatusWidget::UpdateTimerText()
 void URLRunStatusWidget::UpdateWaveText()
 {
 	const bool bTutorial = BoundGameMode && BoundGameMode->IsCurrentRoundTutorial();
+	if (StatusCard && BoundGameMode)
+	{
+		const bool bBossFight = BoundGameMode->IsLinearCampaign() &&
+			BoundGameMode->GetRunState() == ERLRunState::PlayingRound && BoundGameMode->GetChamberBoss();
+		StatusCard->SetVisibility(bTutorial || bBossFight || BoundGameMode->IsChoosingReward()
+			? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
 	if (TutorialObjectiveText)
 	{
 		const auto* Controller = GetOwningPlayer<ARLPlayerController>();
@@ -737,10 +785,6 @@ void URLRunStatusWidget::UpdateRewardChoices()
 {
 	const bool bChoosingReward = BoundGameMode && BoundGameMode->IsChoosingReward();
 	if (RewardSelection) { RewardSelection->Refresh(); }
-	if (StatusContainer)
-	{
-		StatusContainer->SetVisibility(bChoosingReward ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-	}
 	if (ARLPlayerController* Controller = Cast<ARLPlayerController>(GetOwningPlayer()))
 	{
 		Controller->SetGameplayHUDVisible(!bChoosingReward);

@@ -1,4 +1,5 @@
 #include "UI/RLPlayerHealthWidget.h"
+#include "UI/RLHudStyle.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -129,8 +130,8 @@ void URLPlayerHealthWidget::BuildWidgetTree()
 	HealthContainer = WidgetTree->ConstructWidget<UHorizontalBox>(
 		UHorizontalBox::StaticClass(),
 		TEXT("HealthContainer"));
-	UCanvasPanelSlot* HealthSlot = RootCanvas->AddChildToCanvas(HealthContainer);
-	HealthSlot->SetAnchors(FAnchors(0.035f, 0.84f));
+	UCanvasPanelSlot* HealthSlot = RootCanvas->AddChildToCanvas(RLHud::Card(WidgetTree, HealthContainer, FMargin(16,8)));
+	HealthSlot->SetAnchors(FAnchors(0.022f, 0.825f));
 	HealthSlot->SetAlignment(FVector2D(0.0f, 1.0f));
 	HealthSlot->SetAutoSize(true);
 
@@ -143,7 +144,7 @@ void URLPlayerHealthWidget::BuildWidgetTree()
 	HealthLabel->SetShadowColorAndOpacity(
 		FilledColor.CopyWithNewOpacity(0.8f));
 	FSlateFontInfo LabelFont = HealthLabel->GetFont();
-	LabelFont.Size = 30;
+	LabelFont.Size = 17;
 	LabelFont.OutlineSettings.OutlineSize = 2;
 	LabelFont.OutlineSettings.OutlineColor = FilledColor.CopyWithNewOpacity(0.55f);
 	HealthLabel->SetFont(LabelFont);
@@ -190,15 +191,15 @@ void URLPlayerHealthWidget::RebuildHealthSegments()
 		HealthSegment->SetText(FText::FromString(TEXT("\u25C6")));
 		// The diamond glyph sits above the visual center of its font layout box.
 		HealthSegment->SetRenderTranslation(FVector2D(0.0f, SegmentVerticalOffset));
-		HealthSegment->SetShadowOffset(FVector2D(3.0f, 3.0f));
+		HealthSegment->SetShadowOffset(FVector2D(0.0f, 0.0f));
 		HealthSegment->SetShadowColorAndOpacity(FilledColor.CopyWithNewOpacity(0.8f));
 		FSlateFontInfo SegmentFont = HealthSegment->GetFont();
 		SegmentFont.Size = FMath::RoundToInt(SegmentDisplaySize);
-		SegmentFont.OutlineSettings.OutlineSize = 3;
+		SegmentFont.OutlineSettings.OutlineSize = 1;
 		SegmentFont.OutlineSettings.OutlineColor = FilledColor.CopyWithNewOpacity(0.55f);
 		HealthSegment->SetFont(SegmentFont);
 		UUniformGridSlot* SegmentSlot = HealthSegmentsContainer->AddChildToUniformGrid(
-			HealthSegment, SegmentIndex / SegmentsPerRow, SegmentIndex % SegmentsPerRow);
+			HealthSegment, SegmentIndex / SegmentsPerRow, SegmentIndex % SegmentsPerRow + (SegmentIndex % SegmentsPerRow >= 5 ? 1 : 0));
 		SegmentSlot->SetHorizontalAlignment(HAlign_Center);
 		SegmentSlot->SetVerticalAlignment(VAlign_Center);
 		HealthSegments.Add(HealthSegment);

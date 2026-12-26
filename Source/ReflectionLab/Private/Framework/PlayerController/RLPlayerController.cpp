@@ -80,6 +80,11 @@ bool ARLPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	return Super::InputKey(Params);
 }
 
+void ARLPlayerController::ShowDamage(const FVector& Position, float Amount)
+{
+	if (RunStatusWidget && Amount > 0.f) { RunStatusWidget->ShowDamage(Position,Amount); }
+}
+
 void ARLPlayerController::UpdateCursorSpeed()
 {
 	const auto* Subject = Cast<ARLPlayerCharacter>(GetPawn());
