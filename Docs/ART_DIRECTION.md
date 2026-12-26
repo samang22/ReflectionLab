@@ -43,3 +43,10 @@ BP_RLPlayerCharacter의 ParryFeedbackComponent에서 Bat Hit → Barrier 항목�
 ### R03 인력장
 
 BP_RLOverloadRallyBoss의 Rally > Gravity에서 GravityMaterial(M_PP_GravityDistortion), GravityRadius(700cm), DistortionStrength(1), WaveSpeed(1.6), VortexStrength(0.1)를 설정한다. 카메라에 인력장 동안만 후처리를 붙이고 바닥의 월드 좌표로 수축과 회전을 계산한다. 캐릭터 주변과 인력장에서 발사한 네 탄의 위치, 높이 차가 큰 표면은 왜곡을 억제한다. 마지막 근거리 폭발은 반경 320cm 원으로 예고한다. 정상 종료와 조기 해제 시 0.17초간 복원하고 전투 종료 시 즉시 분리한다.
+
+## 실험실 외부 설비
+
+- 대상은 `T00_Orientation`, 캠페인 R01~R05와 `DA_LinearRun`이 참조하는 복도 4개다. 방 바깥에 직선 설비와 굽은 배관, 정비함을 연결한다. 양 끝에서는 엘보가 횡방향 설비로 돌아간다. 복도 아래와 보스 방의 오목한 부분은 한 층 낮은 철골과 배관으로 채운다.
+- Warmup과 Pressure 사이 150cm 단차는 `SM_LabServiceStep150`이 벽 사이의 106cm 틈을 덮는다. 이미 닫힌 벽에는 `SM_LabServicePier`를 덧댄다. R02 보스 방 남쪽 출입구는 문틀 여유가 좁아 기둥을 생략한다. 장식에는 충돌을 사용하지 않는다.
+- [배치 스크립트](../Scripts/Editor/ConnectLabServices.py)의 RUNS와 ENTRY_SHIFT는 현재 로컬 배치와 문 연결 기준이다. 맵 구조 변경 시 수치를 확인하고 에디터에서 해당 레벨을 열어 스크립트를 실행한 후 검토하고 저장한다. 이름으로 기존 액터를 찾아 갱신한다. 게임 실행 중 자동 생성하지 않는다. 최초 R01 하단 샘플은 [전용 스크립트](../Scripts/Editor/ConnectR01Services.py)로 관리한다.
+- [원본과 생성기](../SourceArt/Environment/Service)는 별도 bpy 4.3 프로세스에서 프로젝트 루트를 기준으로 실행한다. 최초 샘플은 BuildServiceOffset.py, 나머지는 BuildServiceKit.py로 생성한다. 링크 이름의 두 숫자는 길이와 단차(cm)다. FBX 정점색을 유지하고 M_LabAssembly를 사용한다.
