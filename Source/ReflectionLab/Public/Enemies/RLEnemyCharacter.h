@@ -29,6 +29,7 @@ class REFLECTIONLAB_API ARLEnemyCharacter : public ACharacter
 {
 	GENERATED_BODY()
 	friend class URLAssaultEnemyComponent;
+	friend class URLChamberPracticeComponent;
 	friend class URLMirrorEnemyComponent;
 
 public:

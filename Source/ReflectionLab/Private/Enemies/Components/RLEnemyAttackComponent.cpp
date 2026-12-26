@@ -281,8 +281,15 @@ void URLEnemyAttackComponent::ReleaseCounter(float Speed)
 
 bool URLEnemyAttackComponent::CanProvokeBatCounter() const
 {
+	if (bTutorialCombatControlled)
+	{
+		const auto* Practice = GetOwner()->FindComponentByClass<URLChamberPracticeComponent>();
+		return Practice && Practice->CanProvokePair() && !bBatCounterPending && bExperimentAttackAllowed &&
+			DefaultProjectileDefinition && DefaultProjectileDefinition->Behavior == ERLProjectileBehavior::Normal &&
+			GetWorld()->GetTimeSeconds() >= NextBatCounterTime;
+	}
 	if (!bBatCounterEnabled || bBatCounterPending || !Cadence.IsFiring() || !bExperimentAttackAllowed ||
-		bTutorialCombatControlled || bOvercharged || !ProjectileClass || !MuzzlePoint || !DefaultProjectileDefinition ||
+		bOvercharged || !ProjectileClass || !MuzzlePoint || !DefaultProjectileDefinition ||
 		DefaultProjectileDefinition->Behavior != ERLProjectileBehavior::Normal || GetWorld()->GetTimeSeconds() < NextBatCounterTime)
 	{
 		return false;
@@ -319,11 +326,14 @@ void URLEnemyAttackComponent::ReleaseBatCounter()
 {
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
 	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
-	if (Enemy->IsShieldEmitterActive() && !Enemy->IsSpawning() && !bTutorialCombatControlled && bExperimentAttackAllowed)
+	const auto* Practice = Enemy->FindComponentByClass<URLChamberPracticeComponent>();
+	if (Enemy->IsShieldEmitterActive() && !Enemy->IsSpawning() && bExperimentAttackAllowed &&
+		(!bTutorialCombatControlled || (Practice && Practice->CanProvokePair())))
 	{
 		SpawnProjectile(DefaultProjectileDefinition.Get(), ERLShotPattern::Single);
 	}
 	bBatCounterPending = false;
+	if (bTutorialCombatControlled) { Cadence.Stop(GetWorld()); return; }
 	if (Cadence.IsFiring() && Enemy->IsPoolActive()) { QueueBurst(FMath::Max(.8f, AttackInterval / (SupportAttackRate * CleanupAttackRate))); }
 }
 
@@ -654,7 +664,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	URLProjectileDefinitionDataAsset* ProjectileDefinition,
 	ERLShotPattern ShotPattern,
 	float CrossLateralOffset,
-	float CrossTargetOffset, float SpeedOverride)
+	float CrossTargetOffset, float SpeedOverride, float FanDegrees)
 {
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy) { return false; }
@@ -796,6 +806,13 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	}
 
 	const bool bSpawned = SpawnConfiguredProjectile(ShotTransform);
+	if (bSpawned && FanDegrees > 0.f)
+	{
+		for (const float Side : {-1.f, 1.f})
+		{
+			SpawnConfiguredProjectile(FTransform(SpawnRotation + FRotator(0, Side * FanDegrees, 0), ShotTransform.GetLocation()));
+		}
+	}
 	if (bSpawned)
 	{
 		if (FacingMovement && FacingMovement->IsShieldGuard()) { FacingMovement->HoldGuardFacing(); }
@@ -835,11 +852,11 @@ void URLEnemyAttackComponent::SetTutorialCombatControlled(bool bControlled)
 	}
 }
 
-bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride, URLProjectileDefinitionDataAsset* Definition)
+bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride, URLProjectileDefinitionDataAsset* Definition, float FanDegrees)
 {
 	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	return Enemy && Enemy->IsPoolActive() && !Enemy->IsSpawning() && bTutorialCombatControlled &&
-		SpawnProjectile(Definition ? Definition : DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, SpeedOverride);
+		SpawnProjectile(Definition ? Definition : DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, SpeedOverride, FanDegrees);
 }
 
 bool URLEnemyAttackComponent::FireTutorialProjectile(

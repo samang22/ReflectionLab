@@ -15,6 +15,7 @@
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Framework/RLLinearChamberComponent.h"
+#include "Enemies/Components/RLBossChargeComponent.h"
 #include "Enemies/Components/RLRallyFocusComponent.h"
 #include "Enemies/Components/RLProjectileEvasionComponent.h"
 #include "Enemies/RLOverloadRallyBoss.h"
@@ -1099,7 +1100,9 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Receiver's own shot does not open its shield"), Receiver->IsShieldEmitterActive());
 	TestTrue(TEXT("Wrong or guard contact cannot bypass the receiver shield"), Receiver->TryAbsorbReflectedProjectile());
 	TestTrue(TEXT("Barrier is still locked after the guard damage route"), Receiver->IsShieldEmitterActive());
-	TestFalse(TEXT("Source cannot lose its shield before cross-return"), Source->TryAbsorbReflectedProjectile());
+	TestTrue(TEXT("Source shield consumes invalid returns"), Source->TryAbsorbReflectedProjectile());
+	TestTrue(TEXT("Source shield stays locked"), Source->IsShieldEmitterActive());
+	TestEqual(TEXT("Linked pair health"), Source->FindComponentByClass<URLHealthComponent>()->GetMaxHealth(), 8.f);
 	auto* CorrectShot = FireReflectedFrom(*Source);
 	if (!TestNotNull(TEXT("Reflected source shot"), CorrectShot)) { return false; }
 	FLinearColor Tint;
@@ -1108,8 +1111,86 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Source icon persists through player reflection"), Icon.ToString(), FString(TEXT("+")));
 	CorrectShot->GetContactComponent()->ResolveProjectileContact(Receiver);
 	TestFalse(TEXT("The correct source shot opens the receiver"), Receiver->IsShieldEmitterActive());
-	TestTrue(TEXT("The source becomes vulnerable after cross-return"), Source->TryAbsorbReflectedProjectile());
+	TestTrue(TEXT("Source still needs its own cross-return"), Source->IsShieldEmitterActive());
+	Advance(101);
+	TestTrue(TEXT("Partner restores barrier after five seconds"), Receiver->IsShieldEmitterActive());
+	auto Cross = [&](ARLEnemyCharacter* From, ARLEnemyCharacter* To)
+	{
+		auto* Ball = FireReflectedFrom(*From);
+		if (!TestNotNull(TEXT("Pair return"), Ball)) { return; }
+		Ball->GetContactComponent()->ResolveProjectileContact(To);
+	};
+	Cross(Receiver, Source);
+	TestFalse(TEXT("Reverse return breaks orange shield"), Source->IsShieldEmitterActive());
+	Cross(Source, Receiver);
+	const FVector Stationary = Receiver->GetActorLocation();
+	Advance(55);
+	TestTrue(TEXT("Linked stagger stops both"), !Receiver->IsShieldEmitterActive() &&
+		!Source->IsShieldEmitterActive() && Stationary.Equals(Receiver->GetActorLocation(), 1.));
+	Advance(7);
+	TestTrue(TEXT("Both shields restored after stagger"), Receiver->IsShieldEmitterActive() && Source->IsShieldEmitterActive());
+	Receiver->FindComponentByClass<URLHealthComponent>()->ApplyDamage(100.f);
+	TestFalse(TEXT("Survivor loses shield"), Source->IsShieldEmitterActive());
+	Advance(105);
+	TestFalse(TEXT("Enraged survivor cannot restore shield"), Source->IsShieldEmitterActive());
+	EnemyPool->ReleaseEnemy(Source);
+	Receiver = AcquireEnemy(FVector(200, 500, 100));
+	Source = AcquireEnemy(FVector(200, -500, 100));
+	if (!Receiver || !Source || !URLChamberPracticeComponent::StartCrossReturn(*Receiver, *Source, true)) { return false; }
+	TestEqual(TEXT("Advanced health"), Source->FindComponentByClass<URLHealthComponent>()->GetMaxHealth(), 12.f);
+	Cross(Source, Receiver);
+	TestTrue(TEXT("First advanced hit leaves shield up"), Receiver->IsShieldEmitterActive());
+	Cross(Source, Receiver);
+	TestFalse(TEXT("Second advanced hit breaks shield"), Receiver->IsShieldEmitterActive());
+	Advance(82);
+	TestTrue(TEXT("Advanced recovery"), Receiver->IsShieldEmitterActive());
 	TestTrue(TEXT("The reused enemy no longer requires a bat hit"), !Receiver->RequiresBatHit());
+	EnemyPool->ReleaseEnemy(Receiver);
+	EnemyPool->ReleaseEnemy(Source);
+	Player->ToggleInvincibility();
+	const FVector Hero = Player->GetActorLocation();
+	Receiver = AcquireEnemy(Hero + FVector(600, 450, 0));
+	Source = AcquireEnemy(Hero + FVector(800, -450, 0));
+	auto* PairEscort = AcquireEnemy(Hero + FVector(1600, 800, 0));
+	if (!Receiver || !Source || !PairEscort) { return false; }
+	TStrongObjectPtr<URLLinearChamberComponent> PairRoom(NewObject<URLLinearChamberComponent>(Source));
+	FRLWaveDefinition PairWave;
+	PairWave.DefaultProjectileDefinition = NormalDefinition;
+	TArray<ARLEnemyCharacter*> PairGroup{Receiver, Source, PairEscort};
+	for (auto* Unit : PairGroup) { Unit->FindComponentByClass<URLEnemyAttackComponent>()->ApplyWaveDefinition(PairWave); }
+	if (!TestTrue(TEXT("Linked attack setup"), URLChamberPracticeComponent::StartCrossReturn(
+		*Receiver, *Source, false, PairRoom->GetChargeMaterial(), PairGroup))) { return false; }
+	auto* Dash = Receiver->FindComponentByClass<URLBossChargeComponent>();
+	if (!TestNotNull(TEXT("Runner charge"), Dash)) { return false; }
+	auto* EscortAttack4 = PairEscort->FindComponentByClass<URLEnemyAttackComponent>();
+	TestTrue(TEXT("Orange can be provoked"), Source->ProvokeBatCounter());
+	TestTrue(TEXT("Cyan can be provoked"), Receiver->ProvokeBatCounter());
+	Advance(8);
+	TSet<AActor*> Origins;
+	for (TActorIterator<ARLProjectile> It(World); It; ++It)
+	{
+		if (!It->IsPoolActive()) { continue; }
+		for (auto* Unit : {Receiver, Source})
+		{
+			if (It->WasLaunchedBy(Unit) && Unit->FindComponentByClass<URLEnemyAttackComponent>()->IsBatCounter(**It))
+			{
+				Origins.Add(Unit);
+			}
+		}
+	}
+	TestEqual(TEXT("Both counters preserve origin"), Origins.Num(), 2);
+	for (int32 Step = 0; Step < 160 && !Dash->IsPreparingCharge(); ++Step) { Advance(1); }
+	TestTrue(TEXT("Cooperative charge telegraphed"), Dash->IsPreparingCharge());
+	TestFalse(TEXT("PairEscort holds fire during charge"), EscortAttack4->IsExperimentAttackAllowed());
+	Cross(Source, Receiver);
+	TestFalse(TEXT("Cross return interrupts charge"), Dash->IsActive());
+	TestTrue(TEXT("PairEscort resumes"), EscortAttack4->IsExperimentAttackAllowed());
+	Source->FindComponentByClass<URLHealthComponent>()->ApplyDamage(100.f);
+	Advance(15);
+	TestTrue(TEXT("Surviving runner charges without barrier"), Dash->IsActive() && !Receiver->IsShieldEmitterActive());
+	EnemyPool->ReleaseEnemy(Receiver);
+	EnemyPool->ReleaseEnemy(PairEscort);
+	TestNull(TEXT("Charge removed on pool return"), Receiver->FindComponentByClass<URLBossChargeComponent>());
 	return true;
 }
 

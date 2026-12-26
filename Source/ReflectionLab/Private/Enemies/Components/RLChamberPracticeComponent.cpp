@@ -28,8 +28,8 @@
 namespace
 {
 	const FLinearColor RallyViolet(0.62f, 0.07f, 1.0f);
-	const FLinearColor CrossGold(1.0f, 0.62f, 0.06f);
-	const FLinearColor CrossViolet(0.50f, 0.14f, 1.0f);
+	const FLinearColor CrossGold(1.0f, 0.29f, 0.015f);
+	const FLinearColor CrossCyan(0.03f, 0.82f, 1.0f);
 	const FLinearColor OpenCyan(0.12f, 0.85f, 1.0f);
 	constexpr float RallySpeed = 975.f;
 	constexpr float CounterSpeed = 1365.f;
@@ -113,32 +113,16 @@ bool URLChamberPracticeComponent::StartRallyGroup(TArrayView<ARLEnemyCharacter*>
 	return true;
 }
 
-bool URLChamberPracticeComponent::StartCrossReturn(ARLEnemyCharacter& Receiver, ARLEnemyCharacter& Source)
-{
-	const auto* Attack = Source.FindComponentByClass<URLEnemyAttackComponent>();
-	if (&Receiver == &Source || !Receiver.IsPoolActive() || !Source.IsPoolActive() || !Attack || !Attack->GetProjectileClass() ||
-		Receiver.FindComponentByClass<URLChamberPracticeComponent>() || Source.FindComponentByClass<URLChamberPracticeComponent>())
-	{
-		return false;
-	}
-	auto* SourcePractice = Attach(Source, ERole::CrossSource);
-	SourcePractice->UpdateMarker(SourcePractice->GetProjectileIcon(), CrossGold);
-	Source.SetTutorialInvulnerable(true);
-	Source.SetShieldEmitter(true);
-	Source.FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(CrossGold);
-
-	auto* ReceiverPractice = Attach(Receiver, ERole::CrossReceiver);
-	ReceiverPractice->CrossSource = &Source;
-	ReceiverPractice->CrossSourceSerial = Source.GetPoolActivationSerial();
-	ReceiverPractice->bBarrierLocked = true;
-	ReceiverPractice->UpdateMarker(ReceiverPractice->GetProjectileIcon(), CrossViolet);
-	Receiver.SetShieldEmitter(true);
-	Receiver.FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(CrossGold);
-	return true;
-}
-
 void URLChamberPracticeComponent::OnDefeated()
 {
+	if (Role != ERole::Rally)
+	{
+		PauseEscorts(false);
+		if (auto* Other = GetPartner()) { Other->Enrage(); }
+		Partner.Reset();
+		SetComponentTickEnabled(false);
+		return;
+	}
 	if (Role != ERole::Rally || bBarrierLocked || (bSuccessor && ChainStage != 1)) { return; }
 	TArray<TWeakObjectPtr<ARLEnemyCharacter>> Survivors;
 	for (const auto& Entry : Escorts)
@@ -157,10 +141,10 @@ void URLChamberPracticeComponent::OnDefeated()
 	{
 		if (auto* Old = Focus.Get()) { Old->DestroyComponent(); }
 		Focus.Reset();
-		auto* Pulse = NewObject<URLRallyFocusComponent>(Player);
-		Pulse->RegisterComponent();
+		auto* TransferPulse = NewObject<URLRallyFocusComponent>(Player);
+		TransferPulse->RegisterComponent();
 		FRLPlaytest::Event(this, TEXT("transfer"));
-		Pulse->Transfer(*CastChecked<ARLEnemyCharacter>(GetOwner()), Survivors, RallyDefinition);
+		TransferPulse->Transfer(*CastChecked<ARLEnemyCharacter>(GetOwner()), Survivors, RallyDefinition);
 	}
 
 	// Prefer a shielded escort so a previously exposed target stays vulnerable.
@@ -205,7 +189,7 @@ void URLChamberPracticeComponent::OnDefeated()
 bool URLChamberPracticeComponent::GetProjectileTint(FLinearColor& OutTint) const
 {
 	if (Role == ERole::Rally) { return false; }
-	OutTint = Role == ERole::CrossSource ? CrossGold : CrossViolet;
+	OutTint = Role == ERole::CrossSource ? CrossGold : CrossCyan;
 	return true;
 }
 
@@ -312,17 +296,16 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
 	if (!bBarrierLocked || !Projectile.IsReflected() || !Enemy->IsPoolActive() || Enemy->IsSpawning()) { return false; }
 
-	if (Role == ERole::CrossReceiver)
+	if (Role != ERole::Rally)
 	{
-		auto* Source = CrossSource.Get();
+		auto* Source = Partner.Get();
 		const auto* Definition = Projectile.GetProjectileDefinition();
-		if (!Source || Source->GetPoolActivationSerial() != CrossSourceSerial || !Projectile.WasLaunchedBy(Source) ||
+		if (!GetPartner() || !Projectile.WasLaunchedBy(Source) ||
 			!Definition || Definition->Behavior != ERLProjectileBehavior::Normal || Projectile.IsGuardProjectile())
 		{
 			return false;
 		}
-		OpenBarrier(Projectile.GetVelocity());
-		Source->SetTutorialInvulnerable(false);
+		BreakLinkShield(Projectile.GetVelocity());
 		Projectile.ReturnToPool();
 		return true;
 	}
@@ -468,6 +451,11 @@ void URLChamberPracticeComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!Enemy->IsPoolActive() || Enemy->IsSpawning() || !Player) { return; }
 	const double Now = GetWorld()->GetTimeSeconds();
+	if (Role != ERole::Rally)
+	{
+		UpdatePair(*Enemy, *Player, DeltaTime, Now);
+		return;
+	}
 	if (RallyPhase == ERallyPhase::Overloading)
 	{
 		auto* Feedback = Player->FindComponentByClass<URLParryFeedbackComponent>();
@@ -673,6 +661,7 @@ void URLChamberPracticeComponent::EndPlay(const EEndPlayReason::Type Reason)
 		}
 		if (auto* Shot = GetLiveShot()) { Shot->ReturnToPool(); }
 	}
+	if (Role != ERole::Rally) { CleanupPair(); }
 	if (Warning) { Warning->DestroyComponent(); }
 	if (Marker) { Marker->DestroyComponent(); }
 	Super::EndPlay(Reason);

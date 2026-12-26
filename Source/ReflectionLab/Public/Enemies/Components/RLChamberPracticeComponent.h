@@ -21,7 +21,10 @@ public:
 	inline static const FLinearColor OverchargeMagenta{1.f, 0.01f, 0.32f};
 	static bool StartRally(ARLEnemyCharacter& Enemy, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced = false);
 	static bool StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced, bool bChain = false);
-	static bool StartCrossReturn(ARLEnemyCharacter& Receiver, ARLEnemyCharacter& Source);
+	static bool StartCrossReturn(ARLEnemyCharacter& Receiver, ARLEnemyCharacter& Source,
+		bool bAdvanced = false, class UMaterialInterface* ChargeMaterial = nullptr,
+		TConstArrayView<ARLEnemyCharacter*> Squad = {});
+	bool CanProvokePair() const;
 
 	bool HandleProjectile(ARLProjectile& Projectile);
 	void OnDefeated();
@@ -82,9 +85,34 @@ private:
 	TObjectPtr<URLProjectileDefinitionDataAsset> RallyDefinition;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextRenderComponent> Marker;
-	TWeakObjectPtr<ARLEnemyCharacter> CrossSource;
+	TWeakObjectPtr<ARLEnemyCharacter> Partner;
+	URLChamberPracticeComponent* GetPartner() const;
+	void UpdatePair(ARLEnemyCharacter& Enemy, APawn& Player, float Dt, double Now);
+	void BreakLinkShield(const FVector& Direction);
+	void BeginPairStagger(double Until);
+	void Enrage();
+	void UpdateLink(const ARLEnemyCharacter& Other, double Now);
+	void PauseEscorts(bool bPause);
+	void CleanupPair();
+	void ResetPairShield();
+	void SetPairColor(FLinearColor Color);
+	void StartVolley(int32 Count, double Now);
+	UPROPERTY(Transient) TObjectPtr<class URLBossChargeComponent> PairCharge;
+	UPROPERTY(Transient) TObjectPtr<class UDecalComponent> ChargeLine;
+	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Link;
+	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Pulse;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> LinkMaterial;
+	bool bEnraged = false;
+	bool bEscortsPaused = false;
+	bool bAdvancedPair = false;
+	int32 ShieldHits = 0;
+	int32 VolleyLeft = 0;
+	double RecoverAt = 0.;
+	double StaggerUntil = 0.;
+	double NextCombo = 0.;
+	double NextDash = 0.;
 	TWeakObjectPtr<ARLProjectile> RallyShot;
-	uint64 CrossSourceSerial = 0;
+	uint64 PartnerSerial = 0;
 	uint64 RallyShotSerial = 0;
 	double NextActionTime = 0.0;
 	ERole Role = ERole::Rally;

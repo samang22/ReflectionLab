@@ -256,7 +256,7 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 			break;
 		case ERLChamberApproachRule::CrossReturn:
 			bConfigured = ApproachEnemies.IsValidIndex(1) && URLChamberPracticeComponent::StartCrossReturn(
-				*ApproachEnemies[0], *ApproachEnemies[1]);
+				*ApproachEnemies[0], *ApproachEnemies[1], WaveIndex > 0, Plan.Chamber.GetChargeMaterial(), MakeArrayView(ApproachEnemies));
 			break;
 		default:
 			break;
