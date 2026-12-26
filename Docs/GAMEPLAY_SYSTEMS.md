@@ -109,3 +109,11 @@ URLSubjectDisposalComponent는 사망 기록 갱신 전의 번호로 연출을 �
 - TrainShooter4는 자동 사격이 꺼진 BP_RLWallTurret이다. 이 방에서는 기존 더미를 숨기고 충돌을 끈다. 터렛은 훈련 진행 컴포넌트의 요청으로만 폭발탄을 발사한다. 입구까지 도달하도록 이 터렛의 발사 속도만 400 cm/s로 설정한다. TrainWall은 폭발 전용 가벽이다. 5번 방에서 더미를 다시 활성화한다. TrainFinal0과 TrainFinal1은 마지막 일반전의 스폰 지점이다.
 
 언리얼 에디터를 별도 프로세스로 실행할 때 프로젝트 경로 다음에 `/Game/ReflectionLab/Maps/Campaign/T00_Orientation -unattended -RenderOffscreen -nosound "-ExecCmds=Automation RunTests RLEditor.TutorialRoute;Quit" "-TestExit=Automation Test Queue Empty"`를 붙인다. 이 테스트는 진행 이벤트와 일부 명중을 직접 호출하므로 실제 조작감, 표적 조준 난이도와 화면 가독성은 수동 플레이로 평가한다. 튜토리얼 보상 선택은 `Scripts/Tests/RunLab.ps1 -Mode Test -Filter ReflectionLab.Run.TutorialReward`로 별도 확인한다.
+
+## 일시정지와 사용자 설정
+
+- 메인 메뉴와 일시정지에서 [공통 설정창](../Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp)을 연다. 탭을 옮겨도 편집값은 유지된다. 적용 시 저장하며 뒤로 가면 미적용 변경을 버린다. Esc는 키 지정 취소, 화면 변경 복구, 설정 닫기, 일시정지 해제 순으로 현재 단계만 닫는다.
+- [사용자 설정](../Source/ReflectionLab/Private/Framework/RLUserOptions.cpp)은 GameUserSettings.ini의 ReflectionLab.Options에 저장한다. 언어와 자막은 기존 섹션을 유지한다. 감도는 전투 커서 이동량에 적용하며 정밀 조준 중 배율을 추가 적용한다. 이동 4방향과 패리, 구르기는 이미 사용 중인 키를 지정하면 서로 교환한다.
+- 그래픽은 UGameUserSettings를 사용한다. 화면 모드와 해상도는 독립 실행에서 변경하며 15초 내 확인하지 않으면 이전 값으로 복구한다. PIE에서는 에디터가 창 크기를 관리한다.
+- [게임 오디오](../Source/ReflectionLab/Private/Framework/RLGameAudio.cpp)는 월드별로 전체 음량과 채널 음량을 곱한다. SW_Vera_ 접두사는 음성, BGM_ 및 MUS_는 음악, 나머지는 효과음이다. 전투 섬광은 조준점, 타격 플래시 크기, 전이 발광에만 적용한다.
+- 독립 실행 자동화 RLClient.Options는 MainMenu 또는 Main에서 설정 탭별 화면을 Saved/Screenshots에 기록한다. ReflectionLab.Localization.PauseMenu는 Main에서 언어 변경 후 진행과 일시정지 유지를 검사한다.

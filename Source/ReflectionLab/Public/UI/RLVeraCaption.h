@@ -21,6 +21,7 @@ private:
 	void SetIndicators(bool bLit);
 
 	UPROPERTY(Transient) TObjectPtr<class UTextBlock> Caption;
+	UPROPERTY(Transient) TObjectPtr<class UBorder> Panel;
 	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> Audio;
 	FString English;
 	FString Korean;

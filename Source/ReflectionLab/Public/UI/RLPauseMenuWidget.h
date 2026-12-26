@@ -38,6 +38,7 @@ private:
 	void ShowConfirmation(ERLPauseConfirmation Action);
 	UFUNCTION()
 	void HandleResumeClicked();
+	UFUNCTION() void HandleOptionsClicked();
 	UFUNCTION()
 	void HandleRestartClicked();
 	UFUNCTION()

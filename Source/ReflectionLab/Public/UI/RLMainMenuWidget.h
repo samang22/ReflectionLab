@@ -5,7 +5,7 @@
 #include "RLMainMenuWidget.generated.h"
 
 class UVerticalBox;
-class URLLanguageSettingsWidget;
+
 
 UCLASS()
 class REFLECTIONLAB_API URLMainMenuWidget : public UUserWidget
@@ -24,8 +24,7 @@ private:
 
 	UFUNCTION()
 	void HandleOptionsClicked();
-	UFUNCTION()
-	void HandleOptionsBackClicked();
+
 
 	UFUNCTION()
 	void HandleExitGameClicked();
@@ -38,8 +37,4 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> MenuContainer;
-	UPROPERTY(Transient)
-	TObjectPtr<UVerticalBox> OptionsContainer;
-	UPROPERTY(Transient)
-	TObjectPtr<URLLanguageSettingsWidget> LanguageSettings;
 };

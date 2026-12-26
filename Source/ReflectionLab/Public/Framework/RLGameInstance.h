@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/GameInstance.h"
+#include "Framework/RLUserOptions.h"
 #include "RLGameInstance.generated.h"
 
 class URLPlayerSaveGame;
@@ -11,6 +12,8 @@ class REFLECTIONLAB_API URLGameInstance : public UGameInstance
 	GENERATED_BODY()
 
 public:
+	FRLUserOptions Options;
+	virtual void OnWorldChanged(UWorld* OldWorld, UWorld* NewWorld) override;
 	virtual void Init() override;
 	virtual void Shutdown() override;
 

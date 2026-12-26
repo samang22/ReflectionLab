@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLRallyFocusComponent.h"
+#include "Framework/RLUserOptions.h"
 
 #include "Camera/CameraComponent.h"
 #include "Combat/RLProjectile.h"
@@ -266,6 +267,7 @@ void URLRallyFocusComponent::KickWallImpact(float Strength)
 
 void URLRallyFocusComponent::SetKick(float Amount)
 {
+	Amount *= FRLUserOptions::Get(this).Shake;
 	if (CameraOffset == Amount) { return; }
 	if (auto* ViewCamera = GetOwner()->FindComponentByClass<UCameraComponent>())
 	{
@@ -506,7 +508,7 @@ void URLRallyFocusComponent::UpdateEscorts(float Age)
 				FRotator(22.f, Age * 250.f, 0.f));
 			Halo->SetVectorParameterValueOnMaterials(TEXT("ProjectileColor"), FVector(Glow.R, Glow.G, Glow.B));
 			if (bTransferring) { Halo->SetWorldScale3D(FVector(.96f + .6f * Flash, .96f + .6f * Flash, .01f)); }
-			const float Intensity = bTransferring ? 8.f + 24.f * Flash : (bVolley ? 5.f : 1.5f);
+			const float Intensity = bTransferring ? 8.f + 24.f * Flash * FRLUserOptions::Get(this).Flash : (bVolley ? 5.f : 1.5f);
 			Halo->SetScalarParameterValueOnMaterials(TEXT("EmissiveIntensity"), Intensity);
 		}
 	}

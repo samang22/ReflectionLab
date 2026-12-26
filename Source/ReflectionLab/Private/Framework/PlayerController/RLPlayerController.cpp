@@ -2,6 +2,9 @@
 
 #include "Framework/PlayerController/RLPlayerController.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLUserOptions.h"
+#include "InputKeyEventArgs.h"
+#include "UnrealClient.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 #include "Framework/RLTutorialFlowComponent.h"
 
@@ -61,9 +64,57 @@ ARLPlayerController::ARLPlayerController()
 	ReflectAction = ReflectActionFinder.Object;
 }
 
+bool ARLPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	if (!bPauseMenuVisible && (Params.Key.IsMouseButton() || !Params.Key.IsAnalog()))
+	{
+		const FKey Action = FRLUserOptions::Get(this).Translate(Params.Key);
+		if (!Action.IsValid()) { return true; }
+		if (Action != Params.Key)
+		{
+			auto Mapped = Params;
+			Mapped.Key = Action;
+			return Super::InputKey(Mapped);
+		}
+	}
+	return Super::InputKey(Params);
+}
+
+void ARLPlayerController::UpdateCursorSpeed()
+{
+	const auto* Subject = Cast<ARLPlayerCharacter>(GetPawn());
+	const auto& Options = FRLUserOptions::Get(this);
+	const float Gain = Options.Sensitivity * (Subject && Subject->GetParryComponent()->GetAimPath().Num() >= 2 ? Options.AimSensitivity : 1.f);
+	auto* View = GetWorld()->GetGameViewport();
+	FVector2D Cursor;
+	if (!Subject || !View || !View->Viewport || !View->Viewport->HasFocus() ||
+		GetMouseCursor() != EMouseCursor::Crosshairs || !GetMousePosition(Cursor.X, Cursor.Y))
+	{
+		PreviousCursor.Reset();
+		CursorRemainder = FVector2D::ZeroVector;
+		return;
+	}
+	if (PreviousCursor && !FMath::IsNearlyEqual(Gain, 1.f))
+	{
+		const auto Bounds = View->Viewport->GetSizeXY();
+		const FVector2D Target = *PreviousCursor + (Cursor - *PreviousCursor) * Gain + CursorRemainder;
+		const FVector2D Clamped(FMath::Clamp(Target.X,0.,double(Bounds.X-1)), FMath::Clamp(Target.Y,0.,double(Bounds.Y-1)));
+		const FIntPoint Pixel = Clamped.IntPoint();
+		CursorRemainder = Clamped - FVector2D(Pixel);
+		if (Cursor != FVector2D(Pixel))
+		{
+			SetMouseLocation(Pixel.X, Pixel.Y);
+			Cursor = FVector2D(Pixel);
+		}
+	}
+	else { CursorRemainder = FVector2D::ZeroVector; }
+	PreviousCursor = Cursor;
+}
+
 void ARLPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	UpdateCursorSpeed();
 
 	if (CombatCursor) { CombatCursor->Update(Cast<ARLPlayerCharacter>(GetPawn()), IsCombatView()); }
 	if (bPauseMenuVisible) { return; }
@@ -193,6 +244,7 @@ void ARLPlayerController::OpenPauseMenu()
 		return;
 	}
 	ReleaseParry();
+	PreviousCursor.Reset();
 	bPauseMenuVisible = true;
 	if (!PauseMenuWidget->IsInViewport()) { PauseMenuWidget->AddToViewport(200); }
 	PauseMenuWidget->ShowMenu(GameMode->CanReturnToMainMenu());

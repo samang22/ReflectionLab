@@ -1,4 +1,5 @@
 #include "Framework/RLChamberTransitions.h"
+#include "Framework/RLUserOptions.h"
 
 #include "Combat/RLImpactMarks.h"
 #include "RLApproachCamera.h"
@@ -243,7 +244,7 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 		else
 		{
 			const float Pulse = FMath::Sin(Progress * 4.0f * PI) * FMath::Square(1.0f - Progress);
-			MirrorCameraKick = FVector(0.0f, 12.0f, 24.0f) * Pulse;
+			MirrorCameraKick = FVector(0.0f, 12.0f, 24.0f) * Pulse * FRLUserOptions::Get(Boom).Shake;
 		}
 	}
 	Boom->TargetOffset = Smoothed + MirrorCameraKick;

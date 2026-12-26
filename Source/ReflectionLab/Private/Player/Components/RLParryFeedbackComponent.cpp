@@ -1,4 +1,5 @@
 #include "Player/Components/RLParryFeedbackComponent.h"
+#include "Framework/RLUserOptions.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 
@@ -92,7 +93,7 @@ void URLParryFeedbackComponent::ShowBatFlash(const FVector& Location)
 	const auto* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	const FVector Normal = Camera ? Camera->GetCameraLocation() - Location : FVector::UpVector;
 	Flash->SetWorldLocationAndRotation(Location, FRotationMatrix::MakeFromZ(Normal).Rotator());
-	Flash->SetWorldScale3D(FVector(1.65f));
+	Flash->SetWorldScale3D(FVector(1.65f * FRLUserOptions::Get(this).Flash));
 	Flash->SetCustomPrimitiveDataFloat(0, GetWorld()->GetTimeSeconds());
 	Flash->SetVisibility(true);
 	FTimerHandle Expiry;

@@ -3,7 +3,7 @@
 #include "Framework/RLGameInstance.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Framework/PlayerController/RLPlayerController.h"
-#include "UI/RLLanguageSettingsWidget.h"
+#include "UI/RLOptionsWidget.h"
 #include "UI/RLPauseMenuWidget.h"
 
 #include "Blueprint/WidgetBlueprintLibrary.h"
@@ -43,29 +43,29 @@ bool FRLLanguageSettingsRuntimeTest::RunTest(const FString& Parameters)
 	TArray<UUserWidget*> Widgets;
 	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Widgets, URLPauseMenuWidget::StaticClass(), true);
 	auto* PauseMenu = Widgets.IsEmpty() ? nullptr : Cast<URLPauseMenuWidget>(Widgets[0]);
-	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Widgets, URLLanguageSettingsWidget::StaticClass(), false);
-	auto* LanguageMenu = Widgets.IsEmpty() ? nullptr : Cast<URLLanguageSettingsWidget>(Widgets[0]);
+	auto* Settings = PauseMenu ? Cast<UButton>(PauseMenu->GetWidgetFromName(TEXT("OptionsButton"))) : nullptr;
+	if (Settings) { Settings->OnClicked.Broadcast(); }
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World, Widgets, URLOptionsWidget::StaticClass(), true);
+	auto* Options = Widgets.IsEmpty() ? nullptr : Cast<URLOptionsWidget>(Widgets[0]);
 	auto* Title = PauseMenu ? Cast<UTextBlock>(PauseMenu->GetWidgetFromName(TEXT("Title"))) : nullptr;
-	auto* English = LanguageMenu ? Cast<UButton>(LanguageMenu->GetWidgetFromName(TEXT("EnglishButton"))) : nullptr;
-	auto* Korean = LanguageMenu ? Cast<UButton>(LanguageMenu->GetWidgetFromName(TEXT("KoreanButton"))) : nullptr;
-	if (TestNotNull(TEXT("Pause title"), Title) && TestNotNull(TEXT("English button"), English)
-		&& TestNotNull(TEXT("Korean button"), Korean))
+	if (TestNotNull(TEXT("Pause title"), Title) && TestNotNull(TEXT("Shared settings"), Options))
 	{
-		English->OnClicked.Broadcast();
+		Options->TestPage(0, TEXT("en"));
 		FTextLocalizationManager::Get().WaitForAsyncTasks();
 		TestEqual(TEXT("Existing pause title in English"), Title->GetText().ToString(), FString(TEXT("PAUSED")));
-		TestFalse(TEXT("English shown as selected"), English->GetIsEnabled());
+		TestEqual(TEXT("English selected"),Instance->GetGameLanguage(), FString(TEXT("en")));
 
-		Korean->OnClicked.Broadcast();
+		Options->TestPage(0,TEXT("ko"));
 		FTextLocalizationManager::Get().WaitForAsyncTasks();
 		TestEqual(TEXT("Existing pause title in Korean"), Title->GetText().ToString(),
 			FString(TEXT("\uC77C\uC2DC\uC815\uC9C0")));
-		TestFalse(TEXT("Korean shown as selected"), Korean->GetIsEnabled());
+		TestEqual(TEXT("Korean selected"),Instance->GetGameLanguage(), FString(TEXT("ko")));
 		TestTrue(TEXT("Run still paused"), UGameplayStatics::IsGamePaused(World));
 		TestTrue(TEXT("Same run, round and state"), World->GetAuthGameMode() == Mode
 			&& Mode->GetCurrentRoundNumber() == Round && Mode->GetRunState() == RunState);
 	}
 
+	if (Options) { Options->TestPage(-1); }
 	Instance->SetGameLanguage(InitialLanguage);
 	Controller->ResumeFromPauseMenu();
 	TestFalse(TEXT("Pause menu closed"), Controller->IsPauseMenuVisible());

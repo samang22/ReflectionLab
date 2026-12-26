@@ -49,7 +49,7 @@ void URLVeraCaption::NativeOnInitialized()
 	Position->SetAnchors(FAnchors(.13f, .91f, .87f, .91f));
 	Position->SetAlignment(FVector2D(0.f, .5f));
 	Position->SetOffsets(FMargin(0, 0, 0, 150));
-	auto* Panel = WidgetTree->ConstructWidget<UBorder>();
+	Panel = WidgetTree->ConstructWidget<UBorder>();
 	Scale->SetContent(Panel);
 	Panel->SetBrushColor(FLinearColor(.003f, .012f, .02f, .81f));
 	Panel->SetPadding(FMargin(26, 9));
@@ -90,6 +90,7 @@ void URLVeraCaption::Refresh()
 {
 	const auto* Game = GetGameInstance<URLGameInstance>();
 	if (!Game || !Caption) { return; }
+	Panel->SetBrushColor(FLinearColor(.003f,.012f,.02f,Game->Options.CaptionOpacity));
 	const int32 Size = 21 + 5 * Game->GetSubtitleSize();
 	auto Font = Caption->GetFont();
 	Font.Size = Size;

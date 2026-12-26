@@ -1,4 +1,5 @@
 #include "UI/SRLCombatCursor.h"
+#include "Framework/RLUserOptions.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Player/RLPlayerCharacter.h"
@@ -40,6 +41,9 @@ void SRLCombatCursor::OnCombo(int32, int32 Shots, int32, bool bPerfect, bool)
 
 void SRLCombatCursor::Update(ARLPlayerCharacter* Player, bool bCombat)
 {
+	const auto& Options = FRLUserOptions::Get(Player);
+	CursorScale = Options.CursorScale;
+	FlashScale = Options.Flash;
 	auto* Next = Player ? Player->GetParryProgressionComponent() : nullptr;
 	if (Source.Get() != Next)
 	{
@@ -64,7 +68,7 @@ int32 SRLCombatCursor::OnPaint(const FPaintArgs&, const FGeometry& Geometry, con
 	static const FSlateRoundedBoxBrush Dot(FLinearColor::White);
 	const FLinearColor Ink(.003f, .006f, .009f);
 	const FLinearColor Cyan(0.f, .87f, 1.f);
-	const float Flash = Feedback.Flash();
+	const float Flash = Feedback.Flash() * FlashScale;
 	const auto Corner = FMath::Lerp(FLinearColor::White, Cyan, Flash);
 	const auto Accent = FMath::Lerp(Feedback.bCooldown ? FLinearColor(.28f, .36f, .39f) : Cyan, Cyan, Flash);
 	// Snap once in screen pixels, then mirror whole-pixel rectangles about that hotspot.
@@ -76,7 +80,10 @@ int32 SRLCombatCursor::OnPaint(const FPaintArgs&, const FGeometry& Geometry, con
 
 	auto Box = [&](int32 Offset, int32 X, int32 Y, int32 W, int32 H, const FLinearColor& Color, bool bSoft = false)
 	{
-		const FVector2f Position = (Center - Origin + FVector2f(X, Y)) / Scale;
+		auto Snap = [this](int32 V) { return FMath::RoundToInt(FMath::Abs(V) * CursorScale) * FMath::Sign(V); };
+		W = FMath::Max(1, Snap(X + W) - Snap(X));
+		H = FMath::Max(1, Snap(Y + H) - Snap(Y));
+		const FVector2f Position = (Center - Origin + FVector2f(Snap(X), Snap(Y))) / Scale;
 		FSlateDrawElement::MakeBox(Elements, Layer + Offset,
 			Geometry.ToPaintGeometry(FVector2f(W, H) / Scale, FSlateLayoutTransform(Position)),
 			bSoft ? &Dot : White, ESlateDrawEffect::None, Color);

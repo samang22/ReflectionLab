@@ -1,5 +1,5 @@
 #include "UI/RLPauseMenuWidget.h"
-#include "UI/RLLanguageSettingsWidget.h"
+#include "UI/RLOptionsWidget.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -13,6 +13,10 @@
 #include "InputCoreTypes.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/ScaleBox.h"
+#include "Framework/GameMode/RLGameModeBase.h"
 #include "Player/Components/RLRunRewardComponent.h"
 #include "GameFramework/Pawn.h"
 
@@ -29,6 +33,11 @@ void URLPauseMenuWidget::ShowMenu(bool bCanReturnToMainMenu)
 {
 	if (MainMenuButton) { MainMenuButton->SetIsEnabled(bCanReturnToMainMenu); }
 	CancelConfirmation();
+	if (auto* Header = Cast<UTextBlock>(GetWidgetFromName(TEXT("ChamberHeading"))))
+	{
+		const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+		Header->SetText(FText::AsCultureInvariant(FString::Printf(TEXT("REFLECTION LAB    /    TEST  %02d"),Mode ? Mode->GetCurrentRoundNumber() : 0)));
+	}
 	RefreshRewards();
 }
 
@@ -98,6 +107,11 @@ FReply URLPauseMenuWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometry, c
 	return Super::NativeOnPreviewKeyDown(InGeometry, InKeyEvent);
 }
 
+void URLPauseMenuWidget::HandleOptionsClicked()
+{
+	URLOptionsWidget::Open(GetOwningPlayer(), this);
+}
+
 void URLPauseMenuWidget::HandleResumeClicked()
 {
 	if (ARLPlayerController* Controller = GetOwningPlayer<ARLPlayerController>())
@@ -145,17 +159,32 @@ void URLPauseMenuWidget::BuildWidgetTree()
 	DimmerSlot->SetOffsets(FMargin(0.0f));
 
 	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PausePanel"));
-	Panel->SetBrushColor(FLinearColor(0.025f, 0.04f, 0.07f, 0.98f));
+	Panel->SetBrushColor(FLinearColor(0.008f,0.017f,0.026f, 0.98f));
 	Panel->SetPadding(FMargin(40.0f, 32.0f));
-	UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel);
-	PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-	PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-	PanelSlot->SetSize(FVector2D(700.0f, 640.0f));
+	auto* Fit = WidgetTree->ConstructWidget<UScaleBox>();
+	Fit->SetStretch(EStretch::ScaleToFit);
+	Fit->SetStretchDirection(EStretchDirection::DownOnly);
+	auto* PanelSlot = Root->AddChildToCanvas(Fit);
+	PanelSlot->SetAnchors(FAnchors(.04f,.04f,.96f,.96f));
+	PanelSlot->SetOffsets(FMargin(0));
+	auto* Bounds = WidgetTree->ConstructWidget<USizeBox>();
+	Bounds->SetWidthOverride(1100);
+	Bounds->SetHeightOverride(620);
+	Fit->SetContent(Bounds);
+	Bounds->SetContent(Panel);
+	auto* Columns = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Panel->SetContent(Columns);
 	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Content"));
-	Panel->SetContent(Content);
+	Columns->AddChildToHorizontalBox(Content)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto* Header = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(),TEXT("ChamberHeading"));
+	Header->SetColorAndOpacity(FLinearColor(.58f,.73f,.77f));
+	auto FontInfo = Header->GetFont();
+	FontInfo.Size = 14;
+	Header->SetFont(FontInfo);
+	Content->AddChildToVerticalBox(Header)->SetPadding(FMargin(0,0,0,24));
 
 	TitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Title"));
-	TitleText->SetJustification(ETextJustify::Center);
+	TitleText->SetJustification(ETextJustify::Left);
 	TitleText->SetColorAndOpacity(FLinearColor(0.1f, 0.9f, 1.0f));
 	FSlateFontInfo TitleFont = TitleText->GetFont();
 	TitleFont.Size = 32;
@@ -163,7 +192,7 @@ void URLPauseMenuWidget::BuildWidgetTree()
 	Content->AddChildToVerticalBox(TitleText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 18.0f));
 	BodyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Body"));
 	BodyText->SetAutoWrapText(true);
-	BodyText->SetJustification(ETextJustify::Center);
+	BodyText->SetJustification(ETextJustify::Left);
 	FSlateFontInfo BodyFont = BodyText->GetFont();
 	BodyFont.Size = 18;
 	BodyText->SetFont(BodyFont);
@@ -172,14 +201,18 @@ void URLPauseMenuWidget::BuildWidgetTree()
 	BodySlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 20.0f));
 
 	RewardsPanel = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("RewardsPanel"));
-	RewardsPanel->SetHeightOverride(195);
+	RewardsPanel->SetWidthOverride(480);
 	UScrollBox* RewardsScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("RewardsScroll"));
 	RewardsPanel->SetContent(RewardsScroll);
 	RewardsText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("RewardsText"));
 	RewardsText->SetAutoWrapText(true);
 	FSlateFontInfo RewardFont = RewardsText->GetFont(); RewardFont.Size = 17; RewardsText->SetFont(RewardFont);
 	RewardsScroll->AddChild(RewardsText);
-	Content->AddChildToVerticalBox(RewardsPanel)->SetPadding(FMargin(0,0,0,14));
+	auto* ModuleCard = WidgetTree->ConstructWidget<UBorder>();
+	ModuleCard->SetBrushColor(FLinearColor(.012f,.023f,.036f));
+	ModuleCard->SetPadding(FMargin(26));
+	ModuleCard->SetContent(RewardsPanel);
+	Columns->AddChildToHorizontalBox(ModuleCard)->SetPadding(FMargin(42,0,0,0));
 	MenuButtons = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("MenuButtons"));
 	Content->AddChildToVerticalBox(MenuButtons);
 	ConfirmationButtons = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ConfirmationButtons"));
@@ -190,7 +223,7 @@ void URLPauseMenuWidget::BuildWidgetTree()
 		Button->SetBackgroundColor(FLinearColor(0.08f, 0.18f, 0.25f));
 		UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Text->SetText(Label);
-		Text->SetJustification(ETextJustify::Center);
+		Text->SetJustification(ETextJustify::Left);
 		Text->SetMargin(FMargin(16.0f, 12.0f));
 		FSlateFontInfo Font = Text->GetFont();
 		Font.Size = 21;
@@ -200,14 +233,11 @@ void URLPauseMenuWidget::BuildWidgetTree()
 		return Button;
 	};
 	ResumeButton = AddButton(MenuButtons, TEXT("ResumeButton"), LOCTEXT("Resume", "RESUME"));
+	auto* OptionsButton = AddButton(MenuButtons, TEXT("OptionsButton"), NSLOCTEXT("RLOptions","Title","Settings"));
+	OptionsButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleOptionsClicked);
+	ResumeButton->SetBackgroundColor(FLinearColor(.02f,.48f,.57f));
 	RestartButton = AddButton(MenuButtons, TEXT("RestartButton"), LOCTEXT("Restart", "RESTART RUN"));
 	MainMenuButton = AddButton(MenuButtons, TEXT("MainMenuButton"), LOCTEXT("MainMenu", "BACK TO MAIN MENU"));
-	if (auto* LanguageSettings = CreateWidget<URLLanguageSettingsWidget>(GetOwningPlayer()))
-	{
-		auto* LanguageSlot = MenuButtons->AddChildToVerticalBox(LanguageSettings);
-		LanguageSlot->SetHorizontalAlignment(HAlign_Center);
-		LanguageSlot->SetPadding(FMargin(0, 8, 0, 0));
-	}
 	ConfirmButton = AddButton(ConfirmationButtons, TEXT("ConfirmButton"), LOCTEXT("Confirm", "CONFIRM"));
 	CancelButton = AddButton(ConfirmationButtons, TEXT("CancelButton"), LOCTEXT("Cancel", "CANCEL"));
 	ResumeButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleResumeClicked);

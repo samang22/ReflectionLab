@@ -24,6 +24,7 @@ class REFLECTIONLAB_API ARLPlayerController : public APlayerController
 
 public:
 	ARLPlayerController();
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual EMouseCursor::Type GetMouseCursor() const override;
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
@@ -76,6 +77,9 @@ private:
 	void ActivateRoll();
 	void UpdateAimRotation();
 	void RestoreGameplayInputMode();
+	void UpdateCursorSpeed();
+	TOptional<FVector2D> PreviousCursor;
+	FVector2D CursorRemainder = FVector2D::ZeroVector;
 	bool IsGameplayInputAllowed() const;
 	void CreateOrBindParryComboWidget();
 	void CreateOrBindPlayerHealthWidget();

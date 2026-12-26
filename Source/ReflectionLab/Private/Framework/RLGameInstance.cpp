@@ -16,9 +16,18 @@ namespace
 	const TCHAR* LanguageSettingsSection = TEXT("Internationalization");
 }
 
+void URLGameInstance::OnWorldChanged(UWorld* OldWorld, UWorld* NewWorld)
+{
+	Super::OnWorldChanged(OldWorld, NewWorld);
+	FRLUserOptions::ForgetAudio(OldWorld);
+	Options.PublishAudio(NewWorld);
+}
+
 void URLGameInstance::Init()
 {
 	Super::Init();
+	Options.Load();
+	Options.PublishAudio(GetWorld());
 	if (GConfig)
 	{
 		GConfig->GetBool(TEXT("ReflectionLab.Subtitles"), TEXT("Enabled"), bSubtitles, GGameUserSettingsIni);
@@ -41,6 +50,7 @@ void URLGameInstance::Shutdown()
 #if WITH_EDITOR
 	if (GIsEditor) { FTextLocalizationManager::Get().DisableGameLocalizationPreview(); }
 #endif
+	FRLUserOptions::ForgetAudio(GetWorld());
 	Super::Shutdown();
 }
 
