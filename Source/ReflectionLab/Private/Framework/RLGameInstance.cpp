@@ -2,6 +2,9 @@
 #include "UI/RLVeraCaption.h"
 #include "Framework/RLPlayerSaveGame.h"
 #include "Engine/World.h"
+#include "SceneView.h"
+#include "SceneViewExtension.h"
+#include "SceneViewExtensionContext.h"
 #include "Kismet/GameplayStatics.h"
 
 #include "GameFramework/GameUserSettings.h"
@@ -13,6 +16,30 @@
 
 namespace
 {
+	// Run after camera and volume blending, scoped to this game instance across map travel.
+	class FRLGraphicsView final : public FSceneViewExtensionBase
+	{
+	public:
+		FRLGraphicsView(const FAutoRegister& Register, URLGameInstance* Game)
+			: FSceneViewExtensionBase(Register), Owner(Game) {}
+
+		virtual bool IsActiveThisFrame_Internal(const FSceneViewExtensionContext& Context) const override
+		{
+			const UWorld* World = Context.GetWorld();
+			return World && Owner.IsValid() && World->GetGameInstance() == Owner.Get();
+		}
+
+		virtual void SetupView(FSceneViewFamily&, FSceneView& View) override
+		{
+			if (Owner.IsValid() && !View.bIsSceneCapture && !View.bIsReflectionCapture)
+			{
+				Owner->Options.ScalePostProcess(View.FinalPostProcessSettings);
+			}
+		}
+	private:
+		TWeakObjectPtr<URLGameInstance> Owner;
+	};
+
 	const TCHAR* LanguageSettingsSection = TEXT("Internationalization");
 }
 
@@ -27,6 +54,18 @@ void URLGameInstance::Init()
 {
 	Super::Init();
 	Options.Load();
+	if (!IsRunningDedicatedServer())
+	{
+		GraphicsView = FSceneViewExtensions::NewExtension<FRLGraphicsView>(this);
+		// Older saves can contain the engine's 50% preset. Zero means automatic.
+		if (auto* User = UGameUserSettings::GetGameUserSettings(); User && !GIsEditor &&
+			User->ScalabilityQuality.ResolutionQuality > 0.f &&
+			User->ScalabilityQuality.ResolutionQuality < FRLUserOptions::MinRenderPercent)
+		{
+			User->SetResolutionScaleValueEx(FRLUserOptions::MinRenderPercent);
+			Scalability::SetQualityLevels(User->ScalabilityQuality);
+		}
+	}
 	Options.PublishAudio(GetWorld());
 	if (GConfig)
 	{
@@ -46,6 +85,7 @@ void URLGameInstance::Init()
 
 void URLGameInstance::Shutdown()
 {
+	GraphicsView.Reset();
 	if (bRetrySave) { SavePlayerRecord(); }
 #if WITH_EDITOR
 	if (GIsEditor) { FTextLocalizationManager::Get().DisableGameLocalizationPreview(); }

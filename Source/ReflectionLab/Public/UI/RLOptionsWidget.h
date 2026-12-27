@@ -14,6 +14,7 @@ public:
 	virtual void ReleaseSlateResources(bool bReleaseChildren) override;
 #if WITH_DEV_AUTOMATION_TESTS
 	void TestPage(int32 Index, const FString& ApplyLanguage = {});
+	void TestGraphics(class FAutomationTestBase& Test);
 #endif
 private:
 	TWeakObjectPtr<UUserWidget> ReturnTo;

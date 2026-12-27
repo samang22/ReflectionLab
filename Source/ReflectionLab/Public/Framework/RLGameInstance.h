@@ -35,6 +35,7 @@ public:
 	TWeakObjectPtr<class URLVeraCaption> VeraCaption;
 	TMap<FString, double> VeraCooldowns;
 private:
+	TSharedPtr<class ISceneViewExtension, ESPMode::ThreadSafe> GraphicsView;
 	bool bSubtitles = true;
 	int32 SubtitleSize = 1;
 	UPROPERTY(Transient)

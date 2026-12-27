@@ -3,6 +3,11 @@
 #include "Framework/RLGameInstance.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Scalability.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/ConfigCacheIni.h"
+#endif
 #include "Kismet/KismetSystemLibrary.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
@@ -97,6 +102,7 @@ private:
 	bool bSubs = true, bSync = false;
 	int32 Size = 1, Tab = 0, Binding = INDEX_NONE, Quality = 0;
 	float Fps = 0;
+	Scalability::FQualityLevels Video;
 	FIntPoint Resolution, OldResolution;
 	EWindowMode::Type Mode = EWindowMode::Windowed, OldMode = EWindowMode::Windowed;
 	TArray<FIntPoint> Resolutions;
@@ -121,7 +127,8 @@ private:
 		Resolution = User->GetScreenResolution();
 		bSync = User->IsVSyncEnabled();
 		Fps = User->GetFrameRateLimit();
-		Quality = User->GetOverallScalabilityLevel();
+		Video = User->ScalabilityQuality;
+		Quality = Video.GetSingleQualityLevel();
 		Resolutions.Reset();
 		UKismetSystemLibrary::GetSupportedFullscreenResolutions(Resolutions);
 		Resolutions.RemoveAll([](FIntPoint V){ return V.X<1024 || V.Y<600; });
@@ -136,11 +143,15 @@ private:
 		OldMode = User->GetFullscreenMode();
 		const bool bVideo = !GIsEditor && (OldResolution != Resolution || OldMode != Mode);
 		if (Fps != User->GetFrameRateLimit() || bSync != User->IsVSyncEnabled() ||
-			(Quality >= 0 && Quality != User->GetOverallScalabilityLevel()))
+			Video != User->ScalabilityQuality)
 		{
 			User->SetFrameRateLimit(Fps);
 			User->SetVSyncEnabled(bSync);
-			if (Quality >= 0 && Quality != User->GetOverallScalabilityLevel()) { User->SetOverallScalabilityLevel(Quality); }
+			if (Video != User->ScalabilityQuality)
+			{
+				User->ScalabilityQuality = Video;
+				if (Video.ResolutionQuality > 0.f) { User->SetResolutionScaleValueEx(Video.ResolutionQuality); }
+			}
 			User->ApplyNonResolutionSettings();
 			User->SaveSettings();
 		}
@@ -201,15 +212,22 @@ private:
 		return FReply::Handled();
 	}
 
+	void SetPreset(int32 Level)
+	{
+		Video.SetFromSingleQualityLevel(Level);
+		Quality = Video.GetSingleQualityLevel();
+	}
+
 	void ResetTab()
 	{
 		const FRLUserOptions Def;
 		switch (Tab)
 		{
-			case 0: Language=Game->GetGameLanguage(); Draft.bDamage=false; Draft.Shake=1; break;
+			case 0: Language=Game->GetGameLanguage(); Draft.bDamage=false; break;
 			case 1: Draft.Sensitivity=Draft.AimSensitivity=Draft.CursorScale=1; Draft.Keys=Def.Keys; break;
 			case 2:
-				Fps=0; bSync=false; Quality=2;
+				Fps=0; bSync=false; SetPreset(2);
+				Draft.Bloom=Def.Bloom; Draft.MotionBlur=Def.MotionBlur; Draft.Shake=Def.Shake;
 				if (!GIsEditor) { Mode=EWindowMode::WindowedFullscreen; Resolution=UGameUserSettings::GetGameUserSettings()->GetDesktopResolution(); }
 				break;
 			case 3: Draft.Master=Draft.Effects=Draft.Music=Draft.Voice=1; break;
@@ -234,17 +252,18 @@ private:
 	}
 
 	template<typename T, typename F>
-	void Cycle(FText Name, T& Value, TArray<T> List, F Display, bool bEnabled=true)
+	void Cycle(FText Name, T& Value, TArray<T> List, F Display, bool bEnabled=true, TFunction<void()> Changed={})
 	{
 		using namespace RLOptionsUI;
 		auto* Field = &Value;
-		auto Change = [this,Field,List](int32 Direction)
+		auto Change = [this,Field,List,Changed](int32 Direction)
 		{
 			if (List.IsEmpty()) { return; }
 			const int32 Index = List.IndexOfByKey(*Field);
 			*Field = List[Index == INDEX_NONE ? 0 : (Index+Direction+List.Num())%List.Num()];
 			Status = FText();
-			if (Tab == 2) { Build(); }
+			if (Changed) { Changed(); }
+			if (Tab == 2) { Quality = Video.GetSingleQualityLevel(); Build(); }
 		};
 		Row(Name,SNew(SHorizontalBox).IsEnabled(bEnabled)
 			+SHorizontalBox::Slot().AutoWidth()[Button(Plain(TEXT("<")),[Change]{ Change(-1); })]
@@ -253,7 +272,8 @@ private:
 			+SHorizontalBox::Slot().AutoWidth()[Button(Plain(TEXT(">")),[Change]{ Change(1); })]);
 	}
 
-	void Slider(const FText& Name, float& Value, float Min=0, float Max=1, bool bRatio=false)
+	enum class EUnit { Percent, Multiplier, Resolution };
+	void Slider(const FText& Name, float& Value, float Min=0, float Max=1, EUnit Unit=EUnit::Percent)
 	{
 		using namespace RLOptionsUI;
 		auto* Field=&Value;
@@ -262,20 +282,29 @@ private:
 			SNew(SHorizontalBox)
 			+SHorizontalBox::Slot().VAlign(VAlign_Center)
 			[
-				SNew(SSlider).MinValue(Min).MaxValue(Max).StepSize(.01f).MouseUsesStep(true)
+				SNew(SSlider).MinValue(Min).MaxValue(Max).StepSize(Unit==EUnit::Resolution ? 1.f : .01f).MouseUsesStep(true)
 				.SliderHandleColor(Cyan).SliderBarColor(Muted)
-				.Value_Lambda([Field]{ return *Field; })
-				.OnValueChanged_Lambda([this,Field](float V)
+				.Value_Lambda([Field,Unit]{ return Unit==EUnit::Resolution && *Field<=0 ? 100.f : *Field; })
+				.OnValueChanged_Lambda([this,Field,Unit](float V)
 				{
 					*Field = V;
+					if (Unit == EUnit::Resolution)
+					{
+						*Field = FMath::Clamp(FMath::RoundToFloat(V), FRLUserOptions::MinRenderPercent, 100.f);
+						Quality = Video.GetSingleQualityLevel();
+					}
 					if (Preview) { Preview->SetPreviewScale(Draft.CursorScale); }
 					Status=FText();
 				})
 			]
 			+SHorizontalBox::Slot().AutoWidth().Padding(8,0).VAlign(VAlign_Center)
 			[SNew(SBox).WidthOverride(66).HAlign(HAlign_Right)
-				[Label(TAttribute<FText>::CreateLambda([Field,bRatio]{ return Plain(bRatio ? FString::Printf(TEXT("%.2f"),*Field) :
-					FString::Printf(TEXT("%d%%"),FMath::RoundToInt(*Field*100))); }),15,Cyan)]]
+				[Label(TAttribute<FText>::CreateLambda([Field,Unit] {
+					if (Unit==EUnit::Multiplier) { return Plain(FString::Printf(TEXT("%.2f"),*Field)); }
+					if (Unit==EUnit::Resolution && *Field<=0.f) { return LOCTEXT("Auto","Auto"); }
+					const float Percent = Unit==EUnit::Resolution ? *Field : *Field*100;
+					return Plain(FString::Printf(TEXT("%d%%"),FMath::RoundToInt(Percent)));
+				}),15,Cyan)]]
 		]);
 	}
 
@@ -311,20 +340,20 @@ private:
 		Stack->AddSlot().FillHeight(1).Padding(0,24,0,12)[Body];
 		Body->AddSlot().FillWidth(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Rows,SVerticalBox)]];
 		auto Side = SNew(SVerticalBox);
-		Body->AddSlot().AutoWidth().Padding(24,0,0,0)[SNew(SBox).WidthOverride(320)[Side]];
+		if (Tab==2) { Body->AddSlot().FillWidth(1).Padding(24,0,0,0)[Side]; }
+		else { Body->AddSlot().AutoWidth().Padding(24,0,0,0)[SNew(SBox).WidthOverride(320)[Side]]; }
 		FText Help;
 		if (Tab==0)
 		{
 			Cycle<FString>(LOCTEXT("Lang","Language"),Language,{TEXT("ko"),TEXT("en")},[](FString Lang){
 				return Plain(Lang==TEXT("ko") ? TEXT("한국어") : TEXT("English")); });
 			Cycle<bool>(LOCTEXT("Damage","Damage numbers"),Draft.bDamage,{false,true},Toggle);
-			Slider(LOCTEXT("Shake","Camera shake"),Draft.Shake);
-			Help = LOCTEXT("GeneralHelp","Damage numbers show health lost on a hit. Camera shake adjusts impact kicks during rallies and mirror deployment.");
+			Help = LOCTEXT("DamageHelp","Damage numbers show health lost on a hit.");
 		}
 		if (Tab==1)
 		{
-			Slider(LOCTEXT("Sensitivity","Mouse sensitivity"),Draft.Sensitivity,.1f,3.f,true);
-			Slider(LOCTEXT("Aim","Precision multiplier"),Draft.AimSensitivity,.1f,1.5f,true);
+			Slider(LOCTEXT("Sensitivity","Mouse sensitivity"),Draft.Sensitivity,.1f,3.f,EUnit::Multiplier);
+			Slider(LOCTEXT("Aim","Precision multiplier"),Draft.AimSensitivity,.1f,1.5f,EUnit::Multiplier);
 			Slider(LOCTEXT("Cursor","Cursor size"),Draft.CursorScale,.5f,2.f);
 			const FText Actions[] = {LOCTEXT("Forward","Forward"),LOCTEXT("Backwards","Backward"),LOCTEXT("Left","Left"),
 				LOCTEXT("Right","Right"),LOCTEXT("Parry","Parry / hold to aim"),LOCTEXT("Roll","Dodge roll")};
@@ -363,6 +392,7 @@ private:
 		}
 		if (Tab==2)
 		{
+			Rows->AddSlot().AutoHeight().Padding(0,0,0,10)[Label(LOCTEXT("DisplayGroup","Display and quality"),15,Cyan)];
 			Cycle<EWindowMode::Type>(LOCTEXT("Mode","Display mode"),Mode,{EWindowMode::Fullscreen,EWindowMode::WindowedFullscreen,EWindowMode::Windowed},[](auto V){
 				return V==EWindowMode::Fullscreen ? LOCTEXT("Full","Fullscreen") : V==EWindowMode::Windowed ? LOCTEXT("Window","Windowed") : LOCTEXT("Borderless","Borderless");
 			},!GIsEditor);
@@ -371,13 +401,31 @@ private:
 			},!GIsEditor && Mode!=EWindowMode::WindowedFullscreen);
 			Cycle<float>(LOCTEXT("Cap","Frame rate limit"),Fps,{0,30,60,90,120,144,165,240},[](float V){
 				return V<=0 ? LOCTEXT("Unlimited","Unlimited") : FText::AsNumber(V); });
-			Cycle<bool>(LOCTEXT("Sync","VSync"),bSync,{false,true},Toggle);
-			Cycle<int32>(LOCTEXT("Quality","Quality"),Quality,{0,1,2,3,4},[](int32 V){
+			Cycle<bool>(LOCTEXT("Sync","VSync"),bSync,{false,true},Toggle,!GIsEditor);
+			const auto Tier = [](int32 V)
+			{
 				const FText Values[]={LOCTEXT("Low","Low"),LOCTEXT("Medium","Medium"),LOCTEXT("High","High"),LOCTEXT("Epic","Epic"),LOCTEXT("Cinematic","Cinematic")};
 				return V>=0 && V<5 ? Values[V] : LOCTEXT("Custom","Custom");
-			});
-			Help=GIsEditor ? LOCTEXT("Editor","Display mode and resolution are controlled by the editor in PIE. Test these options in standalone play.")
+			};
+			Cycle<int32>(LOCTEXT("Quality","Quality"),Quality,{0,1,2,3,4},Tier,true,[this]{ SetPreset(Quality); });
+			const FText DisplayHelp = GIsEditor
+				? LOCTEXT("EditorVideo","PIE controls display mode, resolution and VSync. Test them in standalone play.")
 				: LOCTEXT("VideoHelp","Borderless uses desktop resolution. Confirm display changes within 15 seconds or the previous display mode will be restored.");
+			Rows->AddSlot().AutoHeight().Padding(0,12,0,0)[SNew(STextBlock).Text(DisplayHelp).WrapTextAt(474).ColorAndOpacity(Muted).Font(FCoreStyle::GetDefaultFontStyle("Regular",14))];
+			Rows->AddSlot().AutoHeight().Padding(0,10,0,0)[SNew(STextBlock)
+				.Text(LOCTEXT("PresetHelp","A preset changes render scale and quality levels. Bloom, camera shake and motion blur keep their own settings."))
+				.WrapTextAt(474).ColorAndOpacity(Muted).Font(FCoreStyle::GetDefaultFontStyle("Regular",14))];
+
+			Side->AddSlot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Rows,SVerticalBox)]];
+			Rows->AddSlot().AutoHeight().Padding(0,0,0,10)[Label(LOCTEXT("RenderGroup","Rendering and motion"),15,Cyan)];
+			Slider(LOCTEXT("RenderScale","Render scale"),Video.ResolutionQuality,FRLUserOptions::MinRenderPercent,100.f,EUnit::Resolution);
+			Cycle<int32>(LOCTEXT("Shadows","Shadow quality"),Video.ShadowQuality,{0,1,2,3,4},Tier);
+			Cycle<int32>(LOCTEXT("Reflections","Reflection quality"),Video.ReflectionQuality,{0,1,2,3,4},Tier);
+			Cycle<int32>(LOCTEXT("EffectsQuality","Effects quality"),Video.EffectsQuality,{0,1,2,3,4},Tier);
+			Slider(LOCTEXT("Bloom","Bloom intensity"),Draft.Bloom);
+			Slider(LOCTEXT("Shake","Camera shake"),Draft.Shake);
+			Slider(LOCTEXT("MotionBlur","Motion blur"),Draft.MotionBlur);
+			Help=LOCTEXT("ReadabilityHelp","Render scale stays at 70% or higher to keep bullets, parry arcs and attack warnings visible.");
 		}
 		if (Tab==3)
 		{
@@ -397,7 +445,7 @@ private:
 			Slider(LOCTEXT("Flash","Combat flashes"),Draft.Flash);
 			Help=LOCTEXT("FlashHelp","Adjust the cursor flash, bat impact flare and overload transfer pulse. Attack warnings remain visible.");
 		}
-		Side->AddSlot().AutoHeight()[SNew(STextBlock).Text(Help).WrapTextAt(310).ColorAndOpacity(Muted).Font(FCoreStyle::GetDefaultFontStyle("Regular",15))];
+		Side->AddSlot().AutoHeight()[SNew(STextBlock).Text(Help).WrapTextAt(Tab==2 ? 474.f : 310.f).ColorAndOpacity(Muted).Font(FCoreStyle::GetDefaultFontStyle("Regular",15))];
 		Stack->AddSlot().AutoHeight().Padding(0,8)
 		[Label(TAttribute<FText>::CreateLambda([this]{return Status;}),14,Cyan)];
 		Stack->AddSlot().AutoHeight()[
@@ -410,6 +458,48 @@ private:
 };
 
 #if WITH_DEV_AUTOMATION_TESTS
+void URLOptionsWidget::TestGraphics(FAutomationTestBase& Test)
+{
+	// Only write a throwaway settings file when explicitly requested by the standalone harness.
+	if (!FParse::Param(FCommandLine::Get(), TEXT("RLCheckGraphics"))) { return; }
+	// In UE 5.9 GGameUserSettingsIni is the logical config name, not a path.
+	const FString Destination = FConfigCacheIni::GetDestIniFilename(TEXT("GameUserSettings"), nullptr, *FPaths::GeneratedConfigDir());
+	if (GIsEditor || !FPaths::IsUnderDirectory(Destination, FPaths::ProjectSavedDir() / TEXT("Lab")))
+	{
+		Test.AddError(TEXT("Use -game and -GameUserSettingsINI=<project>/Saved/Lab/<isolated>.ini"));
+		return;
+	}
+	auto* User = UGameUserSettings::GetGameUserSettings();
+	const auto Before = User->ScalabilityQuality;
+	Screen->ResetTab();
+	// Leave window mode and dimensions intact on any monitor.
+	Screen->Mode = User->GetFullscreenMode();
+	Screen->Resolution = User->GetScreenResolution();
+	Test.TestEqual(TEXT("Reset uses High"), Screen->Quality, 2);
+	Screen->SetPreset(0);
+	Test.TestTrue(TEXT("Low keeps bullet resolution"), Screen->Video.ResolutionQuality >= FRLUserOptions::MinRenderPercent);
+	Screen->Video.ShadowQuality = 1;
+	Screen->Video.ReflectionQuality = 2;
+	Screen->Video.EffectsQuality = 0;
+	Screen->Video.ResolutionQuality = 76.f;
+	Screen->Draft.Bloom = 0.f;
+	Screen->Draft.Shake = .25f;
+	Screen->Draft.MotionBlur = 0.f;
+	Screen->Quality = Screen->Video.GetSingleQualityLevel();
+	Test.TestEqual(TEXT("Individual settings show custom"), Screen->Quality, -1);
+	Test.TestTrue(TEXT("Draft did not touch engine"), User->ScalabilityQuality == Before);
+	Screen->Apply();
+	Screen->Read();
+	Test.TestEqual(TEXT("Render scale"), Screen->Video.ResolutionQuality, 76.f);
+	Test.TestEqual(TEXT("Shadow setting"), User->GetShadowQuality(), 1);
+	Test.TestEqual(TEXT("Reflection setting"), User->GetReflectionQuality(), 2);
+	Test.TestEqual(TEXT("Effects setting"), User->GetVisualEffectQuality(), 0);
+	Test.TestEqual(TEXT("Camera shake"), Screen->Draft.Shake, .25f);
+	Test.TestEqual(TEXT("Motion blur off"), Screen->Draft.MotionBlur, 0.f);
+	Test.TestEqual(TEXT("Bloom off"), Screen->Draft.Bloom, 0.f);
+	Test.TestTrue(TEXT("Quality levels published"), Scalability::GetQualityLevels() == Screen->Video);
+}
+
 void URLOptionsWidget::TestPage(int32 Index, const FString& ApplyLanguage)
 {
 	if (Index < 0) { Screen->Back(); return; }

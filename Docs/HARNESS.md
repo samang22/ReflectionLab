@@ -37,6 +37,13 @@ pwsh -File Scripts/Tests/PlayLab.ps1 -Round 3 -Boss -Seconds 2 -UI
 - 빌드 경로나 UHT 이슈는 %LOCALAPPDATA%/UnrealBuildTool/Log.txt와 대상 구성을 확인한다. 동일한 실패 테스트부터 다시 실행하고 통합 시 전체를 확인한다. 실행시간 제한은 -TimeoutSeconds로 설정한다.
 - Python 에셋 도구는 Python 3에서 `python -B -m unittest discover -s Scripts/Tests`로 검사한다. 모의 백엔드 테스트이므로 저장된 uasset 검증은 [별도 절차](AssetAutomation.md)를 따른다.
 
+### 그래픽 설정 검증
+
+- `ReflectionLab.UI.Graphics`는 5단계 프리셋과 후처리 배율을, `ReflectionLab.UI.InputBindings`는 설정 저장과 재로드를 검사한다.
+- MainMenu에서 `-game -RenderOffscreen -RLCheckGraphics "-GameUserSettingsINI=<프로젝트 절대 경로>/Saved/Lab/GraphicsCheck/Graphics.ini" "-ExecCmds=Automation RunTests RLClient.Options;Quit" "-TestExit=Automation Test Queue Empty"`로 실행한다. 저장용 폴더는 먼저 만든다. 이 테스트는 해당 파일의 그래픽 값을 덮어쓴다. 일반 실행의 사용자 설정 보호를 위해 Saved/Lab 아래의 별도 파일만 허용한다.
+- Main에서 같은 파일로 다시 실행할 때는 `-RLCheckGraphics`를 뺀다. 일시정지의 사용자 지정 값이 렌더링 76%, 그림자 중간, 반사 높음, 이펙트 낮음, 블룸과 모션 블러 0%, 흔들림 25%인지 확인한다. 메인 메뉴와 일시정지 캡처는 각각 `Saved/Screenshots/Title2Options.png`, `Saved/Screenshots/Pause2Options.png`다.
+- 낮은 품질에서의 가독성은 별도로 전투 중 확인한다. 렌더링 70%, 이펙트 낮음, 블룸 0%에서 밝은 바닥 위 탄환, 패리 범위, 배리어와 공격 예고를 확인한다.
+
 ## 반복 테스트
 
 [PlayLab](../Scripts/Tests/PlayLab.ps1)은 [전용 Python 진입점](../Scripts/Tests/play_lab.py)을 별도 에디터 프로세스에서 실행한다. 빌드된 모듈과 디스크에 저장된 방을 사용한다. 자동 저장을 끄고 해당 프로세스에서만 DA_LinearRun의 보스 시작과 무적 옵션을 바꾼다. 테스트 종료 시 그 프로세스를 닫는다. 같은 프로젝트의 다른 PIE가 아니라 이 프로세스의 로그를 확인한다.

@@ -7,6 +7,8 @@ struct FRLUserOptions
 {
 	float Sensitivity = 1, AimSensitivity = 1, CursorScale = 1;
 	float Master = 1, Effects = 1, Voice = 1, Music = 1;
+	static constexpr float MinRenderPercent = 70.f;
+	float Bloom = 1, MotionBlur = 1;
 	float Shake = 1, Flash = 1, CaptionOpacity = .81f;
 	bool bDamage = false;
 	TArray<FKey> Keys = DefaultKeys();
@@ -16,6 +18,7 @@ struct FRLUserOptions
 	FKey Translate(FKey Key) const;
 	void Load(const FString& Ini = GGameUserSettingsIni);
 	void Save(const FString& Ini = GGameUserSettingsIni) const;
+	void ScalePostProcess(struct FPostProcessSettings& Settings) const;
 	void PublishAudio(UWorld* World) const;
 	static void ForgetAudio(UWorld* World);
 	static const FRLUserOptions& Get(const UObject* Context);

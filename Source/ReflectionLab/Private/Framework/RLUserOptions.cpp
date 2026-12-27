@@ -1,6 +1,7 @@
 #include "Framework/RLUserOptions.h"
 #include "Framework/RLGameInstance.h"
 #include "Engine/World.h"
+#include "Engine/Scene.h"
 #include "Misc/ConfigCacheIni.h"
 
 namespace
@@ -18,9 +19,17 @@ namespace
 		{TEXT("CursorScale"), &FRLUserOptions::CursorScale, .5f, 2.f},
 		{TEXT("Master"), &FRLUserOptions::Master}, {TEXT("Effects"), &FRLUserOptions::Effects},
 		{TEXT("Voice"), &FRLUserOptions::Voice}, {TEXT("Music"), &FRLUserOptions::Music},
+		{TEXT("Bloom"), &FRLUserOptions::Bloom}, {TEXT("MotionBlur"), &FRLUserOptions::MotionBlur},
 		{TEXT("Shake"), &FRLUserOptions::Shake}, {TEXT("Flash"), &FRLUserOptions::Flash},
 		{TEXT("CaptionOpacity"), &FRLUserOptions::CaptionOpacity}
 	};
+}
+
+void FRLUserOptions::ScalePostProcess(FPostProcessSettings& Settings) const
+{
+	// Adjust the blended camera result without touching emissive materials or warning colors.
+	Settings.BloomIntensity *= Bloom;
+	Settings.MotionBlurAmount *= MotionBlur;
 }
 
 const FRLUserOptions& FRLUserOptions::Get(const UObject* Context)

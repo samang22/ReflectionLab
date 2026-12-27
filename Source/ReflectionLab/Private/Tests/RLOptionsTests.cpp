@@ -7,6 +7,8 @@
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/Button.h"
 #include "Engine/Engine.h"
+#include "Engine/Scene.h"
+#include "Scalability.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "UnrealClient.h"
@@ -31,6 +33,9 @@ bool FRLOptionBindings::RunTest(const FString&)
 	Draft.Sensitivity = 2.25f;
 	Draft.AimSensitivity = .42f;
 	Draft.CursorScale = .8f;
+	Draft.Bloom = .35f;
+	Draft.MotionBlur = 0.f;
+	Draft.Shake = .65f;
 	Draft.Voice = 0.f;
 	Draft.bDamage = true;
 	Draft.Save(Temp);
@@ -42,10 +47,39 @@ bool FRLOptionBindings::RunTest(const FString&)
 	TestEqual(TEXT("Mouse gain"),Loaded.Sensitivity,Draft.Sensitivity);
 	TestEqual(TEXT("Precision gain"),Loaded.AimSensitivity,Draft.AimSensitivity);
 	TestEqual(TEXT("Cursor size"),Loaded.CursorScale,Draft.CursorScale);
+	TestEqual(TEXT("Bloom"), Loaded.Bloom, .35f);
+	TestEqual(TEXT("Motion blur"), Loaded.MotionBlur, 0.f);
+	TestEqual(TEXT("Shake"), Loaded.Shake, .65f);
 	TestEqual(TEXT("Mute voice"),Loaded.Voice,0.f);
 	TestTrue(TEXT("Damage numbers"),Loaded.bDamage);
 	GConfig->UnloadFile(Temp);
 	IFileManager::Get().Delete(*Temp);
+	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLGraphicsOptionsTest, "ReflectionLab.UI.Graphics",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRLGraphicsOptionsTest::RunTest(const FString&)
+{
+	FRLUserOptions Options;
+	FPostProcessSettings Post;
+	Post.BloomIntensity = 2.f;
+	Post.MotionBlurAmount = .5f;
+	Options.ScalePostProcess(Post);
+	TestEqual(TEXT("Default keeps map bloom"), Post.BloomIntensity, 2.f);
+	TestEqual(TEXT("Default keeps map blur"), Post.MotionBlurAmount, .5f);
+	Options.Bloom = .25f;
+	Options.MotionBlur = 0.f;
+	Options.ScalePostProcess(Post);
+	TestEqual(TEXT("Bloom follows slider"), Post.BloomIntensity, .5f);
+	TestEqual(TEXT("Independent motion blur"), Post.MotionBlurAmount, 0.f);
+	for (int32 Level = 0; Level <= 4; ++Level)
+	{
+		Scalability::FQualityLevels Profile;
+		Profile.SetFromSingleQualityLevel(Level);
+		TestEqual(TEXT("Preset round trip"), Profile.GetSingleQualityLevel(), Level);
+		TestTrue(TEXT("Combat render floor"), Profile.ResolutionQuality >= FRLUserOptions::MinRenderPercent);
+	}
 	return !HasAnyErrors();
 }
 
@@ -85,7 +119,11 @@ public:
 			else
 			{
 				if (Step%2==0) { Capture(Prefix+FString::FromInt((Step-2)/2)); }
-				else { Menu->TestPage((Step-1)/2); }
+				else
+				{
+					Menu->TestPage((Step-1)/2);
+					if (Step==5) { Menu->TestGraphics(*Test); }
+				}
 			}
 		}
 		else
