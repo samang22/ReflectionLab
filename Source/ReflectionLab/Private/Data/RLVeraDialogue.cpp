@@ -3,7 +3,7 @@
 #include "Sound/SoundWave.h"
 #include "Framework/RLGameInstance.h"
 #include "UI/RLVeraCaption.h"
-#include "../Framework/RLVeraDeath.h"
+#include "Data/RLVeraNumbers.h"
 
 namespace
 {
@@ -30,6 +30,34 @@ namespace
 		if (Line.RepeatCooldown > 0.f) { Game->VeraCooldowns.Add(Key, Now + Line.RepeatCooldown); }
 		return true;
 	}
+
+	bool PlayNumberedLine(const UObject* Context, UDataTable* Counts, FName Intro, int64 Value,
+		const FString& DisplayNumber, const FRLVeraLine* Reaction)
+	{
+		if (!Counts || Value <= 0) { return false; }
+		const auto* Prefix = Counts->FindRow<FRLVeraLine>(Intro, TEXT("VERA number"));
+		if (!Prefix) { return false; }
+
+		// Resolve every fragment before starting so a missing clip can never change the spoken number.
+		TArray<USoundWave*> Clips;
+		for (int32 Part : RLVeraNumbers::NumberParts(Value))
+		{
+			const auto* Number = Counts->FindRow<FRLVeraLine>(RLVeraNumbers::NumberRow(Part), TEXT("VERA number"));
+			auto* Voice = Number ? Number->Voice.LoadSynchronous() : nullptr;
+			if (!Voice) { return false; }
+			Clips.Add(Voice);
+		}
+		FRLVeraLine Line = *Prefix;
+		Line.English = FString::Format(*Line.English, {DisplayNumber});
+		Line.Korean = FString::Format(*Line.Korean, {DisplayNumber});
+		if (USoundWave* Tail = Reaction ? Reaction->Voice.LoadSynchronous() : nullptr)
+		{
+			Clips.Add(Tail);
+			Line.English += TEXT(" ") + Reaction->English;
+			Line.Korean += TEXT(" ") + (Reaction->Korean.IsEmpty() ? Reaction->English : Reaction->Korean);
+		}
+		return PlayLine(Context, Counts, Intro, Line, Prefix->Voice.LoadSynchronous(), Clips);
+	}
 }
 
 bool URLVeraDialogue::PlayVeraLine(const UObject* WorldContextObject, UDataTable* Table, FName RowName)
@@ -38,34 +66,16 @@ bool URLVeraDialogue::PlayVeraLine(const UObject* WorldContextObject, UDataTable
 	return Line && PlayLine(WorldContextObject, Table, RowName, *Line, Line->Voice.LoadSynchronous());
 }
 
+bool URLVeraDialogue::PlaySubjectGreeting(const UObject* Context, UDataTable* Counts, int32 SubjectNumber)
+{
+	return PlayNumberedLine(Context, Counts, RLVeraNumbers::SubjectGreeting(SubjectNumber), SubjectNumber,
+		FString::Printf(TEXT("%04d"), SubjectNumber), nullptr);
+}
+
 bool URLVeraDialogue::PlayDeathCount(const UObject* Context, UDataTable* Counts, int64 DeathCount,
 	const FRLVeraLine* Reaction)
 {
-	if (!Counts || DeathCount <= 0) { return false; }
-	static const FName Intro(TEXT("DeathCount"));
-	const auto* Prefix = Counts->FindRow<FRLVeraLine>(Intro, TEXT("Death count"));
-	if (!Prefix) { return false; }
-
-	// Resolve every fragment before starting so a missing clip can never change the spoken number.
-	TArray<USoundWave*> Clips;
-	for (int32 Part : RLVeraDeath::NumberParts(DeathCount))
-	{
-		const auto* Number = Counts->FindRow<FRLVeraLine>(RLVeraDeath::NumberRow(Part), TEXT("Death count"));
-		auto* Voice = Number ? Number->Voice.LoadSynchronous() : nullptr;
-		if (!Voice) { return false; }
-		Clips.Add(Voice);
-	}
-	FRLVeraLine Line = *Prefix;
-	const FString Count = LexToString(DeathCount);
-	Line.English = FString::Format(*Line.English, {Count});
-	Line.Korean = FString::Format(*Line.Korean, {Count});
-	if (USoundWave* Tail = Reaction ? Reaction->Voice.LoadSynchronous() : nullptr)
-	{
-		Clips.Add(Tail);
-		Line.English += TEXT(" ") + Reaction->English;
-		Line.Korean += TEXT(" ") + (Reaction->Korean.IsEmpty() ? Reaction->English : Reaction->Korean);
-	}
-	return PlayLine(Context, Counts, Intro, Line, Prefix->Voice.LoadSynchronous(), Clips);
+	return PlayNumberedLine(Context, Counts, TEXT("DeathCount"), DeathCount, LexToString(DeathCount), Reaction);
 }
 
 #if WITH_EDITOR

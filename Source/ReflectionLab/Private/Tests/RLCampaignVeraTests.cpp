@@ -1,5 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Data/RLVeraDialogue.h"
+#include "Data/RLVeraNumbers.h"
+#include "Framework/RLPlayerSaveGame.h"
 #include "Editor.h"
 #include "../Framework/RLVeraDeath.h"
 #include "../Framework/RLVeraVictory.h"
@@ -36,7 +38,8 @@ public:
 		const TCHAR* Route = Round == 1 ? TEXT("R01Contact") : Round == 2 ? TEXT("R02Sniper") : TEXT("R03Ring");
 		if (!bCleared)
 		{
-			if (!Test->TestTrue(TEXT("Entry played"), Game->VeraCooldowns.Contains(Prefix + Intro))) { return true; }
+			// Long subject numbers can still be playing when the countdown ends.
+			if (!Game->VeraCooldowns.Contains(Prefix + Intro)) { return false; }
 			if (Game->VeraCaption.IsValid() || !Mode->CanDebugWave()) { return false; }
 			Test->TestFalse(TEXT("Replay blocked"), URLVeraDialogue::PlayVeraLine(Mode, Mode->CampaignDialogue, Intro));
 			URLCampaignVera::Cue(Mode, Round == 1 ? TEXT("R03Stagger") : TEXT("R01Stagger"));
@@ -105,7 +108,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLDeathNumbersTest, "ReflectionLab.VERA.DeathN
 
 bool FRLDeathNumbersTest::RunTest(const FString&)
 {
-	using namespace RLVeraDeath;
+	using namespace RLVeraNumbers;
 	TestTrue(TEXT("Ignore unavailable totals"), NumberParts(0).IsEmpty() && NumberParts(-1).IsEmpty());
 	TestTrue(TEXT("Single digit"), NumberParts(7) == TArray<int32>{7});
 	TestTrue(TEXT("Unbroken pair"), NumberParts(37) == TArray<int32>{37});
@@ -127,8 +130,27 @@ bool FRLDeathNumbersTest::RunTest(const FString&)
 		TestTrue(Key.ToString(), Voice && Voice->GetDuration() > 0.f);
 	};
 	CheckVoice(TEXT("DeathCount"));
+	CheckVoice(TEXT("SubjectWelcome"));
+	CheckVoice(TEXT("SubjectReturn"));
 	for (int32 Part = 0; Part < 100; ++Part) { CheckVoice(NumberRow(Part)); }
 	for (int32 Part = 100; Part <= 1000; Part += 100) { CheckVoice(NumberRow(Part)); }
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLSubjectGreetingTest, "ReflectionLab.VERA.SubjectGreeting",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRLSubjectGreetingTest::RunTest(const FString&)
+{
+	using namespace RLVeraNumbers;
+	auto* Record = NewObject<URLPlayerSaveGame>();
+	TestTrue(TEXT("First subject"), SubjectGreeting(Record->GetSubjectNumber()) == TEXT("SubjectWelcome"));
+	TestTrue(TEXT("One, no leading zero clips"), NumberParts(Record->GetSubjectNumber()) == TArray<int32>{1});
+	Record->TotalDeaths = 137;
+	TestTrue(TEXT("Returning subject"), SubjectGreeting(Record->GetSubjectNumber()) == TEXT("SubjectReturn"));
+	TestTrue(TEXT("Read the badge, not deaths"), NumberParts(Record->GetSubjectNumber()) == TArray<int32>{100, 38});
+	Record->TotalDeaths = 12000;
+	TestTrue(TEXT("Respect four-digit badge limit"), NumberParts(Record->GetSubjectNumber()) == TArray<int32>{9, 1000, 900, 99});
 	return true;
 }
 

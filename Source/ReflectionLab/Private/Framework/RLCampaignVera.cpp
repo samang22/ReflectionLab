@@ -40,13 +40,28 @@ void URLCampaignVera::EnterRound(int32 Number, bool bBossStart)
 		RoundDeaths = BossDeaths = BlastDeaths = 0;
 		PreviousRemaining = MAX_flt;
 	}
+	// Only the first entry in this campaign gets a greeting, never a checkpoint or room transition.
+	const bool bFirstEntry = Round == 0;
 	Round = Number;
 	if (bBossStart) { return; }
+	float EntryWait = 2.f;
+	if (bFirstEntry)
+	{
+		const auto* Mode = CastChecked<ARLGameModeBase>(GetOwner());
+		auto* Game = GetWorld()->GetGameInstance<URLGameInstance>();
+		const auto* Record = Game ? Game->GetPlayerRecord() : nullptr;
+		if (Record && URLVeraDialogue::PlaySubjectGreeting(this, Mode->DeathCountDialogue, Record->GetSubjectNumber()))
+		{
+			EntryWait = 8.f;
+			LastLine = GetWorld()->GetTimeSeconds();
+			UE_LOG(LogTemp, Display, TEXT("VERA subject: %04d"), Record->GetSubjectNumber());
+		}
+	}
 	switch (Round)
 	{
-	case 1: Say(TEXT("R01Intake"), 2.f); break;
-	case 2: Say(TEXT("R02Entry"), 2.f); break;
-	case 3: Say(TEXT("R03Entry"), 2.f); break;
+	case 1: Say(TEXT("R01Intake"), EntryWait); break;
+	case 2: Say(TEXT("R02Entry"), EntryWait); break;
+	case 3: Say(TEXT("R03Entry"), EntryWait); break;
 	}
 }
 

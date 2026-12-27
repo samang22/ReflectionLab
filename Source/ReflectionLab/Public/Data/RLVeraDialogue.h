@@ -40,6 +40,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="VERA", meta=(WorldContext="WorldContextObject"))
 	static bool PlayVeraLine(const UObject* WorldContextObject, UDataTable* Table, FName RowName);
 
+	static bool PlaySubjectGreeting(const UObject* Context, UDataTable* Counts, int32 SubjectNumber);
 	static bool PlayDeathCount(const UObject* Context, UDataTable* Counts, int64 DeathCount,
 		const FRLVeraLine* Reaction);
 
