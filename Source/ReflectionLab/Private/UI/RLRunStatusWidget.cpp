@@ -80,6 +80,9 @@ void URLRunStatusWidget::ShowDamage(const FVector& Position, float Amount)
 void URLRunStatusWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	const bool bWasShowingLoss = LossAge >= 0.f;
+	if (UpdateSubjectLoss()) { return; }
+	if (bWasShowingLoss) { RefreshDisplay(); }
 	for (const auto& Label : DamageLabels)
 	{
 		auto* Text = Label.Text.Get();
@@ -275,6 +278,13 @@ void URLRunStatusWidget::BuildWidgetTree()
 	WarningSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 	WarningSlot->SetAutoSize(true);
 
+	LossBackdrop = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("LossBackdrop"));
+	LossBackdrop->SetColorAndOpacity(FLinearColor(.001f, .005f, .011f, .76f));
+	LossBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+	auto* BackdropSlot = RootCanvas->AddChildToCanvas(LossBackdrop);
+	BackdropSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+	BackdropSlot->SetOffsets(FMargin(0));
+
 	ResultsContainer = WidgetTree->ConstructWidget<UVerticalBox>(
 		UVerticalBox::StaticClass(),
 		TEXT("ResultsContainer"));
@@ -344,6 +354,7 @@ void URLRunStatusWidget::RefreshDisplay()
 		return;
 	}
 
+	if (UpdateSubjectLoss()) { return; }
 	const ERLRunState RunState = BoundGameMode->GetRunState();
 	const bool bShowingResults =
 		RunState == ERLRunState::TutorialCompleted ||
@@ -433,12 +444,21 @@ void URLRunStatusWidget::UpdateResultsPanel()
 		RunState == ERLRunState::TutorialCompleted ||
 		RunState == ERLRunState::CampaignCleared ||
 		RunState == ERLRunState::RunCompleted || RunState == ERLRunState::GameOver;
+	const bool bLost = RunState == ERLRunState::GameOver;
+	LossBackdrop->SetVisibility(bLost ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	ResultsContainer->SetVisibility(
 		bShowingResults ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	if (!bShowingResults)
 	{
 		return;
 	}
+
+	auto* ResultsSlot = CastChecked<UCanvasPanelSlot>(ResultsContainer->Slot);
+	ResultsSlot->SetAnchors(FAnchors(.5f, bLost ? .5f : .58f));
+	ResultsSlot->SetAlignment(FVector2D(.5f, bLost ? .5f : 0.f));
+	const FLinearColor ButtonTint = bLost ? FLinearColor(.06f, .15f, .21f) : FLinearColor::White;
+	RestartButton->SetBackgroundColor(ButtonTint);
+	MainMenuButton->SetBackgroundColor(ButtonTint);
 
 	if (RunState == ERLRunState::CampaignCleared)
 	{
@@ -552,7 +572,8 @@ void URLRunStatusWidget::UpdateWaveText()
 	{
 		const bool bBossFight = BoundGameMode->IsLinearCampaign() &&
 			BoundGameMode->GetRunState() == ERLRunState::PlayingRound && BoundGameMode->GetChamberBoss();
-		StatusCard->SetVisibility(bTutorial || bBossFight || BoundGameMode->IsChoosingReward()
+		StatusCard->SetVisibility(bTutorial || bBossFight || BoundGameMode->IsChoosingReward() ||
+			BoundGameMode->GetRunState() == ERLRunState::GameOver
 			? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 	if (TutorialObjectiveText)
@@ -679,12 +700,6 @@ void URLRunStatusWidget::UpdateStateText()
 			FLinearColor(0.1f, 0.9f, 1.0f),
 			RoundClearMessageRemaining > 0.0f ? 72 : 56);
 		break;
-	case ERLRunState::GameOver:
-		SetStateMessage(
-			NSLOCTEXT("ReflectionLab", "SubjectLost", "SUBJECT LOST"),
-			FLinearColor(1.0f, 0.08f, 0.03f),
-			72);
-		break;
 	default:
 		StateText->SetVisibility(ESlateVisibility::Collapsed);
 		break;
@@ -787,7 +802,7 @@ void URLRunStatusWidget::UpdateRewardChoices()
 	if (RewardSelection) { RewardSelection->Refresh(); }
 	if (ARLPlayerController* Controller = Cast<ARLPlayerController>(GetOwningPlayer()))
 	{
-		Controller->SetGameplayHUDVisible(!bChoosingReward);
+		Controller->SetGameplayHUDVisible(!bChoosingReward && BoundGameMode->GetRunState() != ERLRunState::GameOver);
 	}
 }
 void URLRunStatusWidget::HandleRewardSelectionFinished(int32 ChoiceIndex)

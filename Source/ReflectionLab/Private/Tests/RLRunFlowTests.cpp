@@ -12,6 +12,7 @@
 #include "Combat/RLProjectile.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Player/Components/RLParryComponent.h"
+#include "Player/Components/RLSubjectDisposalComponent.h"
 #include "Player/Components/RLParryFeedbackComponent.h"
 #include "Player/Components/RLParryProgressionComponent.h"
 #include "UObject/Script.h"
@@ -453,6 +454,8 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 			Player->GetCharacterMovement()->DisableMovement();
 			Mode->NotifyPlayerDied();
 			TestTrue(TEXT("Retry scheduled"), World->GetTimerManager().IsTimerActive(Mode->RoundUpdateTimerHandle));
+			TestEqual(TEXT("Retry waits for subject loss presentation"),
+				World->GetTimerManager().GetTimerRate(Mode->RoundUpdateTimerHandle), URLSubjectDisposalComponent::LossDuration);
 			Mode->RetryBoss();
 			TestTrue(TEXT("Still fighting boss"), Mode->GetRunState() == ERLRunState::PlayingRound && Mode->GetCurrentWaveIndex() == 1);
 			TestEqual(TEXT("Single boss after retry"), Mode->GetRemainingEnemyCount(), 1);

@@ -87,7 +87,17 @@ void URLPlayerHealthWidget::HandleHealthChanged(
 		RebuildHealthSegments();
 	}
 
-	if (!FMath::IsNearlyEqual(PreviousHealth, DisplayedCurrentHealth))
+	// A collapsed health widget stops ticking during subject loss. Never replay old damage on revival.
+	if (DisplayedCurrentHealth <= 0.f)
+	{
+		for (const FHealthFragment& Fragment : ActiveFragments)
+		{
+			if (auto* Widget = Fragment.Widget.Get()) { Widget->RemoveFromParent(); }
+		}
+		ActiveFragments.Reset();
+		FeedbackTimeRemaining = 0.f;
+	}
+	else if (!FMath::IsNearlyEqual(PreviousHealth, DisplayedCurrentHealth))
 	{
 		bRecoveryFeedback = DisplayedCurrentHealth > PreviousHealth;
 		const int32 PreviousFilledSegmentCount = FMath::CeilToInt(PreviousHealth);

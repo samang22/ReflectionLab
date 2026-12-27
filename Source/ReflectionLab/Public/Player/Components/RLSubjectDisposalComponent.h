@@ -18,6 +18,9 @@ class URLSubjectDisposalComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	URLSubjectDisposalComponent();
+	static constexpr float LossDuration = 3.f;
+	float GetLossAge() const;
+	int32 GetLostNumber() const { return LostNumber; }
 	void SetImpactDirection(FVector Direction) { Impact = Direction.GetSafeNormal2D(); }
 	void BeginDisposal(int32 Number, UStaticMeshComponent* Bat, UMaterialInterface* Material, USoundBase* Sound);
 	void Redeploy(int32 Number);
@@ -66,6 +69,7 @@ private:
 	TArray<FTransform> Seeds;
 	TArray<FTransform> Poses;
 	FVector Origin;
+	int32 LostNumber = 0;
 	double Started = 0.;
 	double StatusUntil = 0.;
 	bool bLost = false;

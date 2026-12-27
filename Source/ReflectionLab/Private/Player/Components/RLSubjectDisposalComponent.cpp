@@ -103,11 +103,19 @@ void URLSubjectDisposalComponent::SetStatus(int32 Number, bool bTerminated)
 	SetComponentTickEnabled(true);
 }
 
+float URLSubjectDisposalComponent::GetLossAge() const
+{
+	if (!bLost) { return -1.f; }
+	const float Age = GetWorld()->GetTimeSeconds() - Started;
+	return Age < LossDuration ? Age : -1.f;
+}
+
 void URLSubjectDisposalComponent::BeginDisposal(int32 Number, UStaticMeshComponent* Bat, UMaterialInterface* Material, USoundBase* Sound)
 {
 	auto* Mesh = CastChecked<ARLPlayerCharacter>(GetOwner())->GetMesh();
 	if (bLost || GetNetMode() == NM_DedicatedServer) { return; }
 	bLost = true;
+	LostNumber = Number;
 	bScattered = false;
 	Started = GetWorld()->GetTimeSeconds();
 	Origin = GetOwner()->GetActorLocation();

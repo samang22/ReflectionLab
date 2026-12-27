@@ -27,8 +27,14 @@ protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip,
+		FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
 
 private:
+	bool UpdateSubjectLoss();
+	float LossAge = -1.f;
+	int32 LostNumber = 0;
+
 	struct FDamageLabel
 	{
 		TWeakObjectPtr<class UTextBlock> Text;
@@ -88,6 +94,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> ExplosiveWarningText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> LossBackdrop;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> ResultsContainer;

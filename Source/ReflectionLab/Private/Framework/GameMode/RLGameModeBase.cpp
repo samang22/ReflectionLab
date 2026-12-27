@@ -437,7 +437,8 @@ void ARLGameModeBase::NotifyPlayerDied()
 				CleanupRoundActors(*RoundDefinition, true);
 				CombatPacing->ResetPacing();
 				// Exit the damage callback before reusing pooled actors. StopRun cancels this timer.
-				GetWorldTimerManager().SetTimer(RoundUpdateTimerHandle, this, &ThisClass::RetryBoss, 0.95f, false);
+				GetWorldTimerManager().SetTimer(RoundUpdateTimerHandle, this, &ThisClass::RetryBoss,
+					URLSubjectDisposalComponent::LossDuration, false);
 				return;
 			}
 		}
