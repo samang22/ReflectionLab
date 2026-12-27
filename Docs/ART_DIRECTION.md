@@ -38,6 +38,8 @@ BP_RLPlayerCharacter의 ParryFeedbackComponent에서 Bat Hit → Barrier 항목�
 
 사망 0.42초부터 전투 화면을 어둡게 하고 중앙에 가로 띠를 펼친다. 사망한 피험체 번호와 붉은 ‘피험자 손실’(SUBJECT LOST) 문구 아래 마지막 심전도 파형이 지나간 뒤 직선이 남는다. 베라의 방송과 하단 자막은 유지한다. 2.6초부터 띠를 걷어내고 3초에 일반전 결과 메뉴 또는 보스전 재투입으로 이어진다.
 
+`BP_RLPlayerCharacter.DisposalSound`에 연결한 [SFX_SubjectShutdown](../SourceArt/Audio/SFX/SFX_SubjectShutdown.wav)에 마지막 맥박음과 정지음을 함께 담는다. 사망 1.29초에 짧게 울리고, 1.965초부터 약 1초 동안 같은 높이의 소리를 유지하다가 재투입 직전에 잦아든다. 심전도 이동 시간을 바꿀 때는 이 파일의 신호음 위치도 맞춘다.
+
 ### R03 근접 연타
 
 보스가 상체를 비틀어 한 팔을 들어 올리고 양팔로 번갈아 휘두른다. 예고 면은 전방 120도, 반경 480cm로 판정과 같은 방향을 쓴다. 첫 타 0.6초와 둘째 타 0.42초 동안 붉은 면을 채우며 각 타격 시점에 주먹과 자홍색 잔상이 정면을 지난다. 잔상은 타격 후 0.22초 안에 사라진다. BP_RLOverloadRallyBoss의 SweepMaterial과 SweepSound에서 M_R03Sweep 및 휘두르는 소리를 교체한다.
