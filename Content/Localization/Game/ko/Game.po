@@ -1848,463 +1848,540 @@ msgid "Rally Crossfire"
 msgstr "랠리 교차 사격"
 
 #. Key:	On
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(22)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(22)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(28)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(28)
 msgctxt "RLOptions,On"
 msgid "On"
 msgstr "켜기"
 
 #. Key:	Off
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(22)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(22)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(28)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(28)
 msgctxt "RLOptions,Off"
 msgid "Off"
 msgstr "끄기"
 
 #. Key:	General
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(104)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(104)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(116)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(116)
 msgctxt "RLOptions,General"
 msgid "General"
 msgstr "일반"
 
 #. Key:	Controls
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(104)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(104)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(116)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(116)
 msgctxt "RLOptions,Controls"
 msgid "Controls"
 msgstr "조작"
 
 #. Key:	Video
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(104)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(104)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(116)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(116)
 msgctxt "RLOptions,Video"
 msgid "Graphics"
 msgstr "그래픽"
 
 #. Key:	Audio
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(105)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(105)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(117)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(117)
 msgctxt "RLOptions,Audio"
 msgid "Audio"
 msgstr "사운드"
 
 #. Key:	Access
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(105)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(105)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(117)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(117)
 msgctxt "RLOptions,Access"
 msgid "Accessibility"
 msgstr "접근성"
 
 #. Key:	Saved
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(146)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(146)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(163)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(163)
 msgctxt "RLOptions,Saved"
 msgid "Settings saved"
 msgstr "설정을 저장했습니다"
 
 #. Key:	Reserved
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(175)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(175)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(192)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(192)
 msgctxt "RLOptions,Reserved"
 msgid "Unavailable key. Press Esc to cancel."
 msgstr "사용할 수 없는 키입니다. Esc를 누르면 취소합니다."
 
 #. Key:	Pending
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(212)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(212)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(236)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(236)
 msgctxt "RLOptions,Pending"
 msgid "Apply to save changes"
 msgstr "적용을 눌러 변경 사항을 저장하세요"
 
+#. Key:	Auto
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(304)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(304)
+msgctxt "RLOptions,Auto"
+msgid "Auto"
+msgstr "자동"
+
 #. Key:	Keep
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(282)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(282)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(322)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(322)
 msgctxt "RLOptions,Keep"
 msgid "Keep display changes?  {0} s"
 msgstr "화면 설정을 유지할까요?  {0}초"
 
 #. Key:	Confirm
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(284)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(284)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(324)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(324)
 msgctxt "RLOptions,Confirm"
 msgid "Keep changes"
 msgstr "변경 유지"
 
 #. Key:	Revert
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(288)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(288)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(328)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(328)
 msgctxt "RLOptions,Revert"
 msgid "Revert"
 msgstr "되돌리기"
 
 #. Key:	Title
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(292)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(292)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(332)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(332)
 msgctxt "RLOptions,Title"
 msgid "Settings"
 msgstr "설정"
 
 #. Key:	Lang
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(307)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(307)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(348)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(348)
 msgctxt "RLOptions,Lang"
 msgid "Language"
 msgstr "언어"
 
 #. Key:	Damage
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(309)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(309)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(350)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(350)
 msgctxt "RLOptions,Damage"
 msgid "Damage numbers"
 msgstr "피해량 표시"
 
-#. Key:	Shake
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(310)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(310)
-msgctxt "RLOptions,Shake"
-msgid "Camera shake"
-msgstr "화면 흔들림"
-
-#. Key:	GeneralHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(311)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(311)
-msgctxt "RLOptions,GeneralHelp"
-msgid "Damage numbers show health lost on a hit. Camera shake adjusts impact kicks during rallies and mirror deployment."
-msgstr "적에게 입힌 체력 피해를 숫자로 표시합니다. 화면 흔들림은 랠리와 반사벽 전개 시 카메라에 전달되는 충격을 조절합니다."
+#. Key:	DamageHelp
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(351)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(351)
+msgctxt "RLOptions,DamageHelp"
+msgid "Damage numbers show health lost on a hit."
+msgstr "적에게 입힌 체력 피해를 숫자로 표시합니다."
 
 #. Key:	Sensitivity
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(315)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(315)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
 msgctxt "RLOptions,Sensitivity"
 msgid "Mouse sensitivity"
 msgstr "마우스 감도"
 
 #. Key:	Aim
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(316)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(316)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
 msgctxt "RLOptions,Aim"
 msgid "Precision multiplier"
 msgstr "정밀 조준 배율"
 
 #. Key:	Cursor
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(317)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(317)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(357)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(357)
 msgctxt "RLOptions,Cursor"
 msgid "Cursor size"
 msgstr "조준점 크기"
 
 #. Key:	Forward
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(318)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(318)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
 msgctxt "RLOptions,Forward"
 msgid "Forward"
 msgstr "앞으로"
 
 #. Key:	Backwards
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(318)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(318)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
 msgctxt "RLOptions,Backwards"
 msgid "Backward"
 msgstr "뒤로"
 
 #. Key:	Left
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(318)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(318)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
 msgctxt "RLOptions,Left"
 msgid "Left"
 msgstr "왼쪽"
 
 #. Key:	Right
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(319)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(319)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
 msgctxt "RLOptions,Right"
 msgid "Right"
 msgstr "오른쪽"
 
 #. Key:	Parry
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(319)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(319)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
 msgctxt "RLOptions,Parry"
 msgid "Parry / hold to aim"
 msgstr "패리 / 길게 눌러 조준"
 
 #. Key:	Roll
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(319)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(319)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
 msgctxt "RLOptions,Roll"
 msgid "Dodge roll"
 msgstr "구르기"
 
 #. Key:	Press
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(323)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(323)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(363)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(363)
 msgctxt "RLOptions,Press"
 msgid "Press a key"
 msgstr "키를 누르세요"
 
 #. Key:	CancelBind
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(324)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(324)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
 msgctxt "RLOptions,CancelBind"
 msgid "Esc cancels binding"
 msgstr "Esc로 키 변경 취소"
 
 #. Key:	Preview
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(326)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(326)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
 msgctxt "RLOptions,Preview"
 msgid "Sensitivity test"
 msgstr "감도 테스트"
 
 #. Key:	Precise
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(349)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(349)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
 msgctxt "RLOptions,Precise"
 msgid "Test mode  /  Precision"
 msgstr "테스트 모드  /  정밀 조준"
 
 #. Key:	Normal
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(349)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(349)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
 msgctxt "RLOptions,Normal"
 msgid "Test mode  /  Normal"
 msgstr "테스트 모드  /  일반"
 
 #. Key:	InputHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(351)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(351)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(391)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(391)
 msgctxt "RLOptions,InputHelp"
 msgid "Move the mouse in the test area. Precision multiplies normal sensitivity. Select an action and press a key or mouse button. Occupied keys swap actions."
 msgstr "위 영역에서 마우스를 움직여 보세요. 정밀 조준 배율은 기본 감도에 곱해집니다. 동작을 선택하고 키나 마우스 버튼을 누르세요. 이미 사용 중인 키를 선택하면 두 동작의 키가 서로 바뀝니다."
 
+#. Key:	DisplayGroup
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(395)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(395)
+msgctxt "RLOptions,DisplayGroup"
+msgid "Display and quality"
+msgstr "화면 및 품질"
+
 #. Key:	Mode
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(396)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(396)
 msgctxt "RLOptions,Mode"
 msgid "Display mode"
 msgstr "화면 모드"
 
 #. Key:	Full
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
 msgctxt "RLOptions,Full"
 msgid "Fullscreen"
 msgstr "전체 화면"
 
 #. Key:	Window
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
 msgctxt "RLOptions,Window"
 msgid "Windowed"
 msgstr "창 모드"
 
 #. Key:	Borderless
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
 msgctxt "RLOptions,Borderless"
 msgid "Borderless"
 msgstr "테두리 없는 창"
 
 #. Key:	Res
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(399)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(399)
 msgctxt "RLOptions,Res"
 msgid "Resolution"
 msgstr "해상도"
 
 #. Key:	Cap
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(361)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(361)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(402)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(402)
 msgctxt "RLOptions,Cap"
 msgid "Frame rate limit"
 msgstr "최대 프레임"
 
 #. Key:	Unlimited
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(362)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(362)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(403)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(403)
 msgctxt "RLOptions,Unlimited"
 msgid "Unlimited"
 msgstr "제한 없음"
 
 #. Key:	Sync
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(363)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(363)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(404)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(404)
 msgctxt "RLOptions,Sync"
 msgid "VSync"
 msgstr "수직 동기화"
 
-#. Key:	Quality
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
-msgctxt "RLOptions,Quality"
-msgid "Quality"
-msgstr "그래픽 품질"
-
 #. Key:	Low
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
 msgctxt "RLOptions,Low"
 msgid "Low"
 msgstr "낮음"
 
 #. Key:	Medium
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
 msgctxt "RLOptions,Medium"
 msgid "Medium"
 msgstr "중간"
 
 #. Key:	High
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
 msgctxt "RLOptions,High"
 msgid "High"
 msgstr "높음"
 
 #. Key:	Epic
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
 msgctxt "RLOptions,Epic"
 msgid "Epic"
 msgstr "매우 높음"
 
 #. Key:	Cinematic
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
 msgctxt "RLOptions,Cinematic"
 msgid "Cinematic"
 msgstr "시네마틱"
 
 #. Key:	Custom
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(408)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(408)
 msgctxt "RLOptions,Custom"
 msgid "Custom"
 msgstr "사용자 지정"
 
-#. Key:	Editor
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
-msgctxt "RLOptions,Editor"
-msgid "Display mode and resolution are controlled by the editor in PIE. Test these options in standalone play."
-msgstr "PIE에서는 에디터가 화면 모드와 해상도를 관리합니다. 독립 실행에서 변경할 수 있습니다."
+#. Key:	Quality
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(410)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(410)
+msgctxt "RLOptions,Quality"
+msgid "Quality"
+msgstr "그래픽 품질"
+
+#. Key:	EditorVideo
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(412)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(412)
+msgctxt "RLOptions,EditorVideo"
+msgid "PIE controls display mode, resolution and VSync. Test them in standalone play."
+msgstr "PIE에서는 에디터가 화면 모드와 해상도, 수직 동기화를 관리합니다. 독립 실행에서 변경할 수 있습니다."
 
 #. Key:	VideoHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(369)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(369)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(413)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(413)
 msgctxt "RLOptions,VideoHelp"
 msgid "Borderless uses desktop resolution. Confirm display changes within 15 seconds or the previous display mode will be restored."
 msgstr "테두리 없는 창은 바탕 화면 해상도를 사용합니다. 화면 설정 변경 후 15초 안에 확인하지 않으면 이전 화면으로 돌아갑니다."
 
+#. Key:	PresetHelp
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+msgctxt "RLOptions,PresetHelp"
+msgid "A preset changes render scale and quality levels. Bloom, camera shake and motion blur keep their own settings."
+msgstr "전체 품질을 바꾸면 렌더링 비율과 세부 품질이 함께 바뀝니다. 블룸, 화면 흔들림, 모션 블러는 유지됩니다."
+
+#. Key:	RenderGroup
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(420)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(420)
+msgctxt "RLOptions,RenderGroup"
+msgid "Rendering and motion"
+msgstr "렌더링 및 연출"
+
+#. Key:	RenderScale
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(421)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(421)
+msgctxt "RLOptions,RenderScale"
+msgid "Render scale"
+msgstr "렌더링 비율"
+
+#. Key:	Shadows
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(422)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(422)
+msgctxt "RLOptions,Shadows"
+msgid "Shadow quality"
+msgstr "그림자 품질"
+
+#. Key:	Reflections
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(423)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(423)
+msgctxt "RLOptions,Reflections"
+msgid "Reflection quality"
+msgstr "반사 품질"
+
+#. Key:	EffectsQuality
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(424)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(424)
+msgctxt "RLOptions,EffectsQuality"
+msgid "Effects quality"
+msgstr "이펙트 품질"
+
+#. Key:	Bloom
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(425)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(425)
+msgctxt "RLOptions,Bloom"
+msgid "Bloom intensity"
+msgstr "블룸 강도"
+
+#. Key:	Shake
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(426)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(426)
+msgctxt "RLOptions,Shake"
+msgid "Camera shake"
+msgstr "화면 흔들림"
+
+#. Key:	MotionBlur
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(427)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(427)
+msgctxt "RLOptions,MotionBlur"
+msgid "Motion blur"
+msgstr "모션 블러"
+
+#. Key:	ReadabilityHelp
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(428)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(428)
+msgctxt "RLOptions,ReadabilityHelp"
+msgid "Render scale stays at 70% or higher to keep bullets, parry arcs and attack warnings visible."
+msgstr "탄환, 패리 범위, 공격 예고가 잘 보이도록 렌더링 비율은 최소 70%로 유지됩니다."
+
 #. Key:	Master
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(373)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(373)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(432)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(432)
 msgctxt "RLOptions,Master"
 msgid "Master"
 msgstr "전체 음량"
 
 #. Key:	Effects
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(374)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(374)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(433)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(433)
 msgctxt "RLOptions,Effects"
 msgid "Sound effects"
 msgstr "효과음"
 
 #. Key:	Music
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(375)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(375)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(434)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(434)
 msgctxt "RLOptions,Music"
 msgid "Music"
 msgstr "배경음악"
 
 #. Key:	Voice
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(376)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(376)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(435)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(435)
 msgctxt "RLOptions,Voice"
 msgid "VERA voice"
 msgstr "베라 음성"
 
 #. Key:	AudioHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(377)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(377)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(436)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(436)
 msgctxt "RLOptions,AudioHelp"
 msgid "Master affects all game audio. VERA voice and subtitles can be adjusted independently."
 msgstr "전체 음량은 모든 게임 소리에 적용됩니다. 베라의 음성과 자막은 따로 조절할 수 있습니다."
 
 #. Key:	Subs
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(381)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(381)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(440)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(440)
 msgctxt "RLOptions,Subs"
 msgid "Subtitles"
 msgstr "자막 표시"
 
 #. Key:	Size
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(382)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(382)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(441)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(441)
 msgctxt "RLOptions,Size"
 msgid "Subtitle size"
 msgstr "자막 크기"
 
 #. Key:	Small
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(383)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(383)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
 msgctxt "RLOptions,Small"
 msgid "Small"
 msgstr "작게"
 
 #. Key:	Large
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(383)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(383)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
 msgctxt "RLOptions,Large"
 msgid "Large"
 msgstr "크게"
 
 #. Key:	Standard
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(383)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(383)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
 msgctxt "RLOptions,Standard"
 msgid "Standard"
 msgstr "보통"
 
 #. Key:	Opacity
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(385)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(385)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(444)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(444)
 msgctxt "RLOptions,Opacity"
 msgid "Subtitle background"
 msgstr "자막 배경 불투명도"
 
 #. Key:	Flash
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(386)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(386)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(445)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(445)
 msgctxt "RLOptions,Flash"
 msgid "Combat flashes"
 msgstr "전투 섬광"
 
 #. Key:	FlashHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(387)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(387)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(446)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(446)
 msgctxt "RLOptions,FlashHelp"
 msgid "Adjust the cursor flash, bat impact flare and overload transfer pulse. Attack warnings remain visible."
 msgstr "조준점과 방망이 타격 시의 섬광, 과부하 전이 시 발광을 조절합니다. 공격 예고는 유지됩니다."
 
 #. Key:	Back
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(394)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(394)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(453)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(453)
 msgctxt "RLOptions,Back"
 msgid "Esc   Back"
 msgstr "Esc   뒤로"
 
 #. Key:	Reset
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(396)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(396)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(455)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(455)
 msgctxt "RLOptions,Reset"
 msgid "Reset tab"
 msgstr "현재 탭 초기화"
 
 #. Key:	Apply
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(456)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(456)
 msgctxt "RLOptions,Apply"
 msgid "Apply"
 msgstr "적용"
@@ -2518,3 +2595,66 @@ msgstr "그로기  /  방망이로 공격하세요"
 msgctxt "RLBossHUD,Seconds"
 msgid "{0} s"
 msgstr "{0}초"
+
+#. Key:	TwinRepair
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(150)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(150)
+msgctxt "RLBossHUD,TwinRepair"
+msgid "{0} barrier restores in {1} s"
+msgstr "{0} 배리어 복구까지 {1}초"
+
+#. Key:	TwinDash
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(156)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(156)
+msgctxt "RLBossHUD,TwinDash"
+msgid "Return + to X to interrupt the charge"
+msgstr "+ 탄을 X에게 반사해 돌진을 끊으세요"
+
+#. Key:	TwinBreak
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(159)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(159)
+msgctxt "RLBossHUD,TwinBreak"
+msgid "Cross-return shots to break both barriers"
+msgstr "탄을 반대편에 반사해 두 배리어를 깨세요"
+
+#. Key:	DA_Reward_ExplosiveReturn.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_ExplosiveReturn.title"
+msgid "EXPLOSIVE RETURN"
+msgstr "폭발 반사"
+
+#. Key:	DA_Reward_ExplosiveReturn.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_ExplosiveReturn.description"
+msgid "Parry 3 times. Your next normal return explodes for double damage on impact."
+msgstr "패리 3회 후 다음 일반 반사탄이 폭발하며 직격 피해가 2배가 됩니다."
+
+#. Key:	DA_Reward_BlastHammer.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_BlastHammer.title"
+msgid "BLAST HAMMER"
+msgstr "폭렬 연격"
+
+#. Key:	DA_Reward_BlastHammer.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_BlastHammer.description"
+msgid "Every third bat hit deals triple damage and knocks nearby enemies back."
+msgstr "방망이로 3회 명중할 때마다 3배 피해를 주고 주변 적을 밀쳐냅니다."
+
+#. Key:	DA_Reward_BlastPropulsion.title
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_BlastPropulsion.title"
+msgid "BLAST PROPULSION"
+msgstr "폭발 추진"
+
+#. Key:	DA_Reward_BlastPropulsion.description
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,DA_Reward_BlastPropulsion.description"
+msgid "Store 2 rolls. A perfect dodge refunds 1 roll."
+msgstr "구르기를 2회까지 충전합니다. 퍼펙트 구르기 성공 시 1회 돌려받습니다."
