@@ -101,7 +101,6 @@ public:
 	bool HasReclaimedMirror() const { return bFirstMirrorReleased; }
 	bool IsClaimingMirror() const { return MirrorControl == EMirrorControl::Warning; }
 	bool HasOccupiedMirror() const { return MirrorControl == EMirrorControl::Occupied; }
-	bool IsNextShotFromRight() const { return bFireRightTwinNext; }
 #if WITH_EDITOR
 	bool CanDebugStagger() const;
 	void DebugStaggerBoss();
@@ -267,9 +266,6 @@ private:
 	int32 NextBeat = 0;
 	int32 NextCue = 0;
 	bool bFinalRearPosition = false;
-	TWeakObjectPtr<ARLCrossReturnBoss> RightTwin;
-	float NextTwinShotTime = 0.0f;
-	bool bFireRightTwinNext = false;
 	struct FCrossfireState
 	{
 		FRLCoverCrossfireSettings Settings;

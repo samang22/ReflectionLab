@@ -89,7 +89,7 @@ public:
 	virtual float GetFacingTurnDegreesPerSecond() const { return 0.0f; }
 	virtual bool TryHandleReflectedProjectile(ARLProjectile& Projectile);
 	virtual bool GetProjectileOriginTint(FLinearColor& OutTint) const;
-	FText GetProjectileOriginIcon() const;
+	virtual FText GetProjectileOriginIcon() const;
 
 protected:
 	void PlayOverloadShieldHit(APawn* Player, const FVector& Impact, float Pitch);

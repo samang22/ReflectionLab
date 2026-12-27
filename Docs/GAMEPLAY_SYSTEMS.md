@@ -18,12 +18,16 @@
 | R01_Explosion | 일반 폭발병은 폭발탄 기본 속도(400 cm/s)로 발사한다. 보스전은 폭발탄으로 부위 파괴 후 그로기 때 근접 공격 | [SetupExplosiveBoss](../Source/ReflectionLab/Private/Framework/RLLinearChamberExplosiveBoss.cpp)에서 파츠와 레이저 레인을 연결한다. 피해 기회를 놓친 경우에도 파츠 복구 후 재공략 가능한지 확인 |
 | R02_Reflection | 방패 방향을 유도하고 벽에 튕겨 우회 | [방패 보스](../Source/ReflectionLab/Private/Enemies/RLDirectionalShieldBoss.cpp)와 [방 제어](../Source/ReflectionLab/Private/Framework/RLLinearChamberComponent.cpp)의 ReleaseOccupiedMirror를 함께 추적한다. 일반 탈환 누적, 정밀 도탄 예외, 그로기 종료 뒤 배리어 복귀를 구분 |
 | R03_OverloadRally | 빨라지는 공을 짧게 패리해 랠리 유지 | [일반전](../Source/ReflectionLab/Private/Enemies/Components/RLChamberPracticeComponent.cpp)의 StartRallyGroup과 OnDefeated, [보스](../Source/ReflectionLab/Private/Enemies/RLOverloadRallyBoss.cpp)를 구분한다. 후계자가 생긴 뒤 사수가 경로를 가려도 랠리가 지속되어야 한다. 보스는 별도로 검사 |
-| R04_TwinCores | 한쪽의 탄을 다른 쪽으로 반사 | [쌍둥이](../Source/ReflectionLab/Private/Enemies/RLCrossReturnBoss.cpp)의 TryHandleReflectedProjectile에서 상대가 발사한 유효탄만 피해를 준다. 자기 탄, 폭발 예외, 주 개체의 체력 처리와 동시 퇴장 확인 |
+| R04_TwinCores | 한쪽의 탄을 다른 쪽으로 반사 | [쌍둥이](../Source/ReflectionLab/Private/Enemies/RLCrossReturnBoss.cpp)의 상대 탄으로 양쪽 배리어를 깨고 그로기 때 방망이로 공유 체력을 깎는다. |
 | R05_RobotBoss | 조준과 공격 예고에 맞춰 이동·반격 | [로봇 보스](../Source/ReflectionLab/Public/Enemies/RLRobotBossCharacter.h)의 조준, 레이저, 돌진, 소환 컴포넌트를 각각 추적한다. 사망 시 소환물 정리와 최종 완료 화면까지 확인 |
 
 R03 일반전은 첫 방 6회, 둘째 방 7회, 후계자 8회 반사탄을 적중시키면 0.15초 히트스톱 후 과부하병이 폭사한다. 폭사는 플레이어에게 피해를 주지 않으며, 사망 시 살아 있는 사수에게 전이된다. 2웨이브는 한 번만 계승한다.
 
 일반 과부하병과 2웨이브 후계자, 3웨이브 최종 후계자는 두 번째 적중 후 분홍색 고리를 발사한다. R03 보스도 랠리 2단계와 최종 랠리 5·7단계에서 같은 고리를 쓴다. 고리에 처음 닿는 순간 구르기 중이어야 랠리가 이어진다. 피격되거나 반격 대기 시간이 끝날 때까지 구르기로 통과하지 않으면 랠리 실패로 처리한다. 보스의 일반 공격과 일반 사수의 고리에는 이 조건이 없다.
+
+R04 보스전은 DA_LinearRun의 공유 체력 320을 쓴다. 주황 + 포격과 청록 X 추격은 각각 상대가 발사한 일반탄을 3번 반사해 맞히면 배리어가 깨진다. X가 돌진을 준비할 때 +의 3연사 중 한 발을 돌려 맞히면 돌진이 취소되고 내구도가 2 감소한다. 한쪽이 먼저 깨지면 해당 개체는 0.7초마다 조준탄을 발사하고 5초 뒤 자기 배리어만 복구한다. 이때 남은 배리어와 같은 색의 화살표가 연결선을 따라 깨진 쪽으로 흐른다. 연결선에는 공격 판정이 없으며 복구 또는 동시 그로기 때 사라진다.
+
+두 배리어가 모두 깨지면 진행 중인 돌진과 두 보스의 적탄을 정리한다. 양쪽에 별이 뜬 7초 동안 두 보스 모두 방망이 연타가 가능하다. 공유 최대 체력의 25%만큼 피해를 주면 즉시 종료한다. 0.8초 동안 무적 상태로 배리어를 재생한 뒤 교차 반사부터 반복한다.
 
 R04 일반전은 [연결된 두 사수](../Source/ReflectionLab/Private/Enemies/Components/RLChamberPracticePair.cpp)를 방마다 한 쌍 배치한다. 기존 CrossSource는 주황색 + 포격병, CrossReceiver는 청록색 X 추격병이다. 각자의 배리어에는 상대가 발사하고 플레이어가 반사한 일반탄만 유효하다. 배리어를 방망이로 두드리면 해당 적의 단발 반격을 유도한다. 돌진 중에는 추격병이 반격하지 않는다.
 
@@ -122,4 +126,4 @@ URLSubjectDisposalComponent는 사망 기록 갱신 전의 번호로 연출을 �
 
 - 일반전은 좌측 상단에 실험 번호, 남은 적과 웨이브 정보를 표시한다. 튜토리얼에서는 해당 공간을 조작 목표에 사용한다. 체력은 좌측 하단, 콤보와 파워 레벨은 우측 하단에 두고 하단 중앙은 베라 자막에 사용한다.
 - 보스전은 상단 중앙의 `URLBossHealthWidget`에서 체력과 기믹 상태를 표시한다. R01은 파츠별 잔여 내구도, R02는 반사벽 탈환 진행과 방패 대응, R03은 반사 피해 누적과 랠리 진행을 표시한다. 그로기 중에는 공격 안내와 남은 시간이 우선한다.
-- R04는 두 개체의 공유 체력과 다음 발사 방향 및 반사 대상을 표시한다. R05는 로봇의 레이저, 돌진과 흡수 상태를 표시한다. 수치는 전투 로직에서 읽으며 HUD가 별도 판정을 수행하지 않는다.
+- R04는 공유 체력, +와 X의 배리어 내구도, 돌진 차단 안내, 복구 및 그로기 시간을 표시한다. R05는 로봇의 레이저, 돌진과 흡수 상태를 표시한다. 수치는 전투 로직에서 읽으며 HUD가 별도 판정을 수행하지 않는다.

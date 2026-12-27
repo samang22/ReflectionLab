@@ -135,13 +135,28 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 			Progress.Add(Value / FMath::Max(Goal,1.f));
 		}
 	}
-	else if (Boss.IsA<ARLCrossReturnBoss>() && Room)
+	else if (const auto* Twin = Cast<ARLCrossReturnBoss>(&Boss); Twin && Twin->GetLinkedTwin())
 	{
 		Name = LOCTEXT("Twins","04    /    TWIN CORES");
-		const bool bRight = Room->IsNextShotFromRight();
-		Action = bRight ? LOCTEXT("Right","Next shot   RIGHT  >  return to LEFT") : LOCTEXT("Left","Next shot   LEFT  >  return to RIGHT");
-		Tint = bRight ? RLHud::Amber : RLHud::Cyan;
-		State = LOCTEXT("Shared","Shared health");
+		const auto* Other = Twin->GetLinkedTwin();
+		const auto* Runner = Twin->IsRunner() ? Twin : Other;
+		const auto* Gun = Runner == Twin ? Other : Twin;
+		Stagger = Twin->GetStaggerSeconds();
+		const float Repair = FMath::Max(Twin->GetRepairSeconds(), Other->GetRepairSeconds());
+		State = FText::Format(INVTEXT("+  {0}/3      X  {1}/3"), Gun->GetBarrierHits(), Runner->GetBarrierHits());
+		if (Twin->GetRecoverySeconds() > 0.f) { Action = Recovery; }
+		else if (Repair > 0.f)
+		{
+			Action = FText::Format(LOCTEXT("TwinRepair","{0} barrier restores in {1} s"),
+				Gun->GetBarrierHits() ? INVTEXT("X") : INVTEXT("+"), FText::AsNumber(FMath::CeilToInt(Repair*10.f)/10.f));
+			Tint = RLHud::Danger;
+		}
+		else if (Runner->IsWindingUp())
+		{
+			Action = LOCTEXT("TwinDash","Return + to X to interrupt the charge");
+			Tint = RLHud::Amber;
+		}
+		else { Action = LOCTEXT("TwinBreak","Cross-return shots to break both barriers"); }
 	}
 	else
 	{

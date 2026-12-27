@@ -1421,10 +1421,10 @@ void URLLinearChamberComponent::ClearEncounter()
 	SetComponentTickEnabled(RoomCamera.IsActive() || MirrorLowerEndTime > 0 || Doors.IsMoving());
 	StopCrossfire();
 	ClearExplosiveBoss();
-	RightTwin.Reset();
 	if (auto* Boss = ActiveBoss.Get())
 	{
 		if (auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Boss)) { ShieldBoss->StopMirrorFight(); }
+		if (auto* Twin = Cast<ARLCrossReturnBoss>(Boss)) { Twin->StopTwins(); }
 		if (auto* RallyBoss = Cast<ARLOverloadRallyBoss>(Boss)) { RallyBoss->StopRallyEncounter(); }
 		if (auto* Laser = Boss->FindComponentByClass<URLBossLaserComponent>()) { Laser->SetBeatControlled(false); }
 	}
@@ -1536,16 +1536,7 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 	if (ActiveEncounter == ERLChamberEncounter::CrossReturnTwins)
 	{
-		auto* Other = RightTwin.Get();
-		if (Other && Other->IsPoolActive() && !Other->IsSpawning() && Elapsed >= NextTwinShotTime)
-		{
-			auto* Shooter = bFireRightTwinNext ? static_cast<ARLEnemyCharacter*>(Other) : Boss;
-			if (Shooter->FireTutorialProjectile(NormalShot))
-			{
-				bFireRightTwinNext = !bFireRightTwinNext;
-				NextTwinShotTime = Elapsed + 1.6f;
-			}
-		}
+		if (auto* Twin = Cast<ARLCrossReturnBoss>(Boss)) { Twin->UpdateTwins(DeltaTime, NormalShot); }
 		return;
 	}
 	if (ActiveEncounter == ERLChamberEncounter::Training && Elapsed >= 12.0f)
@@ -1629,11 +1620,8 @@ void URLLinearChamberComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 void URLLinearChamberComponent::BeginTwinEncounter(ARLCrossReturnBoss& Left, ARLCrossReturnBoss& Right)
 {
 	BeginEncounter(ERLChamberEncounter::CrossReturnTwins, &Left);
-	RightTwin = &Right;
-	Left.LinkTwin(Right, true);
-	Right.LinkTwin(Left, false);
-	NextTwinShotTime = 0.65f;
-	bFireRightTwinNext = false;
+	Left.LinkTwin(Right, true, GetChargeMaterial());
+	Right.LinkTwin(Left, false, GetChargeMaterial());
 }
 
 bool URLLinearChamberComponent::IsRallyBossExposed() const
