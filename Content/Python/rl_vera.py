@@ -123,7 +123,8 @@ class Watch:
                     return
             elif stamp == self.stamp:
                 return
-            if ue.get_editor_subsystem(ue.LevelEditorSubsystem).is_in_play_in_editor():
+            level_editor = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
+            if level_editor is None or level_editor.is_in_play_in_editor():
                 return
             if any(
                 p.get_name() == TABLE
@@ -142,7 +143,11 @@ class Watch:
 
 
 def register_vera():
-    if PYTHON.exists() and "-run=" not in ue.SystemLibrary.get_command_line().lower():
-        global watcher, handle
-        watcher = Watch()
-        handle = ue.register_slate_post_tick_callback(watcher.tick)
+    # UnrealEditor -game also loads init_unreal.py, but has no editor subsystems.
+    if not ue.is_editor() or "-run=" in ue.SystemLibrary.get_command_line().lower():
+        return
+    if not PYTHON.is_file():
+        return
+    global watcher, handle
+    watcher = Watch()
+    handle = ue.register_slate_post_tick_callback(watcher.tick)
