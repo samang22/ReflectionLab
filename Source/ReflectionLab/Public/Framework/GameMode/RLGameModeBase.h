@@ -72,6 +72,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category="VERA")
 	TObjectPtr<class UDataTable> CampaignDialogue;
 
+	UPROPERTY(EditDefaultsOnly, Category="VERA")
+	TObjectPtr<UDataTable> DeathCountDialogue;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
 	TObjectPtr<class UMaterialInterface> ImpactMarkMaterial;
 
