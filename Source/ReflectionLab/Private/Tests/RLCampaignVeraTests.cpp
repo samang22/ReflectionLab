@@ -100,6 +100,38 @@ bool FRLDeathSelectionTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLDeathNumbersTest, "ReflectionLab.VERA.DeathNumbers",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRLDeathNumbersTest::RunTest(const FString&)
+{
+	using namespace RLVeraDeath;
+	TestTrue(TEXT("Ignore unavailable totals"), NumberParts(0).IsEmpty() && NumberParts(-1).IsEmpty());
+	TestTrue(TEXT("Single digit"), NumberParts(7) == TArray<int32>{7});
+	TestTrue(TEXT("Unbroken pair"), NumberParts(37) == TArray<int32>{37});
+	TestTrue(TEXT("Exact hundred"), NumberParts(100) == TArray<int32>{100});
+	TestTrue(TEXT("Hundreds and units"), NumberParts(137) == TArray<int32>{100, 37});
+	TestTrue(TEXT("Exact thousand"), NumberParts(1000) == TArray<int32>{1, 1000});
+	TestTrue(TEXT("No spurious zero"), NumberParts(1007) == TArray<int32>{1, 1000, 7});
+	TestTrue(TEXT("Two groups"), NumberParts(999999) == TArray<int32>{900, 99, 1000, 900, 99});
+	TestTrue(TEXT("Digit fallback"), NumberParts(1000023) == TArray<int32>{1, 0, 0, 0, 0, 2, 3});
+	TestEqual(TEXT("No overflow"), NumberParts(MAX_int64).Num(), 19);
+
+	const UClass* Mode = LoadClass<ARLGameModeBase>(nullptr, TEXT("/Game/ReflectionLab/Framework/GameModes/BP_RLGameMode.BP_RLGameMode_C"));
+	const auto* Counts = Mode ? Mode->GetDefaultObject<ARLGameModeBase>()->DeathCountDialogue.Get() : nullptr;
+	if (!TestNotNull(TEXT("Campaign death count table"), Counts)) { return false; }
+	auto CheckVoice = [this, Counts](FName Key)
+	{
+		const auto* Row = Counts->FindRow<FRLVeraLine>(Key, TEXT("DeathNumbers"));
+		const auto* Voice = Row ? Row->Voice.LoadSynchronous() : nullptr;
+		TestTrue(Key.ToString(), Voice && Voice->GetDuration() > 0.f);
+	};
+	CheckVoice(TEXT("DeathCount"));
+	for (int32 Part = 0; Part < 100; ++Part) { CheckVoice(NumberRow(Part)); }
+	for (int32 Part = 100; Part <= 1000; Part += 100) { CheckVoice(NumberRow(Part)); }
+	return true;
+}
+
 class FCheckDeathBroadcast : public IAutomationLatentCommand
 {
 public:

@@ -6,6 +6,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Framework/RLGameInstance.h"
+#include "Framework/RLPlayerSaveGame.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/Components/RLHealthComponent.h"
 #include "Player/RLPlayerCharacter.h"
@@ -142,33 +143,39 @@ void URLCampaignVera::PlayerDied(int32 PeakCombo)
 			}
 		}
 	}
+	int64 DeathCount = 0;
 	if (auto* Game = GetWorld()->GetGameInstance<URLGameInstance>())
 	{
+		if (const auto* Record = Game->GetPlayerRecord()) { DeathCount = Record->TotalDeaths; }
 		if (auto* Caption = Game->VeraCaption.Get()) { Caption->RemoveFromParent(); }
 	}
 	const RLVeraDeath::FAttempt Attempt{Round, ++RoundDeaths, bBossFight ? BossDeaths : 0,
 		PeakCombo, GetWorld()->GetTimeSeconds() - WaveStart, bClose};
 	const FName Row = RLVeraDeath::Select(Attempt, RecentDeaths, FMath::FRand());
-	if (!Row.IsNone())
+	if (DeathCount > 0 || !Row.IsNone())
 	{
 		GetWorld()->GetTimerManager().SetTimer(PendingTimer,
-			FTimerDelegate::CreateUObject(this, &ThisClass::PlayDeathLine, Row), .6f, false);
+			FTimerDelegate::CreateUObject(this, &ThisClass::PlayDeathLine, Row, DeathCount), .6f, false);
 	}
 }
 
-void URLCampaignVera::PlayDeathLine(FName Row)
+void URLCampaignVera::PlayDeathLine(FName Row, int64 DeathCount)
 {
 	auto* Mode = CastChecked<ARLGameModeBase>(GetOwner());
 	if (bFighting || (Mode->GetRunState() != ERLRunState::GameOver &&
 		Mode->GetRunState() != ERLRunState::PlayingRound)) { return; }
-	if (URLVeraDialogue::PlayVeraLine(this, Mode->CampaignDialogue.Get(), Row))
+	const auto* Reaction = Mode->CampaignDialogue && !Row.IsNone()
+		? Mode->CampaignDialogue->FindRow<FRLVeraLine>(Row, TEXT("Death reaction"), false) : nullptr;
+	const bool bCounted = URLVeraDialogue::PlayDeathCount(this, Mode->DeathCountDialogue, DeathCount, Reaction);
+	if (!bCounted && (!Reaction || !URLVeraDialogue::PlayVeraLine(this, Mode->CampaignDialogue, Row))) { return; }
+	if (Reaction && Reaction->Voice.IsValid())
 	{
 		if (bBossFight) { LastBossDeathLine = Row; }
 		RecentDeaths.Add(Row);
 		if (RecentDeaths.Num() > 5) { RecentDeaths.RemoveAt(0); }
-		LastLine = GetWorld()->GetTimeSeconds();
-		UE_LOG(LogTemp, Display, TEXT("VERA death: %s"), *Row.ToString());
 	}
+	LastLine = GetWorld()->GetTimeSeconds();
+	UE_LOG(LogTemp, Display, TEXT("VERA death: %s, total=%lld, counted=%d"), *Row.ToString(), DeathCount, bCounted);
 }
 
 void URLCampaignVera::BossDefeated()

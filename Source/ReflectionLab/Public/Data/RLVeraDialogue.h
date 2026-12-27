@@ -40,6 +40,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="VERA", meta=(WorldContext="WorldContextObject"))
 	static bool PlayVeraLine(const UObject* WorldContextObject, UDataTable* Table, FName RowName);
 
+	static bool PlayDeathCount(const UObject* Context, UDataTable* Counts, int64 DeathCount,
+		const FRLVeraLine* Reaction);
+
 #if WITH_EDITOR
 	UFUNCTION(BlueprintCallable, Category="VERA", meta=(DevelopmentOnly))
 	static bool BindGeneratedVoice(UDataTable* Table, FName RowName, const FString& English, float Expression, USoundWave* Voice);

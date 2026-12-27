@@ -28,7 +28,7 @@ private:
 	void Say(FName Row, float WaitSeconds = 0.f);
 	void TryPending();
 	void ClearPending();
-	void PlayDeathLine(FName Row);
+	void PlayDeathLine(FName Row, int64 DeathCount);
 	void PlayVictory(FName Row);
 	UFUNCTION()
 	void TrackBossHealth(float Health, float MaxHealth);
