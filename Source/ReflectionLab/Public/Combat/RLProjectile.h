@@ -128,7 +128,10 @@ public:
 	UProjectileMovementComponent* GetProjectileMovement() const { return ProjectileMovement; }
 	float GetMirrorGrowthMultiplier() const;
 	void NotifyPracticeRicochetHit(APawn& Target) const;
-	float GetDamageAmount() const { return DamageAmount * GetReflectionDamageMultiplier() * GetMirrorGrowthMultiplier(); }
+	bool CanArmCore() const;
+	void ArmCore();
+	bool HasCoreBlast() const { return bCoreBlast; }
+	float GetDamageAmount() const { return DamageAmount * GetReflectionDamageMultiplier() * GetMirrorGrowthMultiplier() * (bCoreBlast ? 2.f : 1.f); }
 	float GetReflectionDamageMultiplier() const { return bIsReflected ? ReflectionState.DamageMultiplier : 1.0f; }
 	const FVector& GetDefaultVisualScale() const { return DefaultProjectileMeshScale; }
 	float GetDefaultCollisionRadius() const { return DefaultCollisionRadius; }
@@ -259,6 +262,7 @@ private:
 	bool bOvercharged = false;
 	bool bEscortCounter = false;
 	bool bBossRallyShot = false;
+	bool bCoreBlast = false;
 	bool bTakenByBossMirror = false;
 	void ReportBankAttempt(APawn* Target, APawn* BlockingGuard) const;
 	FGuid LastPlayerParryAttempt;

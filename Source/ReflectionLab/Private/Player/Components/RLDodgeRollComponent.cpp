@@ -11,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/RLRollAfterimagePoolSubsystem.h"
+#include "Player/Components/RLRunRewardComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -24,6 +25,14 @@ URLDodgeRollComponent::URLDodgeRollComponent()
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> RollFinder(
 		TEXT("/Game/ReflectionLab/Gameplay/Player/Animations/AM_Player_Roll.AM_Player_Roll"));
 	RollMontage = RollFinder.Object;
+}
+
+int32 URLDodgeRollComponent::GetRollCharges() const
+{
+	if (!GetWorld()) { return 0; }
+	const double Now = GetWorld()->GetTimeSeconds();
+	const int32 Available = int32(Now >= NextRollTime) + int32(bBlastPropulsion && Now >= FullRollTime);
+	return FMath::Max(0, Available - int32(bRolling && !bPerfectDodgeRewarded));
 }
 
 bool URLDodgeRollComponent::TryStartRoll(const FVector& Direction)
@@ -60,6 +69,13 @@ bool URLDodgeRollComponent::TryStartRoll(const FVector& Direction)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Roll montage could not be played."));
 		return false;
+	}
+	if (bBlastPropulsion && GetRollCharges() == 1)
+	{
+		if (auto* Rewards = Character->FindComponentByClass<URLRunRewardComponent>())
+		{
+			Rewards->PlayCoreBurst(Character->GetActorLocation() - FVector(0,0,70), .3f);
+		}
 	}
 	RollingCharacter = Character;
 	ActiveRollMontage = RollMontage;
@@ -141,7 +157,14 @@ void URLDodgeRollComponent::StopRoll()
 	ActiveAfterimageMaterial = nullptr;
 	if (UWorld* World = GetWorld())
 	{
-		NextRollTime = World->GetTimeSeconds() + ActiveRollCooldown;
+		const double Now = World->GetTimeSeconds();
+		if (!bBlastPropulsion) { NextRollTime = Now + ActiveRollCooldown; }
+		else if (!bPerfectDodgeRewarded)
+		{
+			// The outstanding charge keeps its deadline. A perfect roll refunds only this use.
+			NextRollTime = FullRollTime;
+			FullRollTime = FMath::Max(Now, FullRollTime) + ActiveRollCooldown;
+		}
 	}
 	SetComponentTickEnabled(false);
 	if (ACharacter* Character = RollingCharacter.Get())

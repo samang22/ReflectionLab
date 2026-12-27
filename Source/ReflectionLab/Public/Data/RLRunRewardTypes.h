@@ -14,4 +14,7 @@ enum class ERLRunRewardType : uint8
 	CloseCall,
 	Vitality,
 	PerfectRecovery,
+	ExplosiveReturn,
+	BlastHammer,
+	BlastPropulsion,
 };

@@ -1090,6 +1090,7 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 	const bool bTutorialRound = RoundDefinition->bIsTutorial;
 	if (auto* Player = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
 	{
+		Player->GetRunRewardComponent()->ResetCoreCharges();
 		// Reinforcements stay in the current wave. Capture boss retry HP after healing.
 		Player->RestoreHealth(Player->GetMaxHealth() - Player->GetCurrentHealth());
 #if WITH_EDITOR
@@ -1227,6 +1228,20 @@ void ARLGameModeBase::BuildRewardChoices()
 {
 	PendingRewardChoices.Reset();
 	if (!RunDefinition) { return; }
+	const FRLRoundDefinition* Round = GetCurrentRoundDefinition();
+	if (IsLinearCampaign() && Round && !Round->bIsTutorial && Round->FixedRewards.Num() == 3)
+	{
+		TSet<ERLRunRewardType> Types;
+		for (URLRunRewardDataAsset* Card : Round->FixedRewards)
+		{
+			if (!IsValid(Card) || !Card->bEnabled || !Card->HasValidEffect() || Card->Title.IsEmpty() ||
+				Types.Contains(Card->RewardType)) { break; }
+			Types.Add(Card->RewardType);
+			PendingRewardChoices.Add(Card);
+		}
+		if (PendingRewardChoices.Num() == 3) { return; }
+		PendingRewardChoices.Reset();
+	}
 	TArray<URLRunRewardDataAsset*> AvailableRewards;
 	TSet<ERLRunRewardType> RegisteredTypes;
 	for (URLRunRewardDataAsset* Reward : RunDefinition->RewardPool)

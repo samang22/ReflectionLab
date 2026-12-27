@@ -236,6 +236,8 @@ void URLParryFeedbackComponent::InitializeEnhancementLights(UStaticMeshComponent
 	BatLightStart = FVector(Center.X, Center.Y, BatBounds.Min.Z + Extent.Z * 0.16);
 	BatLightEnd = FVector(Center.X, Center.Y, BatBounds.Max.Z - Extent.Z * 0.08);
 	BatLight = CreateLight(Bat);
+	CoreLight = CreateLight(Bat);
+	CoreLight->SetRelativeLocation(BatLightEnd + FVector(0,0,Extent.Z * .09));
 	for (int32 Index = 0; Index < 3; ++Index)
 	{
 		auto* Segment = CreateLight(this);
@@ -281,6 +283,21 @@ void URLParryFeedbackComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		BatPulseLight->SetVisibility(false);
 		UpdateEnhancementLights();
 	}
+}
+
+void URLParryFeedbackComponent::ShowCoreCharge(int32 Charge, UMaterialInterface* ChargeMaterial)
+{
+	if (!CoreLight) { return; }
+	CoreLight->SetVisibility(Charge > 0);
+	if (!Charge) { return; }
+	auto* Glow = Cast<UMaterialInstanceDynamic>(CoreLight->GetMaterial(0));
+	if (!Glow) { Glow = CoreLight->CreateDynamicMaterialInstance(0, ChargeMaterial); }
+	if (Glow)
+	{
+		Glow->SetVectorParameterValue(TEXT("ProjectileColor"), FLinearColor(1.f, .18f, .005f));
+		Glow->SetScalarParameterValue(TEXT("EmissiveIntensity"), 2.f + 2.f * Charge);
+	}
+	CoreLight->SetRelativeScale3D(BatIdleLightScale * FVector(1.2 + Charge * .6, 1.2 + Charge * .6, 2. + Charge * 2.));
 }
 
 FVector URLParryFeedbackComponent::GetChargedBatScale() const

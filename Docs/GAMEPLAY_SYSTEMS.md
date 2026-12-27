@@ -9,6 +9,14 @@
 - [투사체 접촉](../Source/ReflectionLab/Private/Combat/RLProjectileContactComponent.cpp)은 대상별 예외와 피해를 처리한다. 현재 소유자와 최초 발사자는 서로 다를 수 있다. 풀 복귀·재사용, 패리 및 재반사 모두 시험한다.
 - [진행](../Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp)에서 BeginWave는 체력을 복원하고 보스 진입 정보를 기록한다. FinishRound는 최종 완료, 보상 여부와 다음 방 진행을 결정한다. 보상은 조건을 만족하는 서로 다른 유형 세 개를 구성할 수 있을 때 선택하고 URLRunRewardComponent로 적용한다.
 
+## 1라운드 폭발 보상
+
+- 본편 `DA_LinearRun`의 첫 라운드 `FixedRewards`에 `DA_Reward_ExplosiveReturn`, `DA_Reward_BlastHammer`, `DA_Reward_BlastPropulsion`이 순서대로 연결된다. `BuildRewardChoices`는 활성화된 유효 카드 3종이 모두 있을 때 고정 목록을 사용한다. 불완전한 설정과 3라운드는 기존 가중치 추첨을 따른다. 전용 카드는 공용 풀에 넣지 않는다.
+- **폭발 반사**는 패리 성공 3회 후 다음에 쳐낸 일반탄 한 발을 강화한다. 한 휘두르기로 여러 발을 쳐도 1회로 센다. 충전 완료 후 특수탄만 패리하면 충전이 유지된다. 중립 반사벽은 그대로 도탄하고 적에게 소유권이 넘어가면 강화가 해제된다. 벽이나 적에 부딪히면 직격 2배, 반경 300cm 내 배리어 없는 다른 일반 적에게 원래 피해와 밀치기를 적용한다. 폭발탄으로 탄종을 변경하지 않는다.
+- **폭렬 연격**은 실제 피해를 준 방망이 공격 3회마다 해당 공격의 피해를 3배로 높이고 반경 250cm의 배리어 없는 일반 적을 밀친다. 여러 명을 맞혀도 1회이며 배리어를 친 반격 유도는 제외한다. 보스의 피격 조건과 그로기별 피해 상한은 유지한다.
+- **폭발 추진**은 구르기 2회를 저장하고 기존 쿨다운마다 1회씩 순서대로 복구한다. 퍼펙트 구르기는 해당 사용분만 돌려주고 기존 충전 시간을 보존한다. 무적 시간은 그대로다.
+- 매 웨이브 진입과 체크포인트 재시작 시 충전과 연격 횟수는 초기화하고 구르기는 모두 복구한다. 새 게임은 선택도 초기화한다. `BlastFeedback`은 폭발탄 정의의 이펙트·소리·발광 재질만 참조한다. `ReflectionLab.Run.ExplosionCores`와 `ReflectionLab.Player.Roll`에서 판정과 복구를 검사한다.
+
 ## 방별 확인 포인트
 
 [방 에셋](../Content/ReflectionLab/Maps/Campaign/Rooms)은 파일명만으로 활성 여부를 판단하지 않는다. 아래는 현재 개발 중인 다섯 전투의 탐색 기준이다. 세부 수치와 패턴 순서는 실행 데이터 및 코드에서 확인한다.

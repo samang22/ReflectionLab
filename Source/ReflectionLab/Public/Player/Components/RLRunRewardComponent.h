@@ -37,6 +37,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Run|Rewards")
 	bool TryApplyReward(const URLRunRewardDataAsset* Definition);
 	void ResetRunRewards();
+	void ResetCoreCharges();
+	void OnParrySwing(class ARLProjectile* FirstNormal);
+	float GetBatMultiplier() const;
+	bool OnBatStrike(const FVector& Impact);
+	void PlayCoreBurst(const FVector& Point, float Scale) const;
+	void DetonateReturn(ARLProjectile& Shot, AActor* DirectTarget) const;
+	int32 GetCoreCharge() const { return CoreCharge; }
+	bool HasBlastPropulsion() const { return Core == ERLRunRewardType::BlastPropulsion; }
 	void ApplyModifiers(FRLParryStats& Stats) const;
 	void ApplyPerfectRecovery(const FRLParryResult& Result);
 	float GetMaxHealthBonus() const { return RunRewardMaxHealthBonus; }
@@ -46,6 +54,10 @@ public:
 	FRLRunRewardsChangedSignature OnRewardsChanged;
 
 private:
+	void SetCoreCharge(int32 Charge);
+	TOptional<ERLRunRewardType> Core;
+	int32 CoreCharge = 0;
+	UPROPERTY(Transient) TObjectPtr<class URLProjectileDefinitionDataAsset> BlastFeedback;
 	void RecordReward(FName Id, const FText& Title, const FText& Description);
 	UPROPERTY(Transient) TArray<FRLAcquiredReward> AcquiredRewards;
 	bool ApplyRewardEffect(ERLRunRewardType RewardType, float Amount);

@@ -110,6 +110,10 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
 	bool bOfferChamberReward = false;
 
+	// Optional ordered trio. Empty rounds continue to draw from the run pool.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber")
+	TArray<TObjectPtr<URLRunRewardDataAsset>> FixedRewards;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber", meta=(ClampMin="1"))
 	float ChamberBossHealth = 8.0f;
 

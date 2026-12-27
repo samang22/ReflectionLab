@@ -25,6 +25,9 @@ public:
 	// Count-based effects require a positive whole number.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Reward|Effect", meta = (ClampMin = "0.0", ClampMax = "10000.0"))
 	float Amount = 12.0f;
+	// Explosion core cards share the bomb's audiovisual assets, never its damage or fuse.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Reward|Presentation")
+	TObjectPtr<class URLProjectileDefinitionDataAsset> BlastFeedback;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Reward|Presentation")
 	FText Title;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Reward|Presentation", meta = (MultiLine = "true"))
@@ -36,7 +39,7 @@ public:
 
 	bool HasValidEffect() const
 	{
-		if (static_cast<uint8>(RewardType) > static_cast<uint8>(ERLRunRewardType::PerfectRecovery) ||
+		if (static_cast<uint8>(RewardType) > static_cast<uint8>(ERLRunRewardType::BlastPropulsion) ||
 			!FMath::IsFinite(Amount) || Amount <= 0.0f || Amount > 10000.0f) { return false; }
 		const bool bCountEffect = RewardType == ERLRunRewardType::PiercingReturn ||
 			RewardType == ERLRunRewardType::PerfectFocus || RewardType == ERLRunRewardType::PerfectRecovery;

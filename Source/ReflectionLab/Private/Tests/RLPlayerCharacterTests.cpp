@@ -275,6 +275,29 @@ bool FRLPlayerRollTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("Idle follow-up expires"), BatParry->CanUseBatFollowUp());
 			PracticeEnemy->ReturnToPool();
 		}
+		RollComponent->SetBlastPropulsion(true);
+		const auto UseCharge = [&]()
+		{
+			Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			return RollComponent->TryStartRoll(FVector::ForwardVector);
+		};
+		TestEqual(TEXT("Two propulsion charges"), RollComponent->GetRollCharges(), 2);
+		TestTrue(TEXT("Primary roll"), UseCharge());
+		RollComponent->StopRoll();
+		TestEqual(TEXT("Reserve available"), RollComponent->GetRollCharges(), 1);
+		TestTrue(TEXT("Immediate reserve roll"), UseCharge());
+		TestTrue(TEXT("Perfect reserve roll"), Character->TryRewardPerfectDodge(1.f));
+		RollComponent->StopRoll();
+		TestEqual(TEXT("Perfect restores only spent reserve"), RollComponent->GetRollCharges(), 1);
+		TestTrue(TEXT("Re-use reserve"), UseCharge());
+		RollComponent->StopRoll();
+		TestFalse(TEXT("No third unearned roll"), UseCharge());
+		AdvanceWorld(22);
+		TestEqual(TEXT("One charge per cooldown"), RollComponent->GetRollCharges(), 1);
+		AdvanceWorld(22);
+		TestEqual(TEXT("Both charges restored"), RollComponent->GetRollCharges(), 2);
+		RollComponent->SetBlastPropulsion(false);
+		TestEqual(TEXT("Original limit restored"), RollComponent->GetRollCharges(), 1);
 		Character->SetPlayerState(nullptr);
 		Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 		Character->StartRoll(FVector::RightVector);

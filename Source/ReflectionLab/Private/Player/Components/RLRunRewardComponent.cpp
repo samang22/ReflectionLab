@@ -2,6 +2,20 @@
 #include "Player/Components/RLHealthComponent.h"
 #include "Data/RLRunRewardDataAsset.h"
 #include "GameFramework/Actor.h"
+#include "Combat/RLProjectile.h"
+#include "Combat/RLVFXPoolSubsystem.h"
+#include "Data/RLProjectileDefinitionDataAsset.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLCrossReturnBoss.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
+#include "Framework/GameMode/RLGameModeBase.h"
+#include "GameFramework/DamageType.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraSystem.h"
+#include "Player/Components/RLDodgeRollComponent.h"
+#include "Player/Components/RLParryFeedbackComponent.h"
+#include "Sound/SoundBase.h"
 
 URLRunRewardComponent::URLRunRewardComponent()
 {
@@ -51,6 +65,7 @@ bool URLRunRewardComponent::TryApplyReward(const URLRunRewardDataAsset* Definiti
 {
 	if (!IsValid(Definition) || !Definition->bEnabled || !Definition->HasValidEffect()) { return false; }
 	if (!ApplyRewardEffect(Definition->RewardType, Definition->Amount)) { return false; }
+	if (Core == Definition->RewardType) { BlastFeedback = Definition->BlastFeedback; }
 	RecordReward(FName(*Definition->GetPathName()), Definition->Title, Definition->Description);
 	OnRewardsChanged.Broadcast();
 	return true;
@@ -61,6 +76,16 @@ bool URLRunRewardComponent::ApplyRewardEffect(ERLRunRewardType RewardType, float
 	if (!IsValid(HealthComponent) || !FMath::IsFinite(Amount) || Amount <= 0.0f) { return false; }
 	switch (RewardType)
 	{
+	case ERLRunRewardType::ExplosiveReturn:
+	case ERLRunRewardType::BlastHammer:
+	case ERLRunRewardType::BlastPropulsion:
+		if (Core.IsSet()) { return false; }
+		Core = RewardType;
+		if (HasBlastPropulsion() && GetOwner())
+		{
+			if (auto* Roll = GetOwner()->FindComponentByClass<URLDodgeRollComponent>()) { Roll->SetBlastPropulsion(true); }
+		}
+		break;
 	case ERLRunRewardType::WiderArc:
 		RunRewardArcBonusDegrees += Amount;
 		break;
@@ -106,6 +131,13 @@ void URLRunRewardComponent::RecordReward(FName Id, const FText& Title, const FTe
 void URLRunRewardComponent::ResetRunRewards()
 {
 	AcquiredRewards.Reset();
+	if (HasBlastPropulsion() && GetOwner())
+	{
+		if (auto* Roll = GetOwner()->FindComponentByClass<URLDodgeRollComponent>()) { Roll->SetBlastPropulsion(false); }
+	}
+	SetCoreCharge(0);
+	Core.Reset();
+	BlastFeedback = nullptr;
 	if (!IsValid(HealthComponent)) { return; }
 	const float PreviousMaxHealthBonus = RunRewardMaxHealthBonus;
 	RunRewardRangeMultiplier = 1.0f;
@@ -149,3 +181,107 @@ void URLRunRewardComponent::ApplyPerfectRecovery(const FRLParryResult& Result)
 	}
 }
 
+
+void URLRunRewardComponent::ResetCoreCharges()
+{
+	SetCoreCharge(0);
+	if (HasBlastPropulsion() && GetOwner())
+	{
+		if (auto* Roll = GetOwner()->FindComponentByClass<URLDodgeRollComponent>()) { Roll->ResetCooldown(); }
+	}
+}
+
+void URLRunRewardComponent::SetCoreCharge(int32 Charge)
+{
+	if (CoreCharge == Charge) { return; }
+	CoreCharge = Charge;
+	if (GetOwner())
+	{
+		if (auto* Feedback = GetOwner()->FindComponentByClass<URLParryFeedbackComponent>())
+		{
+			Feedback->ShowCoreCharge(Charge, BlastFeedback ? BlastFeedback->HostileMaterial.Get() : nullptr);
+		}
+	}
+}
+
+void URLRunRewardComponent::OnParrySwing(ARLProjectile* FirstNormal)
+{
+	if (Core != ERLRunRewardType::ExplosiveReturn) { return; }
+	if (CoreCharge < 3) { SetCoreCharge(CoreCharge + 1); }
+	else if (IsValid(FirstNormal) && FirstNormal->CanArmCore())
+	{
+		FirstNormal->ArmCore();
+		SetCoreCharge(0);
+	}
+}
+
+float URLRunRewardComponent::GetBatMultiplier() const
+{
+	return Core == ERLRunRewardType::BlastHammer && CoreCharge == 2 ? 3.f : 1.f;
+}
+
+void URLRunRewardComponent::PlayCoreBurst(const FVector& Point, float Scale) const
+{
+	if (!BlastFeedback || !GetWorld() || GetWorld()->GetNetMode() == NM_DedicatedServer) { return; }
+	if (auto* VFX = GetWorld()->GetSubsystem<URLVFXPoolSubsystem>(); VFX && BlastFeedback->ExplosionVFX)
+	{
+		VFX->PlaySystemAtLocation(BlastFeedback->ExplosionVFX, Point, FRotator::ZeroRotator,
+			FVector(BlastFeedback->ExplosionVFXScale * Scale));
+	}
+	if (BlastFeedback->ExplosionSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, BlastFeedback->ExplosionSound, Point,
+			BlastFeedback->ExplosionSoundVolume * Scale, Scale < .4f ? 1.55f : 1.1f);
+	}
+}
+
+namespace
+{
+	void CoreShockwave(AActor* Player, const FVector& Center, float Radius, float Splash, AActor* Direct)
+	{
+		auto* World = Player->GetWorld();
+		auto* Mode = World->GetAuthGameMode<ARLGameModeBase>();
+		auto* Boss = Mode ? Mode->GetChamberBoss() : nullptr;
+		TArray<FOverlapResult> Hits;
+		World->OverlapMultiByObjectType(Hits, Center, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+			FCollisionShape::MakeSphere(Radius), FCollisionQueryParams(SCENE_QUERY_STAT(CoreShockwave), false, Player));
+		TSet<ARLEnemyCharacter*> Seen;
+		for (const FOverlapResult& Hit : Hits)
+		{
+			auto* Enemy = Cast<ARLEnemyCharacter>(Hit.GetActor());
+			if (!Enemy || !Enemy->IsPoolActive() || Enemy->IsSpawning() || Enemy == Boss ||
+				Enemy->IsA<ARLCrossReturnBoss>() || Seen.Contains(Enemy)) { continue; }
+			Seen.Add(Enemy);
+			const FVector Offset = Enemy->GetActorLocation() - Center;
+			if (Offset.SizeSquared2D() > FMath::Square(Radius)) { continue; }
+			// Never treat splash as a reflected shot or bypass a personal barrier.
+			if (Enemy != Direct && Splash > 0.f && !Enemy->IsShieldEmitterActive())
+			{
+				UGameplayStatics::ApplyDamage(Enemy, Splash, Player->GetInstigatorController(), Player, UDamageType::StaticClass());
+			}
+			if (IsValid(Enemy) && Enemy->IsPoolActive() && !Enemy->IsShieldEmitterActive())
+			{
+				const FVector Push = (Enemy == Direct ? Enemy->GetActorLocation() - Player->GetActorLocation() : Offset).GetSafeNormal2D();
+				Enemy->AddActorWorldOffset(Push * 90., true);
+			}
+		}
+	}
+}
+
+void URLRunRewardComponent::DetonateReturn(ARLProjectile& Shot, AActor* DirectTarget) const
+{
+	if (!GetOwner() || !Shot.HasCoreBlast() || !Shot.IsReflected()) { return; }
+	const FVector Point = Shot.GetActorLocation();
+	PlayCoreBurst(Point, .78f);
+	CoreShockwave(GetOwner(), Point, 300.f, Shot.GetDamageAmount() * .5f, DirectTarget);
+}
+
+bool URLRunRewardComponent::OnBatStrike(const FVector& Impact)
+{
+	if (Core != ERLRunRewardType::BlastHammer) { return false; }
+	if (CoreCharge < 2) { SetCoreCharge(CoreCharge + 1); return false; }
+	SetCoreCharge(0);
+	PlayCoreBurst(Impact, .65f);
+	if (GetOwner()) { CoreShockwave(GetOwner(), Impact, 250.f, 0.f, nullptr); }
+	return true;
+}

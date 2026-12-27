@@ -10,6 +10,7 @@
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Player/RLPlayerCharacter.h"
+#include "Player/Components/RLRunRewardComponent.h"
 #include "Enemies/RLFixedTurret.h"
 #include "Enemies/Components/RLBossOverloadComponent.h"
 #include "GameFramework/DamageType.h"
@@ -51,6 +52,15 @@ void URLProjectileContactComponent::ResolveProjectileContact(AActor* OtherActor)
 
 	if (Projectile->IsReflected())
 	{
+		if (Projectile->HasCoreBlast())
+		{
+			if (auto* Player = Cast<ARLPlayerCharacter>(Projectile->GetOwner()))
+			{
+				const auto Serial = Projectile->GetLaunchSerial();
+				Player->GetRunRewardComponent()->DetonateReturn(*Projectile, OtherActor);
+				if (!Projectile->IsPoolActive() || Projectile->IsFadingOut() || Projectile->GetLaunchSerial() != Serial) { return; }
+			}
+		}
 		auto* Enemy = Cast<ARLEnemyCharacter>(OtherActor);
 		if (Enemy && Enemy->TryHandleReflectedProjectile(*Projectile)) { return; }
 	}

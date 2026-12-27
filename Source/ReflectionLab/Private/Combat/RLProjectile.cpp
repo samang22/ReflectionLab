@@ -197,6 +197,7 @@ void ARLProjectile::ActivateProjectile(
 	const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
 	CampaignPlayArea = Mode ? Mode->GetCampaignProjectilePlayArea() : FBox2D(ForceInit);
 	SetActorTickEnabled(false);
+	bCoreBlast = false;
 	bIsReflected = false;
 	bIsFadingOut = false;
 	bCanBeReflected = true;
@@ -333,6 +334,23 @@ void ARLProjectile::ApplyDefinitionStats(
 		&ThisClass::ReturnToPool,
 		LifeSeconds,
 		false);
+}
+
+bool ARLProjectile::CanArmCore() const
+{
+	return bIsActive && !bIsFadingOut && bIsReflected && !bBossRallyShot && !bCoreBlast &&
+		(!ActiveDefinition || ActiveDefinition->Behavior == ERLProjectileBehavior::Normal) &&
+		!IsExplosive() && !IsGuardProjectile() && !IsRallyProjectile() &&
+		!SpecialComponent->IsOrbitShot() && !SpecialComponent->ExplodesOnEnemyImpact() &&
+		!SpecialComponent->SplitsOnParry() && !SpecialComponent->IsFakeProjectile();
+}
+
+void ARLProjectile::ArmCore()
+{
+	if (!CanArmCore()) { return; }
+	bCoreBlast = true;
+	ReflectionState.RemainingPierces = 0;
+	VisualComponent->UpdateProjectileMaterial();
 }
 
 bool ARLProjectile::Reflect(
@@ -550,6 +568,7 @@ void ARLProjectile::DeactivateForPool()
 	bTakenByBossMirror = false;
 	LastPlayerParryAttempt.Invalidate();
 	bIsFadingOut = false;
+	bCoreBlast = false;
 	bIsReflected = false;
 	bCanBeReflected = true;
 	SpecialComponent->ResetRuntimeState();
@@ -713,6 +732,7 @@ void ARLProjectile::RestoreHostileOwnership(APawn& NewOwner)
 	FieldResponse->ClearPlayerBanks();
 	SetProjectileOwnerAndIgnore(&NewOwner);
 	SetInstigator(&NewOwner);
+	bCoreBlast = false;
 	bIsReflected = false;
 	CollisionComponent->SetCollisionResponseToChannel(URLEnemyShieldComponent::CollisionChannel, ECR_Ignore);
 	bCanBeReflected = true;

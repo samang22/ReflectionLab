@@ -36,6 +36,7 @@ public:
 	void PlayBatHit(const FVector& Location);
 	void PlayBatImpactSound() const;
 	void PlayOverloadBurst(const FVector& Location);
+	void ShowCoreCharge(int32 Charge, UMaterialInterface* ChargeMaterial);
 	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive);
 	void TriggerHitStop(float Duration);
 	bool IsHitStopActive() const { return bParryHitStopActive; }
@@ -130,6 +131,7 @@ private:
 		float Age = 0.0f;
 	};
 	TArray<FBatTrailSample, TInlineAllocator<3>> SwingSamples;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> CoreLight;
 	FVector BatIdleLightScale = FVector::OneVector;
 	FVector BatLightStart = FVector::ZeroVector;
 	FVector BatLightEnd = FVector::ZeroVector;

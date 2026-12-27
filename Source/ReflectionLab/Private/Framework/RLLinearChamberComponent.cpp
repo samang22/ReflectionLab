@@ -1,4 +1,5 @@
 #include "Framework/RLLinearChamberComponent.h"
+#include "Player/Components/RLRunRewardComponent.h"
 #include "Framework/RLCampaignVera.h"
 #include "Framework/RLPlaytest.h"
 #include "Enemies/RLEnemySpawner.h"
@@ -1656,5 +1657,7 @@ FText URLLinearChamberComponent::GetRallyBossStatus() const
 bool URLLinearChamberComponent::TryStrikeRallyBoss(APawn* Player, FHitResult& OutHit)
 {
 	auto* Boss = Cast<ARLOverloadRallyBoss>(ActiveBoss.Get());
-	return Boss && Player && Boss->IsExposed() && Boss->TryGetBatHit(*Player, OutHit) && Boss->TakeBatHit(4.0f, Player) > 0.0f;
+	if (!Boss || !Player || !Boss->IsExposed() || !Boss->TryGetBatHit(*Player, OutHit)) { return false; }
+	const auto* Rewards = Player->FindComponentByClass<URLRunRewardComponent>();
+	return Boss->TakeBatHit(4.f * (Rewards ? Rewards->GetBatMultiplier() : 1.f), Player) > 0.f;
 }

@@ -195,6 +195,10 @@ void URLProjectileVisualComponent::UpdateProjectileMaterial()
 	{
 		ApplySpecialColor(SpecialColor, 7.0f);
 	}
+	else if (Projectile->HasCoreBlast())
+	{
+		ApplySpecialColor(FLinearColor(1.f, .28f, .015f), 8.f);
+	}
 	else if (Projectile->GetSpecialComponent()->GetVisualStyle(SpecialColor, SpecialEmissive, SpecialOpacity))
 	{
 		ApplySpecialColor(SpecialColor, SpecialEmissive, SpecialOpacity);

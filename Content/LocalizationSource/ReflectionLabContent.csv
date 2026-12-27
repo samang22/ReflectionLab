@@ -10,6 +10,12 @@ DA_CrossfireExperiment.display_name,CROSSFIRE / ALTERNATING SHUTTERS
 DA_LinearMirrorArena.display_name,MIRROR BALLISTICS
 DA_MirrorArena.display_name,MIRROR BALLISTICS
 DA_RefractionGate.display_name,BALLISTIC REFRACTION
+DA_Reward_BlastHammer.description,Every third bat hit deals triple damage and knocks nearby enemies back.
+DA_Reward_BlastHammer.title,BLAST HAMMER
+DA_Reward_BlastPropulsion.description,Store 2 rolls. A perfect dodge refunds 1 roll.
+DA_Reward_BlastPropulsion.title,BLAST PROPULSION
+DA_Reward_ExplosiveReturn.description,Parry 3 times. Your next normal return explodes for double damage on impact.
+DA_Reward_ExplosiveReturn.title,EXPLOSIVE RETURN
 DA_Reward_CloseCall.description,Close-range parry zone +12 cm
 DA_Reward_CloseCall.title,CLOSE CALL
 DA_Reward_LongReach.description,Parry range +18%
