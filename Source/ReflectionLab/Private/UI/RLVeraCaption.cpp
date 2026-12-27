@@ -68,7 +68,7 @@ void URLVeraCaption::NativeOnInitialized()
 	Stack->AddChildToVerticalBox(Caption)->SetPadding(FMargin(0, 4, 0, 0));
 }
 
-bool URLVeraCaption::StartLine(const FRLVeraLine& Line, USoundWave* Sound)
+bool URLVeraCaption::StartLine(const FRLVeraLine& Line, USoundWave* Sound, TConstArrayView<USoundWave*> FollowUps)
 {
 	if (Audio && Priority >= Line.Priority) { return false; }
 	auto* Next = UGameplayStatics::CreateSound2D(this, Sound);
@@ -77,13 +77,20 @@ bool URLVeraCaption::StartLine(const FRLVeraLine& Line, USoundWave* Sound)
 	English = Line.English;
 	Korean = Line.Korean;
 	Priority = Line.Priority;
-	Audio = Next;
-	Audio->bIsUISound = false;
-	Audio->OnAudioFinished.AddDynamic(this, &ThisClass::FinishLine);
+	for (USoundWave* Wave : FollowUps) { Remaining.Add(Wave); }
 	Refresh();
 	SetIndicators(true);
-	Audio->Play();
+	PlayClip(Next);
 	return true;
+}
+
+void URLVeraCaption::PlayClip(UAudioComponent* Clip)
+{
+	Audio = Clip;
+	Audio->bIsUISound = false;
+	Audio->OnAudioFinished.AddDynamic(this, &ThisClass::FinishLine);
+	UE_LOG(LogTemp, Verbose, TEXT("VERA clip: %s"), *GetNameSafe(Audio->GetSound()));
+	Audio->Play();
 }
 
 void URLVeraCaption::Refresh()
@@ -110,6 +117,16 @@ void URLVeraCaption::SetIndicators(bool bLit)
 void URLVeraCaption::FinishLine()
 {
 	Audio = nullptr;
+	if (!Remaining.IsEmpty())
+	{
+		if (auto* Next = UGameplayStatics::CreateSound2D(this, Remaining[0].Get()))
+		{
+			Remaining.RemoveAt(0, 1, EAllowShrinking::No);
+			PlayClip(Next);
+			return;
+		}
+		Remaining.Reset();
+	}
 	SetIndicators(false);
 	GetWorld()->GetTimerManager().SetTimer(HideTimer, this, &ThisClass::HideCaption, .5f);
 }
@@ -121,6 +138,7 @@ void URLVeraCaption::HideCaption()
 
 void URLVeraCaption::StopLine()
 {
+	Remaining.Reset();
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(HideTimer); }
 	if (Audio)
 	{
