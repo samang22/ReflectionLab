@@ -4,6 +4,8 @@
 
 ## 진행과 데이터 흐름
 
+메인 메뉴에서 시작하면 `Main`에 캠페인 방과 복도를 스트리밍한다. `Main`의 구형 단일 전장에만 쓰는 바닥·벽·장식·표식에는 `RL.LegacyArena` 태그를 붙인다. `URLLinearChamberComponent::LoadRooms`는 방 로드가 끝나면 영구 레벨에서 이 태그가 있는 액터만 숨기고 충돌을 끈다. 공용 조명, 스포너, 캠페인 문에는 이 태그를 붙이지 않는다. 방을 직접 연 PIE에는 구형 전장이 없으므로 문을 바꿀 때는 메인 메뉴 진입 경로도 확인한다.
+
 | 변경하려는 사항 | 첫 진입점 | 추적 방향 |
 |---|---|---|
 | 캠페인과 재도전 | [ARLGameModeBase](../Source/ReflectionLab/Private/Framework/GameMode/RLGameModeBase.cpp) | [DA_LinearRun](../Content/ReflectionLab/Data/Difficulty/DA_LinearRun.uasset) → 라운드 정의 → StartRound → BeginWave → UpdateRound → FinishRound |

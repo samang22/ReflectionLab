@@ -398,6 +398,25 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 	};
 	if (!TestEqual(TEXT("Campaign length"), Run->Rounds.Num(), static_cast<int32>(UE_ARRAY_COUNT(ExpectedEncounters)))) { return false; }
 
+	// Room previews do not include static geometry from the campaign's persistent level.
+	const UWorld* Main = LoadObject<UWorld>(nullptr, TEXT("/Game/ReflectionLab/Maps/Main.Main"));
+	if (!TestNotNull(TEXT("Campaign host level"), Main ? Main->PersistentLevel.Get() : nullptr)) { return false; }
+	TArray<AActor*> Arena;
+	for (AActor* Template : Main->PersistentLevel->Actors)
+	{
+		if (!IsValid(Template) || !Template->IsA<AStaticMeshActor>()) { continue; }
+		FActorSpawnParameters Params;
+		Params.Template = Template;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		// Main has not registered its components, so use the authored root transform.
+		const FTransform Placement = Template->GetRootComponent()->GetRelativeTransform();
+		AActor* Copy = World->SpawnActor<AActor>(Template->GetClass(), Placement, Params);
+		if (!TestNotNull(TEXT("Host mesh"), Copy)) { return false; }
+		if (Copy->ActorHasTag(TEXT("RL.LegacyArena"))) { Arena.Add(Copy); }
+	}
+	TestTrue(TEXT("Main has a blocking legacy fixture before streaming"), Arena.ContainsByPredicate(
+		[](const AActor* Fixture) { return Fixture->GetActorEnableCollision(); }));
+
 	auto* Owner = World->SpawnActor<AActor>();
 	auto* Campaign = NewObject<URLLinearChamberComponent>(Owner);
 	Campaign->RegisterComponent();
@@ -410,6 +429,10 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		RoomLoad = Campaign->LoadRooms(DockedRounds);
 	}
 	if (!TestTrue(TEXT("Stored levels and gates load"), RoomLoad == ERLCampaignRoomLoad::Ready)) { return false; }
+	for (const AActor* Fixture : Arena)
+	{
+		TestTrue(TEXT("Legacy arena leaves no visible or blocking fixtures"), Fixture->IsHidden() && !Fixture->GetActorEnableCollision());
+	}
 
 	const FCollisionShape RoundShot = FCollisionShape::MakeSphere(16);
 	const auto IsBlocked = [World, RoundShot](const FVector& From, const FVector& To)
@@ -473,6 +496,18 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 			Campaign->OpenApproachRoute(Approach, bNextIsBoss);
 			const AActor* Gate = Campaign->FindRoomMarker(Approach.GetRoomTag(TEXT("ExitDoor")));
 			TestTrue(TEXT("Practice clear opens its gate"), Gate && !Gate->GetActorEnableCollision());
+			const AActor* Destination = bNextIsBoss ? Campaign->GetBossRoomEntry()
+				: Campaign->GetApproachRoomEntry(Round.GetChamberApproach(Stage + 1));
+			if (!Gate || !TestNotNull(TEXT("Destination beyond open gate"), Destination)) { return false; }
+			FVector Start = Gate->GetActorLocation() - Gate->GetActorForwardVector() * 160.;
+			Start.Z = Destination->GetActorLocation().Z;
+			FHitResult Blocker;
+			if (World->SweepSingleByChannel(Blocker, Start, Destination->GetActorLocation(), FQuat::Identity,
+				ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 88.f), FCollisionQueryParams(NAME_None, false, Player)))
+			{
+				AddError(FString::Printf(TEXT("R%d stage %d: %s blocks the open gate to %s"),
+					Index + 1, Stage + 1, *GetNameSafe(Blocker.GetActor()), *Destination->GetName()));
+			}
 			if (!bNextIsBoss)
 			{
 				const auto* Entry = Campaign->GetApproachRoomEntry(Round.GetChamberApproach(Stage + 1));

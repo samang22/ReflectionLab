@@ -311,6 +311,20 @@ ERLCampaignRoomLoad URLLinearChamberComponent::LoadRooms(const TArray<FRLRoundDe
 		}
 		RoomStates[Index] = ERLCampaignRoomState::Inactive;
 	}
+	// Main also hosts the old standalone arena. It must not obstruct streamed rooms
+	// as the route grows back towards the world origin. Keep preview rooms untouched.
+	if (!bPreview)
+	{
+		static const FName LegacyArenaTag(TEXT("RL.LegacyArena"));
+		for (AActor* Actor : GetWorld()->PersistentLevel->Actors)
+		{
+			if (IsValid(Actor) && Actor->ActorHasTag(LegacyArenaTag))
+			{
+				Actor->SetActorEnableCollision(false);
+				Actor->SetActorHiddenInGame(true);
+			}
+		}
+	}
 	ActiveRoomIndex = INDEX_NONE;
 	ProjectilePlayArea = FBox2D(ForceInit);
 	return ERLCampaignRoomLoad::Ready;
