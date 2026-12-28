@@ -16,6 +16,7 @@ class URLRallyFocusComponent : public UActorComponent
 public:
 	URLRallyFocusComponent();
 	void StartImpact();
+	void StartStunPulse(FVector Center, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Targets, float Duration);
 	void KickWallImpact(float Strength);
 	void ParryBeat(int32 Count);
 	bool IsDueling() const { return bDuel && FadeStart < 0.; }
@@ -28,7 +29,7 @@ public:
 		class URLProjectileDefinitionDataAsset* ShotDefinition = nullptr, bool bFinalDuel = false);
 	static constexpr float TransferCharge = 1.f;
 	void Transfer(ARLEnemyCharacter& Rival, TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Survivors,
-		URLProjectileDefinitionDataAsset* ShotDefinition);
+		URLProjectileDefinitionDataAsset* ShotDefinition, bool bDischarge = false);
 	double BeginVolley();
 	void ReleaseAfter(float Seconds, bool bSuccess = false);
 
@@ -55,16 +56,20 @@ private:
 		ARLEnemyCharacter* Resolve() const;
 	};
 	TArray<FStunnedEnemy> Stunned;
+	bool bStunPulse = false;
 	TWeakObjectPtr<class URLProjectileDefinitionDataAsset> Definition;
 	FVector VolleyTarget = FVector::ZeroVector;
 	float PushProgress = 0.f;
 	bool bVolley = false;
 	bool bTransferring = false;
+	bool bDischarging = false;
+	static constexpr float DischargeStun = 1.8f;
 	bool bTransferAnnounced = false;
 	bool bSecondVolley = false;
 	void UpdateEscorts(float Age);
 	void Stun(TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts);
 	void UpdateTransfer(FStunnedEnemy& Entry, ARLEnemyCharacter& Enemy, float Age);
+	void ReleaseEscort(FStunnedEnemy& Entry, ARLEnemyCharacter& Enemy);
 	void FireVolley(int32 First, int32 End);
 	static void ClearArcs(FStunnedEnemy& Entry);
 	UStaticMeshComponent* MakeBeam(const FVector& From, const FVector& To, float Width, FLinearColor Tint);

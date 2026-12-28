@@ -744,12 +744,53 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	for (int32 Step = 0; Step < 13 && !RallyShot->CanBeReflected(); ++Step) { Advance(1); }
 	CheckAim(*RallyShot);
 	TestEqual(TEXT("Second counter accelerates"), RallyShot->GetTravelSpeed(), 1911.f);
+	const auto CheckLane = [this, Player](const ARLProjectile& Ball, FVector LockedAt, FVector Step = FVector::ZeroVector)
+	{
+		const FVector Origin = Ball.GetActorLocation();
+		const FVector Aim = Ball.GetVelocity().GetSafeNormal2D();
+		// The receive line is perpendicular to the shooter at lock, not the ball after launch.
+		const FVector Forward = (LockedAt - Ball.GetOwner()->GetActorLocation()).GetSafeNormal2D();
+		const double Miss = FMath::Abs(FVector::CrossProduct(Aim, LockedAt - Origin).Z);
+		TestTrue(TEXT("Stationary parry cannot reach the wide return"),
+			Miss > Player->GetParryComponent()->GetReflectionRange());
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Forward);
+		const double Along = FVector::DotProduct(Forward, Aim);
+		if (!TestTrue(TEXT("Lane points towards the receive line"), Along > 0.)) { return; }
+		const FVector Landing = Origin + Aim * (FVector::DotProduct(LockedAt - Origin, Forward) / Along);
+		TestTrue(TEXT("Landing stays fixed at the announced walking distance"),
+			FMath::IsNearlyEqual(FVector::Dist2D(Landing, LockedAt), 320., 1.));
+		if (!Step.IsNearlyZero())
+		{
+			TestTrue(TEXT("Cross shot goes opposite the sidestep"),
+				FVector::DotProduct(Step, Side) * FVector::DotProduct(Aim, Side) < 0.);
+		}
+	};
 	for (int32 Return = 3; Return <= 5; ++Return)
 	{
 		TestTrue(TEXT("Practice counter parried"), RallyShot->Reflect(Player, Player, FVector::ForwardVector, {}));
 		RallyShot->GetContactComponent()->ResolveProjectileContact(Rally);
 		TestTrue(TEXT("Barrier holds until sixth return"), Rally->IsShieldEmitterActive());
 		const double StartSize = RallyShot->GetVisualMesh()->GetRelativeScale3D().X;
+		const FVector LockOrigin = Player->GetActorLocation();
+		FVector BlockedSide = FVector::ZeroVector;
+		if (Return == 4)
+		{
+			BlockedSide = FVector::CrossProduct(FVector::UpVector, (LockOrigin - Rally->GetActorLocation()).GetSafeNormal2D());
+			auto* Wall = World->SpawnActor<AActor>();
+			auto* Box = NewObject<UBoxComponent>(Wall);
+			Wall->SetRootComponent(Box);
+			Box->InitBoxExtent(FVector(45., 45., 160.));
+			Box->SetCollisionProfileName(TEXT("BlockAll"));
+			Box->SetWorldLocation(LockOrigin + BlockedSide * 220.);
+			Box->RegisterComponent();
+			Advance(3);
+			TestFalse(TEXT("Wide return warns before launch"), RallyShot->CanBeReflected());
+			TInlineComponentArray<UInstancedStaticMeshComponent*> Guides(Rally);
+			TestTrue(TEXT("Route and receiving arc are visible before release"), Guides.ContainsByPredicate(
+				[](const auto* Guide) { return Guide->IsVisible() && Guide->GetInstanceCount() > 1; }));
+			Wall->Destroy();
+			Player->AddActorWorldOffset(-BlockedSide * 90.);
+		}
 		bool bSwelled = false;
 		bool bCollapsed = false;
 		for (int32 Step = 0; Step < 27 && !RallyShot->CanBeReflected(); ++Step)
@@ -760,7 +801,13 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 			bCollapsed |= bSwelled && Size < StartSize * .65 && !RallyShot->CanBeReflected();
 		}
 		if (Return == 3) { TestTrue(TEXT("Heavy feint contracts before release"), bCollapsed); }
-		CheckAim(*RallyShot);
+		if (Return == 4)
+		{
+			CheckLane(*RallyShot, LockOrigin);
+			TestTrue(TEXT("Blocked lane is never chosen"), FVector::DotProduct(RallyShot->GetVelocity(), BlockedSide) < 0.);
+			Player->SetActorLocation(LockOrigin);
+		}
+		else { CheckAim(*RallyShot); }
 	}
 	TestTrue(TEXT("Final counter can be parried"), RallyShot->Reflect(Player, Player, FVector::ForwardVector, {}));
 	RallyShot->GetContactComponent()->ResolveProjectileContact(Rally);
@@ -949,7 +996,8 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		Player->AddActorWorldOffset(FVector(0, Beat % 2 ? -120.f : 120.f, 0));
 		if (Beat == 1) { Advance(18); RollThroughPulse(); }
 		for (int32 Step = 0; Step < 42 && !Fast->CanBeReflected(); ++Step) { Advance(1); }
-		CheckAim(*Fast);
+		if (Beat == 0 || Beat == 4) { CheckLane(*Fast, Player->GetActorLocation()); }
+		else { CheckAim(*Fast); }
 		TestTrue(TEXT("Same opponent returns the ball"), Fast->GetOwner() == Advanced && !Fast->IsReflected());
 		if (Beat % 2 == 1) { TestTrue(TEXT("Advanced return sidesteps"), FVector::Dist2D(Advanced->GetActorLocation(), Anchor) > 300.); }
 		TestEqual(TEXT("Mini-boss beat speed"), Fast->GetTravelSpeed(), Speeds[Beat]);
@@ -998,7 +1046,8 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		{
 			if (Hit == 2) { Advance(18); RollThroughPulse(); }
 			for (int32 Step = 0; Step < 42 && !InheritedShot->CanBeReflected(); ++Step) { Advance(1); }
-			CheckAim(*InheritedShot);
+			if (Hit == 1 || Hit == 5) { CheckLane(*InheritedShot, Player->GetActorLocation()); }
+			else { CheckAim(*InheritedShot); }
 		}
 	}
 	CheckBurst(Squad[1]);
@@ -1037,6 +1086,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 				if (!TestTrue(TEXT("Chain return"), Ball->Reflect(Player, Player, FVector::ForwardVector, {}))) { return false; }
 				Ball->GetContactComponent()->ResolveProjectileContact(Leader);
 				if (Hit == 6 + Stage) { break; }
+				const FVector BeforeStep = Leader->GetActorLocation();
 				int32 Steps = 0;
 				while (Steps < 42 && !Ball->CanBeReflected())
 				{
@@ -1047,6 +1097,13 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 				if (!TestTrue(TEXT("Chain continues until goal"), Leader->IsPoolActive() && Ball->CanBeReflected())) { return false; }
 				if (Hit == 2) { TestEqual(TEXT("Only final heir sends pulse"), Steps >= 37, Stage == 2); }
 				if (Hit == 1 && Stage == 2) { TestTrue(TEXT("Fast final heir"), Ball->GetTravelSpeed() > 1200.f); }
+				if (Stage == 0 && Hit == 4) { CheckLane(*Ball, Player->GetActorLocation()); }
+				if (Stage > 0 && (Hit == 1 || Hit == 5))
+				{
+					const FVector Step = Leader->GetActorLocation() - BeforeStep;
+					TestTrue(FString::Printf(TEXT("Heir %d moves before cross %d (%.0f cm)"), Stage, Hit, Step.Size2D()), Step.Size2D() > 300.);
+					CheckLane(*Ball, Player->GetActorLocation(), Step);
+				}
 				for (TActorIterator<ARLProjectile> It(World); It; ++It)
 				{
 					if (It->IsPoolActive() && It->GetOwner() == Leader && !It->IsBossRallyShot()) { It->ReturnToPool(); }

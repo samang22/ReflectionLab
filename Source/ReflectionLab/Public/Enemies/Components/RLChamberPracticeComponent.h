@@ -20,7 +20,8 @@ public:
 	URLChamberPracticeComponent();
 	inline static const FLinearColor OverchargeMagenta{1.f, 0.01f, 0.32f};
 	static bool StartRally(ARLEnemyCharacter& Enemy, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced = false);
-	static bool StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced, bool bChain = false);
+	static bool StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies, URLProjectileDefinitionDataAsset* Definition,
+		bool bAdvanced, bool bChain = false, bool bDischarge = false);
 	static bool StartCrossReturn(ARLEnemyCharacter& Receiver, ARLEnemyCharacter& Source,
 		bool bAdvanced = false, class UMaterialInterface* ChargeMaterial = nullptr,
 		TConstArrayView<ARLEnemyCharacter*> Squad = {});
@@ -50,6 +51,13 @@ private:
 	void PrepareRallyShot(ARLEnemyCharacter& Enemy, APawn& Player, double Now);
 	ARLProjectile* GetLiveShot() const;
 	void UpdateWarning(ARLProjectile& Shot, const FVector& Direction, float Length);
+	void LockReturnLane(ARLEnemyCharacter& Enemy, APawn& Player, ARLProjectile& Shot);
+	void ShowReturnLane(ARLProjectile& Shot, const FVector& Target);
+	void HideReturnLane();
+	UPROPERTY(Transient)
+	TObjectPtr<class UInstancedStaticMeshComponent> ReturnGuide;
+	TOptional<FVector> ReturnTarget;
+	bool bPendingLane = false;
 	UPROPERTY(Transient)
 	TObjectPtr<class UStaticMeshComponent> Warning;
 	bool bWarningEmphasized = false;
@@ -69,6 +77,7 @@ private:
 	double StepEnd = 0.;
 	bool bAdvancedRally = false;
 	bool bSuccessor = false;
+	bool bDischargeOnWin = false;
 	// INDEX_NONE for the original two waves, 0..2 for the succession wave.
 	int32 ChainStage = INDEX_NONE;
 	struct FEscort

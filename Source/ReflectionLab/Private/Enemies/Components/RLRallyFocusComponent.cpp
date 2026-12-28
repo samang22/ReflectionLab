@@ -100,6 +100,28 @@ void URLRallyFocusComponent::CancelDodgeBeat()
 	DodgeRing.Reset();
 }
 
+void URLRallyFocusComponent::StartStunPulse(FVector Center,
+	TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Targets, float Duration)
+{
+	// A second discharge can reach only some of the first pulse's escorts. Give
+	// their locks to the new pulse so the earlier EndPlay cannot wake them up.
+	bStunPulse = true;
+	for (auto* Previous : TInlineComponentArray<URLRallyFocusComponent*>(GetOwner()))
+	{
+		if (Previous == this || !Previous->bStunPulse) { continue; }
+		Previous->Stunned.RemoveAllSwap([Targets](const FStunnedEnemy& Entry)
+		{
+			if (!Entry.Resolve() || !Targets.Contains(Entry.Enemy)) { return false; }
+			if (auto* Halo = Entry.Halo.Get()) { Halo->DestroyComponent(); }
+			return true;
+		});
+	}
+	Origin = Center;
+	StartImpact();
+	Stun(Targets);
+	ReleaseAfter(Duration);
+}
+
 void URLRallyFocusComponent::StartImpact()
 {
 	Started = GetWorld()->GetTimeSeconds();
@@ -134,15 +156,17 @@ void URLRallyFocusComponent::Start(ARLEnemyCharacter& Rival, TConstArrayView<TWe
 }
 
 void URLRallyFocusComponent::Transfer(ARLEnemyCharacter& Rival,
-	TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Survivors, URLProjectileDefinitionDataAsset* ShotDefinition)
+	TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Survivors, URLProjectileDefinitionDataAsset* ShotDefinition,
+	bool bDischarge)
 {
 	Started = GetWorld()->GetTimeSeconds();
 	Definition = ShotDefinition;
 	// Snapshot before the defeated actor returns to the pool.
 	Origin = Rival.GetActorLocation();
 	bTransferring = true;
+	bDischarging = bDischarge;
 	Stun(Survivors);
-	ReleaseAfter(TransferCharge, true);
+	ReleaseAfter(TransferCharge + (bDischarging ? DischargeStun : 0.f), true);
 	double Furthest = 1.;
 	for (const auto& Entry : Stunned)
 	{
@@ -154,6 +178,10 @@ void URLRallyFocusComponent::Transfer(ARLEnemyCharacter& Rival,
 		{
 			const double Distance = FVector::Dist2D(Origin, Enemy->GetActorLocation());
 			Entry.Arrival = TransferCharge * (.12f + .62f * float(Distance / Furthest));
+			if (bDischarging)
+			{
+				Entry.Sight = MakeBeam(Origin, Enemy->GetActorLocation(), 3.f, FLinearColor(.06f, .25f, .55f));
+			}
 		}
 	}
 }
@@ -283,6 +311,8 @@ void URLRallyFocusComponent::TickComponent(float Dt, ELevelTick Type, FActorComp
 	const auto* Player = Cast<ARLPlayerCharacter>(GetOwner());
 	if ((ReleaseAt > 0. && Now >= ReleaseAt) || (Player && Player->IsDead()))
 	{
+		// Process a skipped discharge front on a hitch, never on a cancelled/restarted fight.
+		if (bDischarging && (!Player || !Player->IsDead())) { UpdateEscorts(Now - Started); }
 		if (bVolley && Player && !Player->IsDead() && Now >= ReleaseAt)
 		{
 			const int32 Half = (Stunned.Num() + 1) / 2;
@@ -358,14 +388,16 @@ double URLRallyFocusComponent::BeginVolley()
 		const auto* R = B.Resolve();
 		return L && (!R || L->GetActorLocation().Dot(Right) < R->GetActorLocation().Dot(Right));
 	});
-	for (auto& Entry : Stunned)
+	for (int32 Index = 0; Index < Stunned.Num(); ++Index)
 	{
+		auto& Entry = Stunned[Index];
 		auto* Enemy = Entry.Resolve();
 		if (!Enemy || Enemy->IsSpawning()) { continue; }
 		const FVector From = Enemy->GetActorLocation();
 		const FVector Ray = (VolleyTarget - From).GetSafeNormal2D();
 		if (Ray.IsNearlyZero()) { continue; }
 		bVolley = true;
+		Enemy->FindComponentByClass<URLEnemyAttackComponent>()->PrepareShot(Index < (Stunned.Num() + 1) / 2 ? .8f : 1.2f);
 		Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(1.f);
 		Enemy->SetActorRotation(Ray.Rotation());
 		const float Length = FVector::Dist2D(From, VolleyTarget) + 220.f;
@@ -409,12 +441,20 @@ void URLRallyFocusComponent::UpdateTransfer(FStunnedEnemy& Entry, ARLEnemyCharac
 	if (!Entry.bArrived && Age >= Entry.Arrival)
 	{
 		Entry.bArrived = true;
-		if (!bTransferAnnounced)
+		if (bDischarging)
 		{
-			bTransferAnnounced = true;
-			URLCampaignVera::Cue(this, TEXT("R03Transfer"));
+			if (auto* Link = Entry.Sight.Get()) { Link->DestroyComponent(); Entry.Sight.Reset(); }
+			Enemy.TryAbsorbReflectedProjectile((End - Origin).GetSafeNormal2D());
 		}
-		Enemy.FindComponentByClass<URLEnemyAttackComponent>()->ShowOvercharge();
+		else
+		{
+			if (!bTransferAnnounced)
+			{
+				bTransferAnnounced = true;
+				URLCampaignVera::Cue(this, TEXT("R03Transfer"));
+			}
+			Enemy.FindComponentByClass<URLEnemyAttackComponent>()->ShowOvercharge();
+		}
 		Entry.Halo = MakeRing(End + FVector(0, 0, Enemy.GetSimpleCollisionHalfHeight() + 20.), 48.f, .14f);
 	}
 	if (Age >= Entry.Arrival + TailTime)
@@ -498,9 +538,16 @@ void URLRallyFocusComponent::UpdateEscorts(float Age)
 		{
 			UpdateTransfer(Entry, *Enemy, Age);
 			if (!Entry.bArrived) { continue; }
+			if (bDischarging && Age >= Entry.Arrival + DischargeStun)
+			{
+				if (auto* Halo = Entry.Halo.Get()) { Halo->DestroyComponent(); Entry.Halo.Reset(); }
+				ReleaseEscort(Entry, *Enemy);
+				continue;
+			}
 			Flash = 1.f - FMath::SmoothStep(0.f, .2f, Age - Entry.Arrival);
 		}
-		const FLinearColor Glow = bTransferring ? FLinearColor(.45f, .08f, 1.f) :
+		const FLinearColor Glow = bDischarging ? FLinearColor(.08f, .7f, 1.f) :
+			bTransferring ? FLinearColor(.45f, .08f, 1.f) :
 			(bVolley ? FLinearColor(1.f, .012f, .003f) : FLinearColor(.05f, .55f, 1.f));
 		if (auto* Halo = Entry.Halo.Get())
 		{
@@ -515,6 +562,19 @@ void URLRallyFocusComponent::UpdateEscorts(float Age)
 	PushProgress = Progress;
 }
 
+void URLRallyFocusComponent::ReleaseEscort(FStunnedEnemy& Entry, ARLEnemyCharacter& Enemy)
+{
+	Entry.Enemy.Reset();
+	Enemy.FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
+	Enemy.FindComponentByClass<URLEnemyMovementComponent>()->SetFacingLocked(false);
+	// A slow frame can skip the last arrival.
+	if (bTransferring && !bDischarging && !Entry.bArrived) { Enemy.FindComponentByClass<URLEnemyAttackComponent>()->ShowOvercharge(); }
+	// A promoted escort now owns its own movement and firing locks.
+	if (Enemy.FindComponentByClass<URLChamberPracticeComponent>()) { return; }
+	Enemy.SetTutorialMovementLocked(false);
+	Enemy.SetTutorialCombatControlled(false);
+}
+
 void URLRallyFocusComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	CancelDodgeBeat();
@@ -527,14 +587,7 @@ void URLRallyFocusComponent::EndPlay(const EEndPlayReason::Type Reason)
 		if (auto* Sight = Entry.Sight.Get()) { Sight->DestroyComponent(); }
 		if (auto* Enemy = Entry.Resolve(); Enemy && Reason == EEndPlayReason::Destroyed)
 		{
-			Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
-			Enemy->FindComponentByClass<URLEnemyMovementComponent>()->SetFacingLocked(false);
-			// A slow frame can skip the last arrival.
-			if (bTransferring && !Entry.bArrived) { Enemy->FindComponentByClass<URLEnemyAttackComponent>()->ShowOvercharge(); }
-			// A promoted escort now owns its own movement and firing locks.
-			if (Enemy->FindComponentByClass<URLChamberPracticeComponent>()) { continue; }
-			Enemy->SetTutorialMovementLocked(false);
-			Enemy->SetTutorialCombatControlled(false);
+			ReleaseEscort(Entry, *Enemy);
 		}
 	}
 	Super::EndPlay(Reason);
