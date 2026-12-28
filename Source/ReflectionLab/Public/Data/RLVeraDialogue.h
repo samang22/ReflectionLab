@@ -41,6 +41,8 @@ public:
 	static bool PlayVeraLine(const UObject* WorldContextObject, UDataTable* Table, FName RowName);
 
 	static bool PlaySubjectGreeting(const UObject* Context, UDataTable* Counts, int32 SubjectNumber);
+	static bool PlayRetryTrial(const UObject* Context, UDataTable* Counts, int32 SubjectNumber,
+		const FRLVeraLine* Comment);
 	static bool PlayDeathCount(const UObject* Context, UDataTable* Counts, int64 DeathCount,
 		const FRLVeraLine* Reaction);
 

@@ -17,32 +17,33 @@ namespace
 		const FString Key = Table->GetPathName() + TEXT(":") + RowName.ToString();
 		const double Now = FPlatformTime::Seconds();
 		if (Now < Game->VeraCooldowns.FindRef(Key)) { return false; }
+		const bool bTimeFragments = RowName == TEXT("Trial") || RowName == TEXT("DeathCount");
 		auto* Caption = Game->VeraCaption.Get();
 		if (!Caption || !Caption->IsInViewport() || Caption->GetWorld() != Controller->GetWorld())
 		{
 			Caption = CreateWidget<URLVeraCaption>(Controller);
 			if (!Caption) { return false; }
-			if (!Caption->StartLine(Line, Sound, FollowUps)) { return false; }
+			if (!Caption->StartLine(Line, Sound, FollowUps, bTimeFragments)) { return false; }
 			Game->VeraCaption = Caption;
 			Caption->AddToViewport(10);
 		}
-		else if (!Caption->StartLine(Line, Sound, FollowUps)) { return false; }
+		else if (!Caption->StartLine(Line, Sound, FollowUps, bTimeFragments)) { return false; }
 		if (Line.RepeatCooldown > 0.f) { Game->VeraCooldowns.Add(Key, Now + Line.RepeatCooldown); }
 		return true;
 	}
 
-	bool PlayNumberedLine(const UObject* Context, UDataTable* Counts, FName Intro, int64 Value,
+	bool PlayNumberedLine(const UObject* Context, UDataTable* Counts, FName Intro, TConstArrayView<FName> Parts,
 		const FString& DisplayNumber, const FRLVeraLine* Reaction)
 	{
-		if (!Counts || Value <= 0) { return false; }
+		if (!Counts || Parts.IsEmpty()) { return false; }
 		const auto* Prefix = Counts->FindRow<FRLVeraLine>(Intro, TEXT("VERA number"));
 		if (!Prefix) { return false; }
 
 		// Resolve every fragment before starting so a missing clip can never change the spoken number.
 		TArray<USoundWave*> Clips;
-		for (int32 Part : RLVeraNumbers::NumberParts(Value))
+		for (FName Part : Parts)
 		{
-			const auto* Number = Counts->FindRow<FRLVeraLine>(RLVeraNumbers::NumberRow(Part), TEXT("VERA number"));
+			const auto* Number = Counts->FindRow<FRLVeraLine>(Part, TEXT("VERA number"));
 			auto* Voice = Number ? Number->Voice.LoadSynchronous() : nullptr;
 			if (!Voice) { return false; }
 			Clips.Add(Voice);
@@ -68,14 +69,23 @@ bool URLVeraDialogue::PlayVeraLine(const UObject* WorldContextObject, UDataTable
 
 bool URLVeraDialogue::PlaySubjectGreeting(const UObject* Context, UDataTable* Counts, int32 SubjectNumber)
 {
-	return PlayNumberedLine(Context, Counts, RLVeraNumbers::SubjectGreeting(SubjectNumber), SubjectNumber,
+	return PlayNumberedLine(Context, Counts, RLVeraNumbers::SubjectGreeting(SubjectNumber), RLVeraNumbers::NumberRows(SubjectNumber),
 		FString::Printf(TEXT("%04d"), SubjectNumber), nullptr);
+}
+
+bool URLVeraDialogue::PlayRetryTrial(const UObject* Context, UDataTable* Counts, int32 SubjectNumber,
+	const FRLVeraLine* Comment)
+{
+	return SubjectNumber > 0 && PlayNumberedLine(Context, Counts, TEXT("Trial"),
+		RLVeraNumbers::TrialRows(SubjectNumber), LexToString(SubjectNumber), Comment);
 }
 
 bool URLVeraDialogue::PlayDeathCount(const UObject* Context, UDataTable* Counts, int64 DeathCount,
 	const FRLVeraLine* Reaction)
 {
-	return PlayNumberedLine(Context, Counts, TEXT("DeathCount"), DeathCount, LexToString(DeathCount), Reaction);
+	const auto Parts = DeathCount >= 100 && DeathCount <= 9999
+		? RLVeraNumbers::TrialRows(static_cast<int32>(DeathCount)) : RLVeraNumbers::NumberRows(DeathCount);
+	return PlayNumberedLine(Context, Counts, TEXT("DeathCount"), Parts, LexToString(DeathCount), Reaction);
 }
 
 #if WITH_EDITOR

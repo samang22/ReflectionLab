@@ -798,8 +798,10 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex, int32 FirstWaveIndex
 	{
 		LinearChamber->BeginMirrorDeployment(CountdownDuration);
 	}
+	const bool bCheckpointRetry = IsLinearCampaign() && RunState == ERLRunState::GameOver && !RunDefinition->Rounds[RoundIndex].bIsTutorial;
 	SetRunState(ERLRunState::Countdown);
-	if (IsLinearCampaign() && (FirstWaveIndex == 0 || FirstWaveIndex == RunDefinition->Rounds[RoundIndex].GetChamberApproachCount()))
+	if (bCheckpointRetry) { CampaignVera->ResumeCheckpoint(); }
+	else if (IsLinearCampaign() && (FirstWaveIndex == 0 || FirstWaveIndex == RunDefinition->Rounds[RoundIndex].GetChamberApproachCount()))
 	{
 		CampaignVera->EnterRound(GetCurrentRoundNumber(), FirstWaveIndex > 0);
 	}

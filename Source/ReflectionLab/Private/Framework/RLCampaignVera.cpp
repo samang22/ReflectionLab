@@ -31,6 +31,7 @@ void URLCampaignVera::EnterRound(int32 Number, bool bBossStart)
 		GetWorld()->GetTimerManager().ClearTimer(VictoryTimer);
 		bExitWaiting = false;
 	}
+	NextTrial = NAME_None;
 	bFighting = false;
 	bBossFight = false;
 	bReaction = false;
@@ -80,12 +81,16 @@ void URLCampaignVera::BeginWave(int32 Index, bool bBoss)
 			PreviousPlayerHealth = Player->GetCurrentHealth();
 			Player->OnHealthChanged.AddUniqueDynamic(this, &ThisClass::TrackBossHealth);
 		}
-		if (BossDeaths > 0)
+		if (!NextTrial.IsNone())
 		{
-			if (Round == 1 && BlastDeaths >= 2 && bBlastDeath) { Say(TEXT("R01Retry")); }
-			if (Round == 2 && bMirrorDeath) { Say(TEXT("R02Retry")); }
-			if (Round == 3 && bLateDeath) { Say(TEXT("R03RetryLate")); }
-			else if (Round == 3 && bImproving) { Say(TEXT("R03Retry")); }
+			// Use a one-time boss hint as the comment, not a second broadcast.
+			FName Hint;
+			if (Round == 1 && BlastDeaths >= 2 && bBlastDeath) { Hint = TEXT("R01Retry"); }
+			if (Round == 2 && bMirrorDeath) { Hint = TEXT("R02Retry"); }
+			if (Round == 3 && bLateDeath) { Hint = TEXT("R03RetryLate"); }
+			else if (Round == 3 && bImproving) { Hint = TEXT("R03Retry"); }
+			if (!Hint.IsNone() && !Heard.Contains(Hint)) { NextTrial = Hint; }
+			ResumeCheckpoint();
 		}
 		bBlastDeath = bMirrorDeath = bLateDeath = false;
 		FinalFail = -100.;
@@ -167,11 +172,56 @@ void URLCampaignVera::PlayerDied(int32 PeakCombo)
 	const RLVeraDeath::FAttempt Attempt{Round, ++RoundDeaths, bBossFight ? BossDeaths : 0,
 		PeakCombo, GetWorld()->GetTimeSeconds() - WaveStart, bClose};
 	const FName Row = RLVeraDeath::Select(Attempt, RecentDeaths, FMath::FRand());
+	NextTrial = RLVeraDeath::RetryComment(Attempt, RecentTrials, FMath::FRand());
 	if (DeathCount > 0 || !Row.IsNone())
 	{
 		GetWorld()->GetTimerManager().SetTimer(PendingTimer,
 			FTimerDelegate::CreateUObject(this, &ThisClass::PlayDeathLine, Row, DeathCount), .6f, false);
 	}
+}
+
+void URLCampaignVera::ResumeCheckpoint()
+{
+	ClearPending();
+	if (NextTrial.IsNone()) { return; }
+	const FName Comment = NextTrial;
+	NextTrial = NAME_None;
+	PlayTrial(Comment);
+}
+
+void URLCampaignVera::PlayTrial(FName Comment)
+{
+	const auto* Mode = CastChecked<ARLGameModeBase>(GetOwner());
+	auto* Game = GetWorld()->GetGameInstance<URLGameInstance>();
+	const auto* Record = Game ? Game->GetPlayerRecord() : nullptr;
+	auto* Counts = Mode->DeathCountDialogue.Get();
+	if (!Record || !Counts) { return; }
+	if (bBossFight)
+	{
+		// Boss retries skip the countdown. Finish the loss announcement without delaying combat.
+		if (!bFighting || Mode->GetRunState() != ERLRunState::PlayingRound) { return; }
+		if (Game->VeraCaption.IsValid())
+		{
+			if (GetWorld()->GetTimeSeconds() - WaveStart < 6.)
+			{
+				GetWorld()->GetTimerManager().SetTimer(PendingTimer,
+					FTimerDelegate::CreateUObject(this, &ThisClass::PlayTrial, Comment), .15f, false);
+			}
+			return;
+		}
+	}
+	const auto* Tail = Counts->FindRow<FRLVeraLine>(Comment, TEXT("Trial"), false);
+	const bool bHint = !Tail && Mode->CampaignDialogue;
+	if (bHint) { Tail = Mode->CampaignDialogue->FindRow<FRLVeraLine>(Comment, TEXT("Trial hint"), false); }
+	if (!URLVeraDialogue::PlayRetryTrial(this, Counts, Record->GetSubjectNumber(), Tail)) { return; }
+	LastLine = GetWorld()->GetTimeSeconds();
+	if (bHint && Tail) { Heard.Add(Comment); }
+	else
+	{
+		RecentTrials.Add(Comment);
+		if (RecentTrials.Num() > 2) { RecentTrials.RemoveAt(0); }
+	}
+	UE_LOG(LogTemp, Display, TEXT("VERA trial: %d, comment=%s, boss=%d"), Record->GetSubjectNumber(), *Comment.ToString(), bBossFight);
 }
 
 void URLCampaignVera::PlayDeathLine(FName Row, int64 DeathCount)
@@ -181,7 +231,16 @@ void URLCampaignVera::PlayDeathLine(FName Row, int64 DeathCount)
 		Mode->GetRunState() != ERLRunState::PlayingRound)) { return; }
 	const auto* Reaction = Mode->CampaignDialogue && !Row.IsNone()
 		? Mode->CampaignDialogue->FindRow<FRLVeraLine>(Row, TEXT("Death reaction"), false) : nullptr;
-	const bool bCounted = URLVeraDialogue::PlayDeathCount(this, Mode->DeathCountDialogue, DeathCount, Reaction);
+	// Let a quick checkpoint retry skip the old quip instead of cutting it off mid-word.
+	const bool bWaitForResults = !bBossFight && DeathCount > 0 && DeathCount <= 9999 && Reaction;
+	const bool bCounted = URLVeraDialogue::PlayDeathCount(this, Mode->DeathCountDialogue, DeathCount,
+		bWaitForResults ? nullptr : Reaction);
+	if (bCounted && bWaitForResults)
+	{
+		GetWorld()->GetTimerManager().SetTimer(PendingTimer,
+			FTimerDelegate::CreateUObject(this, &ThisClass::PlayDeathLine, Row, int64(0)), 3.3f, false);
+		Reaction = nullptr;
+	}
 	if (!bCounted && (!Reaction || !URLVeraDialogue::PlayVeraLine(this, Mode->CampaignDialogue, Row))) { return; }
 	if (Reaction && Reaction->Voice.IsValid())
 	{
@@ -190,7 +249,11 @@ void URLCampaignVera::PlayDeathLine(FName Row, int64 DeathCount)
 		if (RecentDeaths.Num() > 5) { RecentDeaths.RemoveAt(0); }
 	}
 	LastLine = GetWorld()->GetTimeSeconds();
-	UE_LOG(LogTemp, Display, TEXT("VERA death: %s, total=%lld, counted=%d"), *Row.ToString(), DeathCount, bCounted);
+	if (DeathCount > 0)
+	{
+		UE_LOG(LogTemp, Display, TEXT("VERA death: %s, total=%lld, counted=%d"), *Row.ToString(), DeathCount, bCounted);
+	}
+	else { UE_LOG(LogTemp, Display, TEXT("VERA death reaction: %s"), *Row.ToString()); }
 }
 
 void URLCampaignVera::BossDefeated()

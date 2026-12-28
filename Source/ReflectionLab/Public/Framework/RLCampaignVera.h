@@ -19,6 +19,7 @@ public:
 	void Update(ARLGameModeBase& Mode);
 	void OpenRoute(int32 Index, bool bNextIsBoss);
 	void PlayerDied(int32 PeakCombo);
+	void ResumeCheckpoint();
 	void BossDefeated();
 	void ExitOpened();
 
@@ -29,6 +30,7 @@ private:
 	void TryPending();
 	void ClearPending();
 	void PlayDeathLine(FName Row, int64 DeathCount);
+	void PlayTrial(FName Comment);
 	void PlayVictory(FName Row);
 	UFUNCTION()
 	void TrackBossHealth(float Health, float MaxHealth);
@@ -51,6 +53,8 @@ private:
 	int32 RoundDeaths = 0;
 	double WaveStart = 0.;
 	TArray<FName> RecentDeaths;
+	TArray<FName> RecentTrials;
+	FName NextTrial;
 	int32 BlastDeaths = 0;
 	float PreviousRemaining = MAX_flt;
 	bool bBossFight = false;

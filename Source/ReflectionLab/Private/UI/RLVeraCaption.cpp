@@ -68,7 +68,8 @@ void URLVeraCaption::NativeOnInitialized()
 	Stack->AddChildToVerticalBox(Caption)->SetPadding(FMargin(0, 4, 0, 0));
 }
 
-bool URLVeraCaption::StartLine(const FRLVeraLine& Line, USoundWave* Sound, TConstArrayView<USoundWave*> FollowUps)
+bool URLVeraCaption::StartLine(const FRLVeraLine& Line, USoundWave* Sound, TConstArrayView<USoundWave*> FollowUps,
+	bool bTimeFragments)
 {
 	if (Audio && Priority >= Line.Priority) { return false; }
 	auto* Next = UGameplayStatics::CreateSound2D(this, Sound);
@@ -77,6 +78,7 @@ bool URLVeraCaption::StartLine(const FRLVeraLine& Line, USoundWave* Sound, TCons
 	English = Line.English;
 	Korean = Line.Korean;
 	Priority = Line.Priority;
+	bTimedSequence = bTimeFragments;
 	for (USoundWave* Wave : FollowUps) { Remaining.Add(Wave); }
 	Refresh();
 	SetIndicators(true);
@@ -88,7 +90,14 @@ void URLVeraCaption::PlayClip(UAudioComponent* Clip)
 {
 	Audio = Clip;
 	Audio->bIsUISound = false;
-	Audio->OnAudioFinished.AddDynamic(this, &ThisClass::FinishLine);
+	// Waiting for an audio-thread completion per digit adds several mixer buffers to a countdown.
+	// These short clips have baked-in pauses. The final clip still controls the caption lifetime.
+	if (bTimedSequence && !Remaining.IsEmpty() && Audio->GetSound()->GetDuration() > 0.f)
+	{
+		GetWorld()->GetTimerManager().SetTimer(CaptionTimer, this, &ThisClass::FinishLine,
+			Audio->GetSound()->GetDuration(), false);
+	}
+	else { Audio->OnAudioFinished.AddDynamic(this, &ThisClass::FinishLine); }
 	UE_LOG(LogTemp, Verbose, TEXT("VERA clip: %s"), *GetNameSafe(Audio->GetSound()));
 	Audio->Play();
 }
@@ -128,7 +137,7 @@ void URLVeraCaption::FinishLine()
 		Remaining.Reset();
 	}
 	SetIndicators(false);
-	GetWorld()->GetTimerManager().SetTimer(HideTimer, this, &ThisClass::HideCaption, .5f);
+	GetWorld()->GetTimerManager().SetTimer(CaptionTimer, this, &ThisClass::HideCaption, .5f);
 }
 
 void URLVeraCaption::HideCaption()
@@ -139,7 +148,7 @@ void URLVeraCaption::HideCaption()
 void URLVeraCaption::StopLine()
 {
 	Remaining.Reset();
-	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(HideTimer); }
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(CaptionTimer); }
 	if (Audio)
 	{
 		Audio->OnAudioFinished.RemoveDynamic(this, &ThisClass::FinishLine);

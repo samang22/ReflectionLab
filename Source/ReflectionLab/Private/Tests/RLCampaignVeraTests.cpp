@@ -137,6 +137,58 @@ bool FRLDeathNumbersTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLRetryTrialTest, "ReflectionLab.VERA.RetryTrial",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRLRetryTrialTest::RunTest(const FString&)
+{
+	using namespace RLVeraDeath;
+	using namespace RLVeraNumbers;
+	TestTrue(TEXT("New arrival"), RetryComment({1,1,0,0,7.,false}, {}, .5f) == TEXT("TrialWelcome"));
+	TestTrue(TEXT("Near victory"), RetryComment({4,1,1,10,3.,true}, {}, .5f) == TEXT("TrialNearly"));
+	TestTrue(TEXT("Good combo"), RetryComment({2,1,0,10,15.,false}, {}, .5f) == TEXT("TrialPromising"));
+	TArray<FName> Recent;
+	for (int32 Death = 1; Death < 15; ++Death)
+	{
+		const FName Tail = RetryComment({1,Death,0,0,5.,false}, Recent, 1.f);
+		TestFalse(TEXT("No immediate repeat"), Recent.Contains(Tail));
+		if (Death >= 5)
+		{
+			TestTrue(TEXT("Encourage after repeated losses"), Tail == TEXT("TrialRelief") || Tail == TEXT("TrialPleased")
+				|| Tail == TEXT("TrialTogether") || Tail == TEXT("TrialFaith"));
+		}
+		Recent.Add(Tail);
+		if (Recent.Num() > 2) { Recent.RemoveAt(0); }
+	}
+	TestTrue(TEXT("Whole short number"), TrialRows(99) == TArray<FName>{NumberRow(99)});
+	TestTrue(TEXT("Preserve zeroes"), TrialRows(1002) == TArray<FName>{
+		TEXT("TrialDigit1"), TEXT("TrialDigit0"), TEXT("TrialDigit0"), TEXT("TrialDigit2")});
+
+	const UClass* Mode = LoadClass<ARLGameModeBase>(nullptr, TEXT("/Game/ReflectionLab/Framework/GameModes/BP_RLGameMode.BP_RLGameMode_C"));
+	const auto* Defaults = Mode ? Mode->GetDefaultObject<ARLGameModeBase>() : nullptr;
+	const auto* Counts = Defaults ? Defaults->DeathCountDialogue.Get() : nullptr;
+	if (!TestNotNull(TEXT("Number table"), Counts)) { return false; }
+	auto Duration = [this, Counts](FName Key)
+	{
+		const auto* Row = Counts->FindRow<FRLVeraLine>(Key, TEXT("RetryTrial"));
+		const auto* Sound = Row ? Row->Voice.LoadSynchronous() : nullptr;
+		TestTrue(Key.ToString(), Sound && Sound->GetDuration() > 0.f && !Row->English.IsEmpty() && !Row->Korean.IsEmpty());
+		return Sound ? Sound->GetDuration() : 0.f;
+	};
+	float MaxTail = 0.f;
+	for (const TCHAR* Key : {TEXT("TrialWelcome"), TEXT("TrialMissed"), TEXT("TrialStill"), TEXT("TrialSurprise"),
+		TEXT("TrialPromising"), TEXT("TrialTogether"), TEXT("TrialPleased"), TEXT("TrialRelief"), TEXT("TrialFaith"), TEXT("TrialNearly")})
+	{
+		MaxTail = FMath::Max(MaxTail, Duration(Key));
+	}
+	float MaxDigit = 0.f;
+	for (int32 Digit = 0; Digit < 10; ++Digit) { MaxDigit = FMath::Max(MaxDigit, Duration(TrialRows(100 + Digit).Last())); }
+	float MaxShort = 0.f;
+	for (int32 Value = 1; Value < 100; ++Value) { MaxShort = FMath::Max(MaxShort, Duration(NumberRow(Value))); }
+	TestTrue(TEXT("Leave time for clip handoffs in a 3s countdown"), Duration(TEXT("Trial")) + FMath::Max(MaxDigit * 4, MaxShort) + MaxTail < 2.8f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLSubjectGreetingTest, "ReflectionLab.VERA.SubjectGreeting",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

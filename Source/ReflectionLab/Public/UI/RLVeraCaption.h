@@ -9,7 +9,8 @@ class REFLECTIONLAB_API URLVeraCaption : public UUserWidget
 {
 	GENERATED_BODY()
 public:
-	bool StartLine(const FRLVeraLine& Line, USoundWave* Sound, TConstArrayView<USoundWave*> FollowUps = {});
+	bool StartLine(const FRLVeraLine& Line, USoundWave* Sound, TConstArrayView<USoundWave*> FollowUps = {},
+		bool bTimeFragments = false);
 	void Refresh();
 protected:
 	virtual void NativeOnInitialized() override;
@@ -28,5 +29,6 @@ private:
 	FString English;
 	FString Korean;
 	int32 Priority = 0;
-	FTimerHandle HideTimer;
+	bool bTimedSequence = false;
+	FTimerHandle CaptionTimer;
 };

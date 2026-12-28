@@ -33,6 +33,25 @@ namespace RLVeraNumbers
 		return Parts;
 	}
 
+	inline TArray<FName> NumberRows(int64 Count)
+	{
+		TArray<FName> Rows;
+		for (int32 Part : NumberParts(Count)) { Rows.Add(NumberRow(Part)); }
+		return Rows;
+	}
+
+	inline TArray<FName> TrialRows(int32 SubjectNumber)
+	{
+		// Keep the spoken number plus the comment inside the three-second countdown.
+		if (SubjectNumber < 100) { return {NumberRow(SubjectNumber)}; }
+		TArray<FName> Rows;
+		for (TCHAR Digit : LexToString(SubjectNumber))
+		{
+			Rows.Emplace(*FString::Printf(TEXT("TrialDigit%c"), Digit));
+		}
+		return Rows;
+	}
+
 	inline FName SubjectGreeting(int32 SubjectNumber)
 	{
 		return SubjectNumber == 1 ? TEXT("SubjectWelcome") : TEXT("SubjectReturn");

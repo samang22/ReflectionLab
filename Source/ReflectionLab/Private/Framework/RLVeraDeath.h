@@ -14,6 +14,22 @@ namespace RLVeraDeath
 		bool bClose;
 	};
 
+	inline FName RetryComment(const FAttempt& Attempt, TConstArrayView<FName> Recent, float Roll)
+	{
+		const bool bGentle = Attempt.Round >= 4 || Attempt.Deaths >= 5;
+		if (Attempt.bClose && !Recent.Contains(TEXT("TrialNearly"))) { return TEXT("TrialNearly"); }
+		if (Attempt.PeakCombo >= 10 && !Recent.Contains(TEXT("TrialPromising"))) { return TEXT("TrialPromising"); }
+		if (!bGentle && Attempt.Seconds <= 10. && !Recent.Contains(TEXT("TrialWelcome"))) { return TEXT("TrialWelcome"); }
+
+		// Keep more choices than the last two comments, even late in the campaign.
+		TArray<FName> Pool{TEXT("TrialRelief"), TEXT("TrialPleased")};
+		if (bGentle) { Pool.Append({TEXT("TrialTogether"), TEXT("TrialFaith")}); }
+		else { Pool.Append({TEXT("TrialMissed"), TEXT("TrialStill"), TEXT("TrialSurprise")}); }
+		Pool.RemoveAll([Recent](FName Row) { return Recent.Contains(Row); });
+		if (Pool.IsEmpty()) { return TEXT("TrialRelief"); }
+		return Pool[FMath::Clamp(FMath::FloorToInt(Roll * Pool.Num()), 0, Pool.Num() - 1)];
+	}
+
 	inline FName Select(const FAttempt& Attempt, TConstArrayView<FName> Recent, float Roll)
 	{
 		if (Attempt.Round < 1 || Attempt.Round > 5) { return NAME_None; }
