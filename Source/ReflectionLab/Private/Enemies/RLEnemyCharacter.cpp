@@ -111,6 +111,10 @@ void ARLEnemyCharacter::BeginPlay()
 	HealthComponent->OnDeath.AddDynamic(this, &ThisClass::HandleDeath);
 	AttackComponent->OnFireShot.BindUObject(this, &ThisClass::Fire);
 	AttackComponent->OnShotSpawned.BindUObject(FeedbackComponent.Get(), &URLEnemyFeedbackComponent::PlayShootAnimation);
+	if (ShotChargeMaterial && GetNetMode() != NM_DedicatedServer)
+	{
+		FeedbackComponent->InitializeShotCharge(*AttackComponent, *MuzzlePoint, ShotChargeMaterial);
+	}
 	ConfigureEnemyComponents();
 	SpawnVisualComponent->OnSpawnFinished.AddUObject(this, &ThisClass::HandleSpawnFinished);
 	if (bIsPoolActive)
@@ -289,19 +293,19 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 	if (!bIsPoolActive || HealthComponent->IsDead()) { return RejectDamage(TEXT("DamageEventChangedEnemy")); }
 	if (!FMath::IsFinite(AppliedDamage) || AppliedDamage <= 0.0f) { return RejectDamage(TEXT("NoAppliedDamage")); }
 
-	FeedbackComponent->PlayHitSound();
 	if (bTutorialShieldPractice && bBatHit)
 	{
 		bTutorialShieldPractice = false;
 		bRequiresBatHit = false;
 	}
 	const float PreviousHealth = HealthComponent->GetCurrentHealth();
-	DeathDirection = Projectile ? Projectile->GetVelocity().GetSafeNormal2D() : FVector::ZeroVector;
+	DeathDirection = Projectile && !Projectile->IsExplosive() ? Projectile->GetVelocity().GetSafeNormal2D() : FVector::ZeroVector;
 	if (DeathDirection.IsNearlyZero() && DamageCauser)
 	{
 		DeathDirection = (GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal2D();
 	}
 	const FVector HitPosition = GetActorLocation();
+	FeedbackComponent->PlayBodyHit(DeathDirection, Projectile, bBatHit, AppliedDamage >= PreviousHealth);
 	ApplyCombatDamage(AppliedDamage);
 	if (FRLUserOptions::Get(this).bDamage)
 	{

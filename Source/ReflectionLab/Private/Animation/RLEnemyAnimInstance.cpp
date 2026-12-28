@@ -16,6 +16,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Enemies/Components/RLEnemyFeedbackComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Engine/Engine.h"
@@ -97,6 +100,11 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		bUseShootLayer = EnemyType == ARLEnemyCharacter::StaticClass() && EnemyInstance->MovementBlendSpace
 			&& Mesh->GetBoneIndex(TEXT("spine_01")) != INDEX_NONE;
 		bRobotMinion = EnemyType == ARLRobotMinionCharacter::StaticClass();
+		const FName Joints[] = {TEXT("spine_01"), TEXT("spine_03"), TEXT("head"), TEXT("upperarm_l"), TEXT("upperarm_r")};
+		for (int32 I = 0; I < UE_ARRAY_COUNT(Joints); ++I)
+		{
+			ImpactBones[I] = Mesh ? Mesh->GetBoneIndex(Joints[I]) : INDEX_NONE;
+		}
 		FAnimInstanceProxy::Initialize(Instance);
 		IdlePlayer.SetSequence(EnemyInstance->IdleAnimation);
 		IdlePlayer.SetLoopAnimation(true);
@@ -166,7 +174,52 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 			&& EnemyInstance->IsMoving();
 		MovementPlayer.SetPosition(FVector(EnemyInstance->Direction, EnemyInstance->GroundSpeed, 0.0f));
 		ShootPlayer.SetPlayRate(bHoldAim ? 0.f : EnemyInstance->ShootPlayRate);
+		// PreUpdate runs before NativeUpdateAnimation advances this frame's pose clock.
+		HitAge = EnemyInstance->ImpactAge + DeltaSeconds;
+		if (HitAge < .30f && Instance->GetSkelMeshComponent())
+		{
+			const FQuat ToMesh = Instance->GetSkelMeshComponent()->GetComponentQuat().Inverse();
+			BendAxis = ToMesh.RotateVector(FVector::CrossProduct(FVector::UpVector, EnemyInstance->ImpactDirection));
+			TwistAxis = ToMesh.RotateVector(FVector::UpVector);
+			Bend = FMath::DegreesToRadians(EnemyInstance->ImpactDegrees);
+			Twist = FMath::DegreesToRadians(EnemyInstance->ImpactTwist);
+		}
 	}
+
+	virtual bool Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode) override
+	{
+		if (HitAge >= .30f || ImpactBones[0] == INDEX_NONE || InRootNode != GetCustomRootNode()) { return false; }
+		EvaluateAnimationNode_WithRoot(Output, InRootNode);
+		// Compose over the current aim and stride. Work entirely in compact-pose space on the worker.
+		const auto Kick = [&](int32 Joint, float Delay, float Weight)
+		{
+			if (HitAge <= Delay || ImpactBones[Joint] == INDEX_NONE) { return; }
+			const auto Bone = Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(ImpactBones[Joint]));
+			if (!Output.Pose.IsValidIndex(Bone)) { return; }
+			const float T = HitAge - Delay;
+			const float Amount = Weight * FMath::Sin(T * 33.f) * FMath::Exp(-T * 15.f) * 1.85f *
+				(1.f - FMath::SmoothStep(.22f, .30f, HitAge));
+			FQuat Parent = FQuat::Identity;
+			for (auto I = Output.Pose.GetParentBoneIndex(Bone); I.IsValid(); I = Output.Pose.GetParentBoneIndex(I))
+			{
+				Parent = Output.Pose[I].GetRotation() * Parent;
+			}
+			const FQuat Rotation = FQuat(TwistAxis, Twist * Amount) * FQuat(BendAxis, Bend * Amount);
+			auto& Local = Output.Pose[Bone];
+			Local.SetRotation((Parent.Inverse() * Rotation * Parent * Local.GetRotation()).GetNormalized());
+		};
+		Kick(0, 0.f, .64f);
+		Kick(1, .009f, .36f);
+		Kick(2, .036f, .62f);
+		Kick(3, .022f, .76f);
+		Kick(4, .029f, .76f);
+		return true;
+	}
+
+	int32 ImpactBones[5] = {};
+	FVector BendAxis = FVector::RightVector;
+	FVector TwistAxis = FVector::UpVector;
+	float Bend = 0.f, Twist = 0.f, HitAge = 1.f;
 
 	FAnimNode_SequencePlayer_Standalone IdlePlayer;
 	FAnimNode_SequencePlayer_Standalone ShootPlayer;
@@ -204,6 +257,7 @@ void URLEnemyAnimInstance::NativeInitializeAnimation()
 void URLEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
+	if (ImpactAge < .30f) { ImpactAge += DeltaSeconds; }
 	const ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(TryGetPawnOwner());
 	const FVector Velocity = Enemy && Enemy->IsPoolActive() ? Enemy->GetVelocity() : FVector::ZeroVector;
 	GroundSpeed = Velocity.Size2D();
@@ -224,8 +278,19 @@ void URLEnemyAnimInstance::PlayShootAnimation()
 	++ShotSerial;
 }
 
+void URLEnemyAnimInstance::ReactToHit(const FVector& WorldDirection, float Degrees, bool bBat)
+{
+	ImpactDirection = WorldDirection.GetSafeNormal2D();
+	if (ImpactDirection.IsNearlyZero()) { ImpactDirection = -GetSkelMeshComponent()->GetRightVector().GetSafeNormal2D(); }
+	ImpactDegrees = Degrees;
+	ImpactTwist = bBat ? (ImpactTwist > 0.f && ImpactAge < .3f ? -14.f : 14.f) : 0.f;
+	ImpactAge = 0.f;
+}
+
 void URLEnemyAnimInstance::ResetCombatAnimation()
 {
+	ImpactAge = 1.f;
+	ImpactTwist = ImpactDegrees = 0.f;
 	ShootTimeRemaining = 0.0f;
 	bIsShooting = false;
 	GroundSpeed = 0.0f;
@@ -332,6 +397,25 @@ bool FRLEnemyAnimationTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("Stride continues during the shot"), StrideStart.Equals(Mesh->GetBoneTransform(Foot), .01f));
 			TestTrue(TEXT("Foot matches uninterrupted walking"), Mesh->GetBoneTransform(Foot).Equals(WalkMesh->GetBoneTransform(Foot), .01f));
 			TestFalse(TEXT("Shooting overrides walking arm swing"), Mesh->GetBoneTransform(HandIndex).Equals(WalkMesh->GetBoneTransform(HandIndex), .01f));
+			const FVector Before = Enemy->GetActorLocation();
+			const int32 Head = Mesh->GetBoneIndex(TEXT("head"));
+			const FVector BeforeHead = Mesh->GetBoneTransform(Head).GetLocation();
+			auto* Feedback = Enemy->FindComponentByClass<URLEnemyFeedbackComponent>();
+			Feedback->PlayBodyHit(FVector::RightVector, nullptr, true, false);
+			TestNotNull(TEXT("A body hit flashes the actual dummy"), Mesh->GetOverlayMaterial());
+			for (auto* Body : {Mesh, WalkMesh})
+			{
+				Body->TickAnimation(.045f, false);
+				Body->RefreshBoneTransforms();
+			}
+			const double Recoil = Mesh->GetBoneTransform(Head).GetLocation().Y - BeforeHead.Y;
+			TestTrue(FString::Printf(TEXT("Upper body recoils along the blow (%.2f cm)"), Recoil), Recoil > 4.);
+			TestTrue(TEXT("Recoil leaves the moving foot on its stride"), Mesh->GetBoneTransform(Foot).Equals(WalkMesh->GetBoneTransform(Foot), .01f));
+			TestTrue(TEXT("No actual knockback"), Before.Equals(Enemy->GetActorLocation()));
+			Feedback->PlayBarrierBreak(FVector::ForwardVector);
+			TestNull(TEXT("Barrier does not signal HP loss"), Mesh->GetOverlayMaterial());
+			TestTrue(TEXT("Barrier break holds just the pose"), Mesh->bPauseAnims);
+			Feedback->ResetCombatAnimation();
 			Walker->Destroy();
 		}
 		Enemy->GetCharacterMovement()->Velocity = FVector::ZeroVector;
@@ -354,13 +438,26 @@ bool FRLEnemyAnimationTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Interrupt drops the aim pose"), Enemy->IsPreparingShot());
 		Attack->PrepareShot(.25f);
 		Instance->PlayShootAnimation();
+		const float ClockRate = UGameplayStatics::GetGlobalTimeDilation(World);
+		auto* BodyFeedback = Enemy->FindComponentByClass<URLEnemyFeedbackComponent>();
+		BodyFeedback->PlayBodyHit(FVector::ForwardVector, nullptr, false, false);
+		TestTrue(TEXT("Ranged body hit freezes only target"), Mesh->bPauseAnims);
+		TestEqual(TEXT("No global slowdown on ranged impact"), UGameplayStatics::GetGlobalTimeDilation(World), ClockRate);
 		Enemy->ReturnToPool();
+		TestFalse(TEXT("Pool release cancels local pose hold"), Mesh->bPauseAnims);
+		TestNull(TEXT("Pool release removes overlay"), Mesh->GetOverlayMaterial());
 		TestFalse(TEXT("Returned enemy is inactive"), Enemy->IsPoolActive());
 		TestFalse(TEXT("Pool return clears Shoot"), Instance->IsShooting());
 		TestFalse(TEXT("Pool return clears locomotion"), Instance->IsMoving());
 		ARLEnemyCharacter* ReusedEnemy = World->GetSubsystem<URLEnemyPoolSubsystem>()
 			->AcquireEnemy(EnemyClass, FTransform::Identity);
 		TestTrue(TEXT("Pool reuses the same enemy"), ReusedEnemy == Enemy);
+		BodyFeedback->PlayBodyHit(FVector::ForwardVector, nullptr, false, true);
+		auto* Captured = BodyFeedback->DetachFinishingFlash();
+		TestNotNull(TEXT("Lethal contact transfers flash to the detached pose"), Captured);
+		BodyFeedback->PlayBodyHit(FVector::ForwardVector, nullptr, true, false);
+		TestTrue(TEXT("New pool lease cannot change the debris flash"), Mesh->GetOverlayMaterial() != Captured);
+		BodyFeedback->ResetCombatAnimation();
 		TestFalse(TEXT("Pool reuse clears shot preparation"), Enemy->IsPreparingShot());
 		TestFalse(TEXT("Reused enemy starts in Idle"), Instance->IsShooting());
 		Enemy->Destroy();

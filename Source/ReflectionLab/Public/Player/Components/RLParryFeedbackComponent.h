@@ -37,7 +37,7 @@ public:
 	void PlayBatImpactSound() const;
 	void PlayOverloadBurst(const FVector& Location);
 	void ShowCoreCharge(int32 Charge, UMaterialInterface* ChargeMaterial);
-	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive);
+	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive, float Minimum = 0.f);
 	void TriggerHitStop(float Duration);
 	bool IsHitStopActive() const { return bParryHitStopActive; }
 	void RestoreTimeDilation();

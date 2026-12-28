@@ -53,7 +53,8 @@ void URLParryFeedbackComponent::PlayBatImpactSound() const
 {
 	if (BatImpactSound && BatImpactVolume > 0.f)
 	{
-		UGameplayStatics::PlaySound2D(this, BatImpactSound, BatImpactVolume, FMath::FRandRange(0.94f, 1.06f));
+		// Keep the hand-side click below the spatial body impact.
+		UGameplayStatics::PlaySound2D(this, BatImpactSound, BatImpactVolume * .38f, FMath::FRandRange(0.94f, 1.06f));
 	}
 }
 
@@ -566,11 +567,11 @@ void URLParryFeedbackComponent::ClearParrySuccessIndicator()
 	UpdateParryIndicatorColor();
 }
 
-void URLParryFeedbackComponent::TriggerParryHitStop(bool bPerfectParry, bool bOverdrive)
+void URLParryFeedbackComponent::TriggerParryHitStop(bool bPerfectParry, bool bOverdrive, float Minimum)
 {
 	const float Multiplier = bOverdrive ? OverdriveHitStopDurationMultiplier
 		: (bPerfectParry ? PerfectHitStopDurationMultiplier : 1.0f);
-	TriggerHitStop(ParryHitStopDuration * Multiplier);
+	TriggerHitStop(FMath::Max(Minimum, ParryHitStopDuration * Multiplier));
 }
 
 void URLParryFeedbackComponent::TriggerHitStop(float Duration)
@@ -587,6 +588,7 @@ void URLParryFeedbackComponent::TriggerHitStop(float Duration)
 	}
 	bParryHitStopActive = true;
 	const float EffectiveTimeDilation = ParryHitStopTimeDilation;
+	if (World->GetTimerManager().GetTimerRemaining(ParryHitStopTimerHandle) >= Duration * EffectiveTimeDilation) { return; }
 	UGameplayStatics::SetGlobalTimeDilation(World, EffectiveTimeDilation);
 	GetWorld()->GetTimerManager().ClearTimer(ParryHitStopTimerHandle);
 	GetWorld()->GetTimerManager().SetTimer(

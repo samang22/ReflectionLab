@@ -4,6 +4,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkinnedAsset.h"
 #include "Engine/StaticMesh.h"
+#include "Enemies/Components/RLEnemyFeedbackComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/World.h"
 
 ARLDummyDebris::ARLDummyDebris()
 {
@@ -21,9 +24,16 @@ bool ARLDummyDebris::Scatter(USkeletalMeshComponent& Pose,
 		Piece->SetSimulatePhysics(false);
 		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Piece->SetVisibility(false);
+		Piece->SetOverlayMaterial(nullptr);
 	}
 
 	Age = 0.f;
+	Origin = Pose.GetComponentLocation();
+	LaunchDirection = Direction;
+	auto* Feedback = Pose.GetOwner()->FindComponentByClass<URLEnemyFeedbackComponent>();
+	FinishingFlash = Feedback ? Feedback->DetachFinishingFlash() : nullptr;
+	bWaitingForImpact = FinishingFlash != nullptr;
+	HitTime = GetWorld()->GetRealTimeSeconds();
 	InitialScales.Reset();
 	const auto& Ref = Pose.GetSkinnedAsset()->GetRefSkeleton();
 	for (const auto& Part : Parts)
@@ -56,21 +66,45 @@ bool ARLDummyDebris::Scatter(USkeletalMeshComponent& Pose,
 		auto* Piece = Pieces[Index].Get();
 		Piece->SetStaticMesh(Part.Value);
 		Piece->SetWorldTransform(Start, false, nullptr, ETeleportType::TeleportPhysics);
+		Piece->SetOverlayMaterial(FinishingFlash);
 		Piece->SetVisibility(true);
+	}
+	if (!bWaitingForImpact) { LaunchPieces(); }
+	SetActorTickEnabled(!InitialScales.IsEmpty());
+	return !InitialScales.IsEmpty();
+}
+
+void ARLDummyDebris::LaunchPieces()
+{
+	bWaitingForImpact = false;
+	for (int32 I = 0; I < InitialScales.Num(); ++I)
+	{
+		auto* Piece = Pieces[I].Get();
 		Piece->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
 		Piece->SetSimulatePhysics(true);
-		const FVector Outward = (Start.GetLocation() - Pose.GetComponentLocation()).GetSafeNormal2D();
-		Piece->SetPhysicsLinearVelocity(Direction * 180.f + Outward * 100.f +
+		const FVector Outward = (Piece->GetComponentLocation() - Origin).GetSafeNormal2D();
+		Piece->SetPhysicsLinearVelocity(LaunchDirection * 180.f + Outward * 100.f +
 			FMath::VRand() * 110.f + FVector::UpVector * FMath::FRandRange(155.f, 310.f));
 		Piece->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(260.f, 650.f));
 	}
-	SetActorTickEnabled(!InitialScales.IsEmpty());
-	return !InitialScales.IsEmpty();
 }
 
 void ARLDummyDebris::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// Freeze only the detached pose. The dead enemy is already available for a new pool lease.
+	if (FinishingFlash)
+	{
+		const float Seconds = GetWorld()->GetRealTimeSeconds() - HitTime;
+		URLEnemyFeedbackComponent::FadeImpact(*FinishingFlash, Seconds);
+		if (bWaitingForImpact && Seconds < .10f) { return; }
+		if (bWaitingForImpact) { LaunchPieces(); }
+		if (Seconds >= .12f)
+		{
+			for (auto& Piece : Pieces) { Piece->SetOverlayMaterial(nullptr); }
+			FinishingFlash = nullptr;
+		}
+	}
 	constexpr float SettleTime = 2.5f;
 	constexpr float ShrinkTime = 0.4f;
 	const bool bWasSimulating = Age < SettleTime;

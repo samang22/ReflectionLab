@@ -17,6 +17,13 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	void LaunchPieces();
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> FinishingFlash;
+	FVector LaunchDirection = FVector::ZeroVector;
+	FVector Origin = FVector::ZeroVector;
+	double HitTime = -1.;
+	bool bWaitingForImpact = false;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
 

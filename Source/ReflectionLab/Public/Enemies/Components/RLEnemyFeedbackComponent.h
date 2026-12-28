@@ -7,6 +7,11 @@
 class USoundBase;
 class UStaticMesh;
 class UMaterialInterface;
+class UMaterialBillboardComponent;
+class UMaterialInstanceDynamic;
+class URLEnemyAttackComponent;
+class ARLProjectile;
+class UMeshComponent;
 
 USTRUCT(BlueprintType)
 struct REFLECTIONLAB_API FRLEnemyFeedbackSettings
@@ -41,12 +46,54 @@ class REFLECTIONLAB_API URLEnemyFeedbackComponent : public UActorComponent
 public:
 	URLEnemyFeedbackComponent();
 	void Configure(const FRLEnemyFeedbackSettings& NewSettings);
+	void InitializeShotCharge(URLEnemyAttackComponent& Attack, USceneComponent& Muzzle, UMaterialInterface* Material);
 	void PlayHitSound() const;
+	void PlayBodyHit(const FVector& Direction, const ARLProjectile* Projectile, bool bBat, bool bLethal);
+	void PlayBarrierBreak(const FVector& Direction);
+	UMaterialInstanceDynamic* DetachFinishingFlash();
+	static void FadeImpact(UMaterialInstanceDynamic& Flash, float Seconds);
 	void SpawnDeathEffect() const;
-	void PlayShootAnimation() const;
-	void ResetCombatAnimation() const;
+	void PlayShootAnimation();
+	void ResetCombatAnimation();
 
 private:
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	void ScheduleShotCharge();
+	void BeginShotCharge();
+	void HideShotCharge();
+	void StartImpact(const FVector& Direction, float Angle, float Hold, bool bBat, bool bShowFlash);
+	void UpdateImpact();
+	void ResetImpact();
+
+	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact")
+	TObjectPtr<UMaterialInterface> ImpactOverlay;
+	// Modular bosses name their body meshes here. Empty means the character's skeletal mesh.
+	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact")
+	TArray<FName> ImpactSurfaces;
+	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact")
+	TArray<TObjectPtr<USoundBase>> BodyHitSounds;
+	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact", meta=(ClampMin="0", ClampMax="2"))
+	float BodyHitVolume = .82f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> FlashMID;
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UMeshComponent>, TObjectPtr<UMaterialInterface>> SavedOverlays;
+	double ImpactTime = -1.;
+	float PoseHold = 0.f;
+	bool bHeldPose = false;
+	bool bFinishingBlow = false;
+	int32 LastBodySound = INDEX_NONE;
+
+	TWeakObjectPtr<URLEnemyAttackComponent> ChargeSource;
+	FTimerHandle ChargeTimer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialBillboardComponent> ChargeSprite;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ChargeMID;
+
 	UPROPERTY(Transient)
 	FRLEnemyFeedbackSettings Settings;
 };

@@ -18,6 +18,7 @@ public:
 	virtual void NativeInitializeAnimation() override;
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 	void PlayShootAnimation();
+	void ReactToHit(const FVector& WorldDirection, float Degrees, bool bBat);
 	void ResetCombatAnimation();
 	bool IsShooting() const { return bIsShooting; }
 	bool IsMoving() const { return GroundSpeed > 3.0f; }
@@ -55,6 +56,10 @@ protected:
 
 private:
 	friend struct FRLEnemyAnimInstanceProxy;
+	FVector ImpactDirection = FVector::ZeroVector;
+	float ImpactAge = 1.f;
+	float ImpactDegrees = 0.f;
+	float ImpactTwist = 0.f;
 	float ShootTimeRemaining = 0.0f;
 	uint32 ShotSerial = 0;
 	uint32 ResetSerial = 0;

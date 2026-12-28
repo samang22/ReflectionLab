@@ -96,7 +96,7 @@ private:
 	bool CanParry() const;
 	void UpdateParry();
 	bool IsWithinParryArc(const FVector& Location) const;
-	bool TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss, bool bAllowCounter, bool& bCounterHit, FHitResult& FirstHit);
+	bool TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss, bool bAllowCounter, bool& bCounterHit, FHitResult& FirstHit, bool* bFinisher = nullptr);
 	bool TryParryProjectile(ARLProjectile* Projectile, int32 ResultingCombo,
 		bool& bOutPerfectParry, bool& bOutCloseRangeParry);
 	void SpawnAdditionalReflectedProjectiles(ARLProjectile* SourceProjectile,

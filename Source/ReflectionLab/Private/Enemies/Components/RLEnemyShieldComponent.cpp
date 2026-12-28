@@ -1,5 +1,6 @@
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
+#include "Enemies/Components/RLEnemyFeedbackComponent.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
@@ -93,6 +94,10 @@ void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming)
 		if (auto* Role = GetOwner()->FindComponentByClass<URLAssaultEnemyComponent>()) { Role->Stun(1.2f); }
 	}
 	if (!bShatter || GetNetMode() == NM_DedicatedServer) { return; }
+	if (auto* Feedback = GetOwner()->FindComponentByClass<URLEnemyFeedbackComponent>())
+	{
+		Feedback->PlayBarrierBreak(Incoming);
+	}
 
 	const FVector Center = Visual->GetComponentLocation();
 	if (ShatterSound && ShatterVolume > 0.0f)

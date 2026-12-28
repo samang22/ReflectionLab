@@ -152,6 +152,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Feedback", meta = (ClampMin = "0.1"))
 	float HitSoundPitchMax = 1.06f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Feedback")
+	TObjectPtr<UMaterialInterface> ShotChargeMaterial;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Feedback|Death")
 	TObjectPtr<UStaticMesh> DeathEffectShardMesh;
 

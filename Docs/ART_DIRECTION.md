@@ -7,6 +7,7 @@
 | 환경 | [바닥](../Content/ReflectionLab/Art/Materials/World/M_LabFloorPanels.uasset)과 [벽](../Content/ReflectionLab/Art/Materials/World/M_LabWallPanels.uasset)의 패널 구획, 절제된 금속 반사 | 실제 게임 카메라에서 밝은 반사광 위로 탄이 지나갈 때와 복도 진입 시 벽 겹침 |
 | 파괴 가능한 가벽 | 윗면을 가로질러 옆면까지 이어지는 짙은 균열을 처음부터 표시한다. | 튜토리얼 폭발탄 방과 R01에서 피격 전에도 일반 벽과 구분되는지, 파괴 후 균열이 남지 않는지 |
 | 일반 적 | [ImpactDummy](../Content/ReflectionLab/Art/Enemies/ImpactDummy)의 관절과 파편, 배리어 충전·파열 | 스폰 첫 프레임과 사망 직후 배경에 묻히는지, 동시 파괴 시 위험탄을 가리는지 |
+| 일반 적 사격 예고 | [M_MuzzleCharge](../Content/ReflectionLab/Art/Materials/Enemies/M_MuzzleCharge.uasset)의 가는 빛줄기가 손 앞이나 총구로 모이고 발사 순간 사라진다. 쌍둥이는 탄의 주황·청록색을 따르고 랠리는 보라색을 쓴다. | 탑뷰에서 배리어와 바닥 반사 위로 모이는 방향이 읽히는지, 여러 적의 연사 중 날아오는 탄과 구별되는지 |
 | 공격과 패리 | 유색 테두리와 발광 코어, 매끈한 고리, 콤보에 따라 강해지는 방망이와 궤적 | 퍼펙트 패리 분산 중 정면탄과 적 탄의 진행 방향이 구분되는지 |
 | 전투 커서 | 기본 폭 24px, 흰색 모서리 네 개와 청록색 좌우 표시, 검은 외곽선, 고정 중앙점 | 정밀 조준 때 18px로 수축, 패리 적중 때 최대 30px로 확장, 퍼펙트 때 청록색 발광, 재사용 대기 중 좌우 표시 채도 감소. 메뉴는 기본 포인터 사용 |
 | 반사와 랠리 | 반투명 반사벽의 점유색, 보랏빛 랠리, [랠리 집중 연출](../Source/ReflectionLab/Private/Enemies/Components/RLRallyFocusComponent.cpp) | 벽 소유자가 바뀌는 순간, 전이가 도달한 사수와 후계자, 결투 종료 뒤 색상 복구 |
@@ -21,6 +22,12 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 `BP_RLGameMode → Impact Mark Material`에 연결한 `M_LabImpactMark`는 [생성 스크립트](../Scripts/Editor/SetupImpactMarks.py)로 만든다. 재생성은 렌더링을 켠 Python 명령렛에서 `-AllowCommandletRendering -RenderOffscreen -RebuildMarks`로 실행한다. 기존 그래프를 교체하므로 수동 편집을 먼저 확인한다. T00_Orientation과 R01~R05를 각각 열고 `RLEditor.ImpactMarks`로 충돌과 초기화를 검사한다. R01_Explosion은 문 이동과 풀 상한도 검사한다. `Saved/Screenshots/R01Marks.png`와 `R01Cooled.png`는 테스트용 충돌 직후와 잔열이 식은 시점의 화면이다.
 
 측정 장면은 같은 해상도·카메라·조명·게임 단계로 맞춘다. 정지는 실루엣과 대비를, 영상은 떨림·지연·타격 리듬을 검토한다. 참고 자료와 채택 범위는 [기록 양식](References/README.md)에 남긴다.
+
+## 본체 피격
+
+- 더미는 충격 방향으로 척추, 머리, 팔이 시차를 두고 꺾인 뒤 0.30초 안에 돌아온다. 발과 충돌체는 유지한다. 모듈형 보스는 전용 동작을 유지하고 Enemy Feedback의 Impact Surfaces에 지정한 본체 메시에만 섬광을 낸다.
+- 본체는 M_EnemyImpact로 약 0.04초 동안 밝게 강조하고 맞은 쪽에 남은 주황빛을 0.12초까지 지운다. 배리어 차단과 파괴는 본체 섬광과 구분한다. 사망 시 같은 섬광을 더미 파츠로 넘긴다.
+- Body Hit Sounds에서 저역 충격, 플라스틱 외장, 약 0.05초 늦는 관절 소리와 짧은 방전을 합친 세 가지 음원 중 하나를 재생한다. 연속 적중 시 같은 소리를 피하고 SC_DummyImpact로 동시 재생을 3개로 제한한다. 원음은 Scripts/GenerateBodyHits.py, 연결 확인은 Scripts/Editor/SetupEnemyImpact.py의 -VerifyBodyImpact 옵션을 쓴다.
 
 ## 배리어 타격
 

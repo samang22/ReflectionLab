@@ -9,6 +9,8 @@
 #include "Enemies/RLRobotMinionCharacter.h"
 #include "Enemies/Components/RLBossLaserComponent.h"
 #include "Enemies/Components/RLEnemySpawnVisualComponent.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLExplosiveBossPresentationComponent.h"
@@ -683,6 +685,48 @@ bool FRLBreakableWallTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Reflected explosive destroys cover immediately on contact"), Wall->GetRemainingHealth(), 0);
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLShotChargeTest, "ReflectionLab.Combat.ShotCharge",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRLShotChargeTest::RunTest(const FString& Parameters)
+{
+	FRevisionWorld Context;
+	auto* World = Context.World;
+	if (!TestNotNull(TEXT("Test world"), World)) { return false; }
+	auto* Pool = World->GetSubsystem<URLEnemyPoolSubsystem>();
+	const FTransform Transform(FRotator::ZeroRotator, FVector(0, 0, 100));
+	for (const TCHAR* Path : {
+		TEXT("/Game/ReflectionLab/Gameplay/Enemies/BP_RLEnemyCharacter.BP_RLEnemyCharacter_C"),
+		TEXT("/Game/ReflectionLab/Gameplay/Enemies/BP_RLRobotMinion.BP_RLRobotMinion_C") })
+	{
+		auto* Class = LoadClass<ARLEnemyCharacter>(nullptr, Path);
+		if (!TestNotNull(TEXT("Shooter class"), Class)) { return false; }
+		auto* Enemy = Pool->AcquireEnemy(Class, Transform);
+		if (!TestNotNull(TEXT("Shooter"), Enemy)) { return false; }
+		auto* Sprite = Enemy->FindComponentByClass<UMaterialBillboardComponent>();
+		auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>();
+		if (!TestNotNull(TEXT("Charge material bound on shooter BP"), Sprite)) { return false; }
+		Enemy->FindComponentByClass<URLEnemySpawnVisualComponent>()->CancelSpawn();
+		Attack->StopFiring();
+		Attack->PrepareShot(.5f);
+		TestFalse(TEXT("No charge during cooldown"), Sprite->IsVisible());
+		for (int32 i = 0; i < 5; ++i) { ++GFrameCounter; World->Tick(LEVELTICK_All, .05f); }
+		TestTrue(TEXT("Charge during windup"), Sprite->IsVisible());
+		Attack->OnShotSpawned.ExecuteIfBound();
+		TestFalse(TEXT("Release hides charge"), Sprite->IsVisible());
+		Attack->PrepareShot(.2f);
+		Attack->StopFiring();
+		TestFalse(TEXT("Interrupt hides charge"), Sprite->IsVisible());
+		Attack->PrepareShot(.5f);
+		Enemy->ReturnToPool();
+		auto* Reused = Pool->AcquireEnemy(Class, Transform);
+		TestTrue(TEXT("Same sprite reused"), Reused == Enemy && Reused->FindComponentByClass<UMaterialBillboardComponent>() == Sprite);
+		for (int32 i = 0; i < 5; ++i) { ++GFrameCounter; World->Tick(LEVELTICK_All, .05f); }
+		TestFalse(TEXT("Cancelled windup cannot reappear after reuse"), Sprite->IsVisible());
+		Reused->ReturnToPool();
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLRobotPracticeLaserTest, "ReflectionLab.Combat.RobotPracticeLaser",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FRLRobotPracticeLaserTest::RunTest(const FString& Parameters)

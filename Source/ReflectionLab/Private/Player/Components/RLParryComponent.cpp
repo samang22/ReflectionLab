@@ -400,11 +400,14 @@ void URLParryComponent::UpdateParry()
 		FeedbackComponent->PlayBatHit(BatHit.ImpactPoint);
 	}
 	bool bCounterHit = false;
+	bool bFinisher = bHitBoss && (!IsValid(ChamberBoss) || !ChamberBoss->IsPoolActive());
 	const bool bHitEnemy = (!Mode || Mode->GetRunState() == ERLRunState::PlayingRound) &&
-		TryStrikeNearbyEnemies(Player, ChamberBoss, !bHitBoss && ParriedProjectileCount == 0, bCounterHit, BatHit);
+		TryStrikeNearbyEnemies(Player, ChamberBoss, !bHitBoss && ParriedProjectileCount == 0, bCounterHit, BatHit, &bFinisher);
 	const bool bBatHit = bHitBoss || bHitEnemy;
 	// Count the entire swing once, including the chamber's separate stagger targets.
 	const bool bBlast = bBatHit && !bCounterHit && RewardComponent->OnBatStrike(BatHit.ImpactPoint);
+	// Resolve the strongest contact once per swing, even when it also catches a projectile.
+	const float BatStop = bBlast ? .105f : bFinisher ? .10f : bCounterHit ? .04f : bBatFollowUpInProgress ? .035f : .065f;
 	if (bBatHit && !bCounterHit)
 	{
 		FeedbackComponent->PlayBatImpactSound();
@@ -418,11 +421,11 @@ void URLParryComponent::UpdateParry()
 		RewardComponent->ApplyPerfectRecovery(Result);
 		ProgressionComponent->RegisterSuccess(Result);
 		FeedbackComponent->PlayParryImpactSound(ParrySoundLocation, ProgressionComponent->GetEnhancementLevel(), bPerfectParry);
-		if (bBlast) { FeedbackComponent->TriggerHitStop(.105f); }
-		else if (!HeldShots.ContainsByPredicate([](const FHeldShot& Held) { return Held.IsOverload(); }))
+		if (!HeldShots.ContainsByPredicate([](const FHeldShot& Held) { return Held.IsOverload(); }))
 		{
-			FeedbackComponent->TriggerParryHitStop(bPerfectParry, bOverdrive);
+			FeedbackComponent->TriggerParryHitStop(bPerfectParry, bOverdrive, bBatHit ? BatStop : 0.f);
 		}
+		else if (bBlast) { FeedbackComponent->TriggerHitStop(BatStop); }
 		EndParry(true, bBatHit, bPerfectParry);
 		if (bOverdrive)
 		{
@@ -432,14 +435,12 @@ void URLParryComponent::UpdateParry()
 	else if (bBatHit)
 	{
 		FRLPlaytest::Event(this, TEXT("bat_only"));
-		if (bBlast) { FeedbackComponent->TriggerHitStop(.105f); }
-		else if (bCounterHit) { FeedbackComponent->TriggerHitStop(.04f); }
-		else { FeedbackComponent->TriggerParryHitStop(false, false); }
+		FeedbackComponent->TriggerHitStop(BatStop);
 		EndParry(true, true);
 	}
 }
 
-bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss, bool bAllowCounter, bool& bCounterHit, FHitResult& FirstHit)
+bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter* ChamberBoss, bool bAllowCounter, bool& bCounterHit, FHitResult& FirstHit, bool* bFinisher)
 {
 	if (BatStrikeDamage <= 0.0f || !Player.IsPlayerControlled()) { return false; }
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrikeTargets), false, &Player);
@@ -491,6 +492,7 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter*
 		if (bBackflow || Enemy->TakeBatHit(BatStrikeDamage * RewardComponent->GetBatMultiplier(), &Player) > 0.0f)
 		{
 			if (!bHit && !FirstHit.GetActor()) { FirstHit = Hit; }
+			if (bFinisher && !bBackflow && (!IsValid(Enemy) || !Enemy->IsPoolActive())) { *bFinisher = true; }
 			FeedbackComponent->PlayBatHit(Hit.ImpactPoint);
 			bHit = true;
 			if (bBackflow) { break; }
