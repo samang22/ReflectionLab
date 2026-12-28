@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLEnemyFeedbackComponent.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 
 #include "Animation/RLEnemyAnimInstance.h"
 #include "Combat/RLExplosionVisual.h"
@@ -127,6 +128,7 @@ void URLEnemyFeedbackComponent::EndPlay(const EEndPlayReason::Type Reason)
 
 void URLEnemyFeedbackComponent::PlayShootAnimation()
 {
+	if (auto* Kit = GetOwner()->FindComponentByClass<URLEnemyKitComponent>()) { Kit->Shot(); }
 	HideShotCharge();
 	const ACharacter* Character = Cast<ACharacter>(GetOwner());
 	if (Character && Character->GetMesh())

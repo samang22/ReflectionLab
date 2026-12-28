@@ -1,4 +1,5 @@
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 #include "Framework/RLUserOptions.h"
 #include "Player/Components/RLParryFeedbackComponent.h"
 #include "Engine/DamageEvents.h"
@@ -66,6 +67,7 @@ ARLEnemyCharacter::ARLEnemyCharacter()
 	GetMesh()->SetReceivesDecals(false);
 	GetMesh()->SetAnimInstanceClass(URLEnemyAnimInstance::StaticClass());
 
+	TrialKit = CreateDefaultSubobject<URLEnemyKitComponent>(TEXT("TrialKit"));
 	HealthComponent = CreateDefaultSubobject<URLHealthComponent>(TEXT("HealthComponent"));
 	AttackComponent = CreateDefaultSubobject<URLEnemyAttackComponent>(TEXT("AttackComponent"));
 	EnemyMovementComponent = CreateDefaultSubobject<URLEnemyMovementComponent>(TEXT("EnemyMovementComponent"));
@@ -309,6 +311,7 @@ float ARLEnemyCharacter::ReceiveDamage(float DamageAmount, const FDamageEvent& D
 		DeathDirection = (GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal2D();
 	}
 	const FVector HitPosition = GetActorLocation();
+	bBatFinisher = bBatHit && AppliedDamage >= PreviousHealth;
 	FeedbackComponent->PlayBodyHit(DeathDirection, Projectile, bBatHit, AppliedDamage >= PreviousHealth);
 	ApplyCombatDamage(AppliedDamage);
 	if (FRLUserOptions::Get(this).bDamage)
@@ -452,7 +455,7 @@ void ARLEnemyCharacter::Die()
 	if (auto* Assault = FindComponentByClass<URLAssaultEnemyComponent>()) { Assault->OnKilled(); }
 	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>()) { Practice->OnDefeated(); }
 	URLEnemyPoolSubsystem* Pool = GetWorld()->GetSubsystem<URLEnemyPoolSubsystem>();
-	if (DeathParts.IsEmpty() || !Pool || !Pool->ScatterParts(*GetMesh(), DeathParts, DeathDirection))
+	if ((DeathParts.IsEmpty() && TrialKit->ActiveParts().IsEmpty()) || !Pool || !Pool->ScatterParts(*GetMesh(), DeathParts, DeathDirection))
 	{
 		FeedbackComponent->SpawnDeathEffect();
 	}
@@ -493,6 +496,7 @@ void ARLEnemyCharacter::ActivateFromPool(const FTransform& SpawnTransform)
 {
 	++PoolActivationSerial;
 	DeathDirection = FVector::ZeroVector;
+	bBatFinisher = false;
 	ResetOptionalCombatComponents();
 	// Reset attack timers before making this instance active again.
 	AttackComponent->StopFiring();
@@ -529,6 +533,7 @@ void ARLEnemyCharacter::BeginSpawnPresentation()
 {
 	SetActorEnableCollision(false);
 	EnemyMovementComponent->ActivateForPool();
+	if (TrialKit->Meshes.Contains(TEXT("Chassis"))) { TrialKit->Equip(ERLEnemyKit::Laser); }
 	if (SpawnVisualComponent->StartSpawn(GetMesh()))
 	{
 		ShieldComponent->UpdateVisual();
@@ -556,6 +561,7 @@ void ARLEnemyCharacter::HandleSpawnFinished()
 
 void ARLEnemyCharacter::DeactivateForPool()
 {
+	TrialKit->ResetKit();
 	if (auto* MirrorRole = FindComponentByClass<URLMirrorEnemyComponent>())
 	{
 		MirrorRole->DestroyComponent();

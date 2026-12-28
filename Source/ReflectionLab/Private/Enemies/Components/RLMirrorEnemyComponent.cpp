@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLMirrorEnemyComponent.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Components/DecalComponent.h"
 #include "Data/RLBossChargeDataAsset.h"
@@ -88,6 +89,8 @@ void URLMirrorEnemyComponent::Configure(const AActor& Marker, URLProjectileDefin
 	}
 	if (bSniper ? (!Shot || !Enemy->ProjectileClass || Mirrors.IsEmpty()) : !LinkedWall.IsValid()) { return; }
 
+	Enemy->TrialKit->Equip(bSniper ? ERLEnemyKit::Sniper : ERLEnemyKit::Link);
+	Enemy->TrialKit->SetLink(LinkedWall.Get());
 	const FLinearColor Color = bSniper ? FLinearColor(1.f,0.42f,0.025f) : FLinearColor(1.f,0.015f,0.08f);
 	Enemy->ShieldComponent->SetPersonalColor(Color);
 	Enemy->SetTutorialMovementLocked(true);
@@ -144,6 +147,8 @@ void URLMirrorEnemyComponent::ConfigureGuard(const AActor& Marker, URLLinearCham
 	Material->SetVectorParameterValue(TEXT("ProjectileColor"), FLinearColor(1.f, 0.32f, 0.025f));
 	Material->SetScalarParameterValue(TEXT("EmissiveIntensity"), 1.4f);
 	Panel->SetMaterial(0, Material);
+	// Retain the authored blocking plane even with the segmented glass fitted.
+	Panel->SetHiddenInGame(Enemy->TrialKit->Equip(ERLEnemyKit::Guard));
 	Panel->RegisterComponent();
 	Lines.Add(Panel);
 	if (!Chamber || !Chamber->GetChargeMaterial()) { return; }
@@ -165,6 +170,7 @@ void URLMirrorEnemyComponent::ConfigureGuard(const AActor& Marker, URLLinearCham
 	Charge->bGuardCharge = true;
 	Charge->RegisterComponent();
 	Charge->InitializeShieldCharge(ChargeLine);
+	Enemy->TrialKit->SetCharge(Charge);
 	Schedule(0.15f);
 }
 

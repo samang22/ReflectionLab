@@ -4,6 +4,7 @@
 #include "Combat/RLProjectile.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -73,7 +74,11 @@ void URLEnemyFeedbackComponent::StartImpact(const FVector& Direction, float Angl
 		SavedOverlays.Add(Surface, Surface->GetOverlayMaterial());
 		Surface->SetOverlayMaterial(FlashMID);
 	};
-	if (ImpactSurfaces.IsEmpty()) { Mark(Mesh); }
+	if (ImpactSurfaces.IsEmpty())
+	{
+		Mark(Mesh);
+		for (auto& Piece : Enemy->TrialKit->ActiveParts()) { Mark(Piece.Get()); }
+	}
 	else
 	{
 		for (auto* Part : TInlineComponentArray<UMeshComponent*>(Enemy))

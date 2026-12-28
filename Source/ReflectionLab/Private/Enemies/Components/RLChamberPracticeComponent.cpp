@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 #include "Framework/PlayerController/RLPlayerController.h"
 #include "Framework/RLPlaytest.h"
 #include "Framework/RLCampaignVera.h"
@@ -66,6 +67,8 @@ URLChamberPracticeComponent* URLChamberPracticeComponent::Attach(ARLEnemyCharact
 {
 	auto* Practice = NewObject<URLChamberPracticeComponent>(&Enemy);
 	Practice->Role = NewRole;
+	Enemy.TrialKit->Equip(NewRole == ERole::Rally ? ERLEnemyKit::Duelist :
+		(NewRole == ERole::CrossSource ? ERLEnemyKit::Gunner : ERLEnemyKit::Runner));
 	Practice->RegisterComponent();
 	if (NewRole != ERole::Rally) { Practice->Marker = CreateMarker(Enemy, 135.0f, 68.0f); }
 	Enemy.SetTutorialMovementLocked(true);

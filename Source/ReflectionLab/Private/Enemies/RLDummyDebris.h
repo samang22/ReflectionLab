@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "RLDummyDebris.generated.h"
 
+enum class ERLEnemyKit : uint8;
+
 // Detached from the enemy so a new pool lease can start while the pieces settle.
 UCLASS(NotBlueprintable, Transient)
 class ARLDummyDebris : public AActor
@@ -17,7 +19,12 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	UStaticMeshComponent* Place(UStaticMesh* Mesh, const FTransform& Start);
 	void LaunchPieces();
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Afterglow;
+	ERLEnemyKit Role{};
+	int32 BodyCount = 0;
+	FVector Forward = FVector::ForwardVector;
 	UPROPERTY(Transient)
 	TObjectPtr<class UMaterialInstanceDynamic> FinishingFlash;
 	FVector LaunchDirection = FVector::ZeroVector;

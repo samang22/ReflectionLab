@@ -23,6 +23,22 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 
 측정 장면은 같은 해상도·카메라·조명·게임 단계로 맞춘다. 정지는 실루엣과 대비를, 영상은 떨림·지연·타격 리듬을 검토한다. 참고 자료와 채택 범위는 [기록 양식](References/README.md)에 남긴다.
 
+## 특수 일반 적의 외장과 파편
+
+흰색 충돌 시험 더미의 관절과 기존 보행·사격 동작을 유지한다. 기본 사수는 장비를 달지 않는다. 탑뷰에서 적의 역할은 큰 실루엣과 발광부로 구분한다.
+
+| 구간 | 식별 형태와 움직임 |
+| --- | --- |
+| R01 | 폭발탄병의 주황색 압력구와 오른팔 포신, 직선 돌진병의 붉은 유선형 외피와 종아리 완충기 |
+| R02 | 방패병의 세 구간 유리 방패, 저격병의 긴 조준경, 점유병의 반사벽 추적 접시, 반사 돌진병의 양팔 회전판 |
+| R03 | 과부하병의 보라색 건틀릿 한 쌍, 전이 시점부터 차례로 솟아오르는 강화 사수의 축전지 세 개 |
+| R04 | 포격병의 주황색 +와 삼연포, 추격병의 청록색 ×와 피스톤, 호위하는 동안만 나타나는 양팔 방향 표시 |
+| R05 | 레이저 미니언의 세 다리와 붉은 렌즈. 기존 스켈레탈 메시는 숨기고 조준과 발사 소켓을 유지한다. |
+
+[BuildTrialKits.py](../Scripts/Editor/BuildTrialKits.py)를 에디터의 `-ExecutePythonScript`로 실행하면 [TrialKits](../Content/ReflectionLab/Art/Enemies/TrialKits)에서 누락된 메시를 만들고 BP_RLEnemyCharacter와 BP_RLRobotMinion의 TrialKit → Meshes에 연결한다. 기존 메시를 덮어쓰지 않는다. `-TrialMeshesOnly`는 BP 연결을 생략하며 `-VerifyTrialKits`는 저장된 연결·재질·단순 충돌을 검사한다. 장비의 위치, 반동과 전개 동작은 [RLEnemyKitComponent](../Source/ReflectionLab/Private/Enemies/Components/RLEnemyKitComponent.cpp)에서 조정한다.
+
+처치 시 [RLDummyDebris](../Source/ReflectionLab/Private/Enemies/RLDummyDebris.cpp)가 마지막 자세와 장비를 복사한다. 더미의 15개 관절 파편은 2.5초, 외장은 3초 후부터 0.4초간 축소된다. 레이저 미니언은 기계 부품만 남긴다. 잔해는 정적 지형에만 물리 반응하며 동시 네 묶음을 넘기면 가장 오래된 묶음부터 재사용한다. 변경 후 `ReflectionLab.Campaign.TrialKits`와 실제 전투 카메라에서 장비 전환 및 사망 장면을 확인한다.
+
 ## 본체 피격
 
 - 더미는 충격 방향으로 척추, 머리, 팔이 시차를 두고 꺾인 뒤 0.30초 안에 돌아온다. 발과 충돌체는 유지한다. 모듈형 보스는 전용 동작을 유지하고 Enemy Feedback의 Impact Surfaces에 지정한 본체 메시에만 섬광을 낸다.

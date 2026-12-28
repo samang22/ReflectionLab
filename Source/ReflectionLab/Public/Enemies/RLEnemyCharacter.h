@@ -17,6 +17,7 @@ class USphereComponent;
 class ARLProjectile;
 class ARLExpandingRingAttack;
 class URLEnemyPoolSubsystem;
+class URLEnemyKitComponent;
 class URLHealthComponent;
 class URLEnemyAttackComponent;
 class URLEnemyMovementComponent;
@@ -31,10 +32,14 @@ class REFLECTIONLAB_API ARLEnemyCharacter : public ACharacter
 	friend class URLAssaultEnemyComponent;
 	friend class URLChamberPracticeComponent;
 	friend class URLMirrorEnemyComponent;
+	friend class URLEnemyKitComponent;
 
 public:
 	uint64 GetPoolActivationSerial() const { return PoolActivationSerial; }
 	ARLEnemyCharacter();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Enemy|Presentation")
+	TObjectPtr<URLEnemyKitComponent> TrialKit;
 
 	virtual float TakeDamage(
 		float DamageAmount,
@@ -163,6 +168,8 @@ protected:
 	TMap<FName, TObjectPtr<UStaticMesh>> DeathParts;
 
 	FVector DeathDirection = FVector::ZeroVector;
+	bool bBatFinisher = false;
+	friend class ARLDummyDebris;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Feedback|Death")
 	TObjectPtr<UMaterialInterface> DeathEffectShardMaterial;

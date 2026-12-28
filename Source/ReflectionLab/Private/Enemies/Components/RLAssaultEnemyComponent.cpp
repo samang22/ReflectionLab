@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 
 #include "Combat/RLVFXPoolSubsystem.h"
 #include "Components/DecalComponent.h"
@@ -42,8 +43,8 @@ void URLAssaultEnemyComponent::Configure(URLLinearChamberComponent* Room, const 
 	Enemy->SetTutorialCombatControlled(true);
 	const FLinearColor Color = bCharger ? FLinearColor(1,0.015f,0.04f) : FLinearColor(1,0.28f,0.01f);
 	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(Color);
-	// Reuse the dummy BP's shield geometry and impact material, independently of shield visibility.
-	if (Enemy->DeathEffectShardMaterial && Enemy->ShieldVisual->GetStaticMesh())
+	const auto Kit = bCharger ? (bMirrorCharge ? ERLEnemyKit::Rebound : ERLEnemyKit::Ram) : ERLEnemyKit::Bomber;
+	if (!Enemy->TrialKit->Equip(Kit) && Enemy->DeathEffectShardMaterial && Enemy->ShieldVisual->GetStaticMesh())
 	{
 		Paint = UMaterialInstanceDynamic::Create(Enemy->DeathEffectShardMaterial, this);
 		Paint->SetVectorParameterValue(TEXT("ProjectileColor"), Color);
@@ -96,6 +97,7 @@ void URLAssaultEnemyComponent::Configure(URLLinearChamberComponent* Room, const 
 		Charge->OnChargerStagger.BindUObject(this, &ThisClass::Impact);
 		Charge->RegisterComponent();
 		Charge->InitializeShieldCharge(Line);
+		Enemy->TrialKit->SetCharge(Charge);
 	}
 	else
 	{

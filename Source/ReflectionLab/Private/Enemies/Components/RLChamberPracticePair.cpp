@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExplosionVisual.h"
@@ -93,6 +94,7 @@ bool URLChamberPracticeComponent::StartCrossReturn(ARLEnemyCharacter& Receiver, 
 		Charge->OnPartnerImpact.BindUObject(Runner, &URLChamberPracticeComponent::OnPartnerImpact);
 		Charge->RegisterComponent();
 		Charge->InitializeTwinCharge(Runner->ChargeLine, Receiver.ShieldVisual->GetStaticMesh(), Receiver.DeathEffectShardMaterial);
+		Receiver.TrialKit->SetCharge(Charge);
 	}
 	return true;
 }
@@ -405,6 +407,10 @@ void URLChamberPracticeComponent::CleanupPair()
 	PauseEscorts(false);
 	for (auto& Wing : Wings)
 	{
+		if (auto* Guard = ResolveEscort(Wing.EscortIndex); Guard && Guard->TrialKit->GetRole() == ERLEnemyKit::Escort)
+		{
+			Guard->TrialKit->ResetKit();
+		}
 		if (auto* Guide = Wing.Guide.Get()) { Guide->DestroyComponent(); }
 	}
 	if (IsValid(PairCharge)) { PairCharge->Cancel(); PairCharge->DestroyComponent(); }

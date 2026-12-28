@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
@@ -75,6 +76,7 @@ void URLChamberPracticeComponent::MoveWings(const APawn& Player, float Dt)
 			}
 			continue;
 		}
+		if (Guard->TrialKit->GetRole() == ERLEnemyKit::None) { Guard->TrialKit->Equip(ERLEnemyKit::Escort); }
 		if (Wing.bAiming || Guard->EnemyMovementComponent->IsRepositioning()) { continue; }
 		StepToWing(*Guard, Slot, 425., Dt);
 	}

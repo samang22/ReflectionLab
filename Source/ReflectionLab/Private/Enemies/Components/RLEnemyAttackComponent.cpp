@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLEnemyKitComponent.h"
 #include "Framework/PlayerController/RLLabTuning.h"
 
 #include "Combat/RLExpandingRingAttack.h"
@@ -57,6 +58,13 @@ void URLEnemyAttackComponent::ClearOvercharge()
 {
 	if (auto* Marker = ChargeMarker.Get()) { Marker->DestroyComponent(); }
 	ChargeMarker.Reset();
+	if (bOvercharged)
+	{
+		if (auto* Kit = GetOwner()->FindComponentByClass<URLEnemyKitComponent>(); Kit && Kit->GetRole() == ERLEnemyKit::Battery)
+		{
+			Kit->ResetKit();
+		}
+	}
 	bOvercharged = false;
 	bCounterSpent = false;
 	TransferOrder = INDEX_NONE;
@@ -245,6 +253,10 @@ void URLEnemyAttackComponent::EnableOvercharge(int32 Order, const TSharedRef<FEs
 void URLEnemyAttackComponent::ShowOvercharge()
 {
 	if (!bOvercharged || ChargeMarker.IsValid()) { return; }
+	if (auto* Kit = GetOwner()->FindComponentByClass<URLEnemyKitComponent>(); Kit && Kit->GetRole() != ERLEnemyKit::Duelist)
+	{
+		Kit->Equip(ERLEnemyKit::Battery);
+	}
 	GetOwner()->FindComponentByClass<URLEnemyShieldComponent>()->SetPersonalColor(URLChamberPracticeComponent::OverchargeMagenta);
 	auto* Marker = URLChamberPracticeComponent::CreateMarker(*GetOwner(), 145.f, 52.f);
 	Marker->SetText(FText::FromString(TEXT("+")));
