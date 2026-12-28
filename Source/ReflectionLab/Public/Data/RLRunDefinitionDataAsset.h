@@ -65,7 +65,7 @@ struct REFLECTIONLAB_API FRLCoverCrossfireSettings
 UENUM(BlueprintType)
 enum class ERLChamberApproachRule : uint8
 {
-	Standard, Rally, CrossReturn
+	Standard, Rally, CrossReturn, CrossReturnRelay
 };
 
 USTRUCT(BlueprintType)
@@ -84,11 +84,18 @@ struct REFLECTIONLAB_API FRLChamberApproachDefinition
 	FText Briefing;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
 	FName RoomTagPrefix = TEXT("Approach");
+	// Optional separate formation for a follow-up wave inside the same room.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
+	FName SpawnTagPrefix = NAME_None;
 	// When assigned, spawn this class at each RobotSpawn point for this approach.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Approach", meta=(EditCondition="bEnabled"))
 	TSubclassOf<ARLEnemyCharacter> SpecialEnemyClass;
 
 	FName GetRoomTag(const TCHAR* Suffix) const;
+	FName GetSpawnTag(const TCHAR* Suffix) const
+	{
+		return SpawnTagPrefix.IsNone() ? GetRoomTag(Suffix) : FName(SpawnTagPrefix.ToString() + Suffix);
+	}
 };
 
 USTRUCT(BlueprintType)
@@ -140,6 +147,11 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 			GetChamberApproach(Index).bEnabled && GetChamberApproach(Index + 1).bEnabled &&
 			!GetChamberApproach(Index).RoomTagPrefix.IsNone() &&
 			GetChamberApproach(Index).RoomTagPrefix == GetChamberApproach(Index + 1).RoomTagPrefix;
+	}
+	int32 GetRoomStartWave(int32 Index) const
+	{
+		while (Index > 0 && ContinuesInSameRoom(Index - 1)) { --Index; }
+		return Index;
 	}
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Chamber",
 		meta=(EditCondition="ChamberEncounter == ERLChamberEncounter::Cover", EditConditionHides))

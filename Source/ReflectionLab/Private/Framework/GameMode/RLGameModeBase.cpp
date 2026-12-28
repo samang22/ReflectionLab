@@ -37,7 +37,16 @@
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
-
+namespace
+{
+	void ScheduleNextApproach(URLWaveComponent& Waves, URLLinearChamberComponent& Chamber,
+		const FRLChamberApproachDefinition& Next)
+	{
+		constexpr float Delay = 1.5f;
+		if (Next.Rule == ERLChamberApproachRule::CrossReturnRelay) { Chamber.PreviewTwinRelay(Next, Delay); }
+		Waves.Schedule(Delay);
+	}
+}
 
 ARLGameModeBase::ARLGameModeBase()
 {
@@ -356,8 +365,14 @@ void ARLGameModeBase::RestartRun()
 		Waves->GetIndex() >= 0 && Waves->GetIndex() < Round->GetChamberApproachCount())
 	{
 		auto* Player = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0));
-		const FName SpawnTag = Round->ChamberApproach.GetRoomTag(TEXT("PlayerSpawn"));
-		const auto* Entry = LinearChamber->FindRoomMarker(SpawnTag);
+		int32 Start = Round->GetRoomStartWave(Waves->GetIndex());
+		const auto* Entry = LinearChamber->FindRoomMarker(Round->GetChamberApproach(Start).GetRoomTag(TEXT("PlayerSpawn")));
+		if (!Entry && Start > 0)
+		{
+			// Older levels only authored the round entrance.
+			Start = 0;
+			Entry = LinearChamber->FindRoomMarker(Round->ChamberApproach.GetRoomTag(TEXT("PlayerSpawn")));
+		}
 		if (!Player || !Entry || !Player->ReviveAtCheckpoint(Entry->GetActorTransform(), Player->GetMaxHealth()))
 		{
 			UE_LOG(LogTemp, Error, TEXT("Cannot restore campaign checkpoint for round %d."), CurrentRoundIndex + 1);
@@ -365,7 +380,7 @@ void ARLGameModeBase::RestartRun()
 		}
 		RunStats->ResumeClock();
 		bEnterFromChamber = false;
-		BeginRoundCountdown(CurrentRoundIndex);
+		BeginRoundCountdown(CurrentRoundIndex, Start);
 		return;
 	}
 
@@ -486,7 +501,7 @@ void ARLGameModeBase::DebugWave(bool bClear)
 		{
 			if (Round.ContinuesInSameRoom(Index))
 			{
-				Waves->Schedule(1.5f);
+				ScheduleNextApproach(*Waves, *LinearChamber, Round.GetChamberApproach(Index + 1));
 				return;
 			}
 			LinearChamber->OpenApproachRoute(Stage, Index + 1 == Round.GetChamberApproachCount());
@@ -753,8 +768,10 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex, int32 FirstWaveIndex
 	if (IsLinearCampaign())
 	{
 		const FRLRoundDefinition& Round = RunDefinition->Rounds[RoundIndex];
+		const bool bBoss = FirstWaveIndex == Round.GetChamberApproachCount();
 		if (!LinearChamber->PrepareRoom(RoundIndex, bEnterFromChamber) ||
-			(Round.GetChamberApproachCount() > 0 && !LinearChamber->PrepareApproachRoom(Round, 0, FirstWaveIndex > 0)))
+			(Round.GetChamberApproachCount() > 0 &&
+			 !LinearChamber->PrepareApproachRoom(Round, bBoss ? 0 : FirstWaveIndex, bBoss, true)))
 		{
 			UE_LOG(LogTemp, Error, TEXT("Campaign entry could not activate round %d."), RoundIndex + 1);
 			StopRun();
@@ -782,7 +799,10 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex, int32 FirstWaveIndex
 		LinearChamber->BeginMirrorDeployment(CountdownDuration);
 	}
 	SetRunState(ERLRunState::Countdown);
-	if (IsLinearCampaign()) { CampaignVera->EnterRound(GetCurrentRoundNumber(), FirstWaveIndex > 0); }
+	if (IsLinearCampaign() && (FirstWaveIndex == 0 || FirstWaveIndex == RunDefinition->Rounds[RoundIndex].GetChamberApproachCount()))
+	{
+		CampaignVera->EnterRound(GetCurrentRoundNumber(), FirstWaveIndex > 0);
+	}
 
 	if (CountdownDuration <= KINDA_SMALL_NUMBER)
 	{
@@ -810,7 +830,7 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 	const FRLRoundDefinition* Round = GetCurrentRoundDefinition();
 	const bool bUseApproach = Round && CountdownStartWave < Round->GetChamberApproachCount();
 	FVector TargetLocation = IsLinearCampaign()
-		? LinearChamber->GetSpawnTransform(bUseApproach ? Round->ChamberApproach.GetRoomTag(TEXT("PlayerSpawn")) : FName(TEXT("PlayerSpawnPoint"))).GetLocation()
+		? LinearChamber->GetSpawnTransform(bUseApproach ? Round->GetChamberApproach(CountdownStartWave).GetRoomTag(TEXT("PlayerSpawn")) : FName(TEXT("PlayerSpawnPoint"))).GetLocation()
 		: ArenaCenterLocation;
 	if (bEnterFromChamber && RunDefinition)
 	{
@@ -827,7 +847,7 @@ void ARLGameModeBase::ResetPlayerToArenaCenter()
 	if (!bMoved)
 	{
 		const AActor* Anchor = IsLinearCampaign()
-			? LinearChamber->FindRoomMarker(bUseApproach ? Round->ChamberApproach.GetRoomTag(TEXT("Bounds")) : FName(TEXT("RoomRoot")))
+			? LinearChamber->FindRoomMarker(bUseApproach ? Round->GetChamberApproach(CountdownStartWave).GetRoomTag(TEXT("Bounds")) : FName(TEXT("RoomRoot")))
 			: nullptr;
 		FVector Fallback = Anchor ? Anchor->GetActorLocation() : ArenaCenterLocation;
 		Fallback.Z = PlayerCharacter->GetActorLocation().Z;
@@ -989,7 +1009,7 @@ void ARLGameModeBase::UpdateRound()
 		CombatPacing->ResetPacing();
 		if (RoundDefinition->ContinuesInSameRoom(Waves->GetIndex()))
 		{
-			Waves->Schedule(1.5f);
+			ScheduleNextApproach(*Waves, *LinearChamber, RoundDefinition->GetChamberApproach(ClearedWave + 1));
 			return;
 		}
 		LinearChamber->OpenApproachRoute(Approach, Waves->GetIndex() + 1 == ApproachCount);
@@ -1064,6 +1084,12 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 			return;
 		}
 		WaveDefinition.EnemyCount = ApproachSpawns.Num();
+		if (Approach.Rule == ERLChamberApproachRule::CrossReturnRelay)
+		{
+			const int32 ReserveCount = LinearChamber->PrepareTwinRelay(Approach);
+			if (ReserveCount < 2 || ApproachSpawns.Num() < 2) { StopRun(); return; }
+			WaveDefinition.EnemyCount += ReserveCount;
+		}
 	}
 	else if (bHasApproach)
 	{

@@ -13,8 +13,15 @@
 | 전투 배치 | [URLWaveComponent](../Source/ReflectionLab/Private/Framework/RLWaveComponent.cpp) | Deploy가 웨이브 설정과 배치 정보를 받아 적을 준비하고 연습 규칙을 연결한다. 카메라 경계는 [RLRoomCameraBounds](../Source/ReflectionLab/Public/Framework/RLRoomCameraBounds.h)에서 확인 |
 | 조작과 전투 | [Player](../Source/ReflectionLab/Private/Player) | [DA_PlayerStats](../Content/ReflectionLab/Data/Player/DA_PlayerStats.uasset) → 캐릭터와 이동·패리·구르기 컴포넌트 → [투사체](../Source/ReflectionLab/Private/Combat/RLProjectile.cpp) → 접촉 처리 → 피격 주체 |
 | 적 행동 | [RLEnemyCharacter](../Source/ReflectionLab/Private/Enemies/RLEnemyCharacter.cpp) | 생명주기 조율 → [컴포넌트](../Source/ReflectionLab/Private/Enemies/Components)에서 이동, 공격, 배리어, 피드백 담당 |
-| 일반 적 이동 사격 | [RLEnemyAnimInstance](../Source/ReflectionLab/Private/Animation/RLEnemyAnimInstance.cpp) | 발사 이벤트로 사격을 재생한다. 이동 중에는 골반과 다리에 보행을 유지하고 `spine_01`부터 사격을 혼합한다. 멈추면 전신 사격 자세로 돌아간다. |
+| 일반 적 이동 사격 | [RLEnemyAttackComponent](../Source/ReflectionLab/Private/Enemies/Components/RLEnemyAttackComponent.cpp)와 [RLEnemyAnimInstance](../Source/ReflectionLab/Private/Animation/RLEnemyAnimInstance.cpp) | 패턴이 `PrepareShot`으로 발사까지 남은 시간을 알린다. 더미는 `spine_01` 위에 사격 첫 프레임을 유지해 하체 보행을 보존하고 발사 이벤트에서 반동을 재생한다. 로봇 미니언은 사격 직전부터 총열을 돌리며 `URLBossAimComponent`가 총구 정렬을 확인한 뒤 발사한다. 중단 시 `StopFiring` 또는 `CancelShotPose`로 예고를 해제한다. |
+| 총구 충전 | [RLEnemyFeedbackComponent](../Source/ReflectionLab/Private/Enemies/Components/RLEnemyFeedbackComponent.cpp) | `BP_RLEnemyCharacter`와 `BP_RLRobotMinion`의 `ShotChargeMaterial`을 [SetupShotCharge.py](../Scripts/Editor/SetupShotCharge.py)로 연결한다. `OnShotPoseChanged`에서 표시 시점을 예약하고 사격 준비 동안만 빌보드의 `Charge`를 갱신한다. 발사와 취소 시 숨기고 풀 재사용 시 같은 빌보드를 쓴다. `-VerifyShotCharge`는 저장된 연결을 검사하고 `-RebuildShotCharge`는 기존 그래프를 교체한다. |
 | 기록과 표시 | [URLGameInstance](../Source/ReflectionLab/Private/Framework/RLGameInstance.cpp) | 사망 누계는 URLPlayerSaveGame, 언어는 SetGameLanguage 경로를 확인한다. [UI](../Source/ReflectionLab/Private/UI)는 진행 상태를 표시하며 번역은 FText 기반으로 유지한다. |
+
+### 일반전의 방과 웨이브
+
+`DA_LinearRun`의 `ChamberApproach`와 `AdditionalChamberApproaches`가 순서를 정한다. 연속한 `RoomTagPrefix`가 같으면 문·진입 트리거·카메라·재도전 위치를 공유한다. `SpawnTagPrefix`를 지정하면 그 웨이브의 스폰과 조명만 분리한다. 미지정 시 해당 방의 접두사를 따른다. 적 수는 레벨 마커에서 읽는다.
+
+결과 화면의 `RestartRun`은 `GetRoomStartWave`로 같은 방의 첫 웨이브를 찾는다. `<RoomTagPrefix>PlayerSpawn`이 없으면 기존 라운드 시작 지점을 사용한다. 카운트다운 시 모든 출구·가벽·포대·저장통을 초기화한 뒤 해당 방의 카메라와 전투 경계를 적용한다. 보스 직행과 보스 재도전은 별도 경로다.
 
 ## 수정 원칙
 

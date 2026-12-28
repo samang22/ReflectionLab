@@ -4,11 +4,13 @@
 #include "Framework/RLPlaytest.h"
 #include "Enemies/RLEnemySpawner.h"
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
+#include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/Components/RLMirrorEnemyComponent.h"
 #include "Enemies/Components/RLBossSummonVisualComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Combat/RLImpactMarks.h"
 #include "Combat/RLBreakableWall.h"
+#include "Combat/RLEnergyCanister.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -60,6 +62,20 @@ namespace
 	constexpr float LateMirrorStart = 0.65f;
 	constexpr float MirrorTravel = 0.6f;
 	constexpr float ChamberMirrorLowerDuration = 0.45f;
+
+	// Only the lamps and emissive inserts switch. The housings stay in the level.
+	void SetTwinBayLights(const ULevel* Level, FName ActiveBank)
+	{
+		if (!Level) { return; }
+		static const FName LightTag(TEXT("RL.TwinBayLight"));
+		for (AActor* Actor : Level->Actors)
+		{
+			if (IsValid(Actor) && Actor->ActorHasTag(LightTag))
+			{
+				Actor->SetActorHiddenInGame(ActiveBank.IsNone() || !Actor->ActorHasTag(ActiveBank));
+			}
+		}
+	}
 }
 
 URLLinearChamberComponent::URLLinearChamberComponent()
@@ -408,7 +424,7 @@ void URLLinearChamberComponent::ApplyProjectileBounds(const AActor& Bounds)
 	ProjectilePlayArea = FBox2D(Center - Extent, Center + Extent).ExpandBy(160.0);
 }
 
-bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index, bool bStartAtBoss)
+bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index, bool bStartAtBoss, bool bResetRoute)
 {
 	const auto& Approach = Round.GetChamberApproach(Index);
 	const AActor* Bounds = FindRoomMarker(Approach.GetRoomTag(TEXT("Bounds")));
@@ -422,7 +438,7 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 		return false;
 	}
 	BossRoomEntry = Entry;
-	if (Index == 0)
+	if (Index == 0 || bResetRoute)
 	{
 		for (int32 Room = 0; Room < Round.GetChamberApproachCount(); ++Room)
 		{
@@ -455,12 +471,19 @@ bool URLLinearChamberComponent::PrepareApproachRoom(const FRLRoundDefinition& Ro
 bool URLLinearChamberComponent::GatherApproachSpawns(const FRLChamberApproachDefinition& Approach,
 	TArray<FRLChamberApproachSpawn>& OutSpawns) const
 {
+	if (Approach.Rule == ERLChamberApproachRule::CrossReturnRelay)
+	{
+		auto Opening = Approach;
+		Opening.Rule = ERLChamberApproachRule::CrossReturn;
+		Opening.RoomTagPrefix = Approach.GetRoomTag(TEXT("Relay"));
+		return GatherApproachSpawns(Opening, OutSpawns);
+	}
 	const ULevel* Level = GetActiveLevel();
 	if (!Level) { return false; }
-	const FName EnemyTag = Approach.GetRoomTag(TEXT("EnemySpawn"));
-	const FName RobotTag = Approach.GetRoomTag(TEXT("RobotSpawn"));
-	const FName ReceiverTag = Approach.GetRoomTag(TEXT("CrossReceiver"));
-	const FName SourceTag = Approach.GetRoomTag(TEXT("CrossSource"));
+	const FName EnemyTag = Approach.GetSpawnTag(TEXT("EnemySpawn"));
+	const FName RobotTag = Approach.GetSpawnTag(TEXT("RobotSpawn"));
+	const FName ReceiverTag = Approach.GetSpawnTag(TEXT("CrossReceiver"));
+	const FName SourceTag = Approach.GetSpawnTag(TEXT("CrossSource"));
 	const bool bCrossReturn = Approach.bEnabled && Approach.Rule == ERLChamberApproachRule::CrossReturn;
 	const bool bHasSpecialClass = Approach.bEnabled && Approach.SpecialEnemyClass;
 	const AActor* Receiver = nullptr;
@@ -663,6 +686,41 @@ void URLLinearChamberComponent::ConfigureAssaultEnemy(ARLEnemyCharacter& Enemy, 
 	Role->Configure(this, Marker, Index, ExplosiveShot, ChargeMaterial);
 }
 
+void URLLinearChamberComponent::PreviewTwinRelay(const FRLChamberApproachDefinition& Approach, float Delay)
+{
+	TArray<FRLChamberApproachSpawn> Opening;
+	if (GatherApproachSpawns(Approach, Opening))
+	{
+		SetTwinBayLights(GetActiveLevel(), Approach.GetRoomTag(TEXT("RelayLight")));
+		ShowSpawnWarnings(Opening, Delay);
+	}
+}
+
+int32 URLLinearChamberComponent::PrepareTwinRelay(const FRLChamberApproachDefinition& Approach)
+{
+	ResetReinforcements();
+	auto Reserve = Approach;
+	Reserve.Rule = ERLChamberApproachRule::CrossReturn;
+	Reserve.RoomTagPrefix = Approach.GetRoomTag(TEXT("Reserve"));
+	return GatherApproachSpawns(Reserve, ReserveGroup) ? ReserveGroup.Num() : 0;
+}
+
+void URLLinearChamberComponent::ShowSpawnWarnings(TConstArrayView<FRLChamberApproachSpawn> Spawns, float Duration)
+{
+	if (!SpawnWarnings)
+	{
+		// The game mode is hidden in play. Give its world decals a visible, room-scoped owner.
+		AActor* WarningOwner = GetWorld()->SpawnActor<AActor>();
+		if (!WarningOwner) { return; }
+		SpawnWarnings = NewObject<URLBossSummonVisualComponent>(WarningOwner);
+		SpawnWarnings->RegisterComponent();
+	}
+	for (const auto& Spawn : Spawns)
+	{
+		SpawnWarnings->ShowMarker(Spawn.Transform.GetLocation() - FVector(0,0,94), Duration, 115.f, WarningMaterial, true);
+	}
+}
+
 bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefinition& Approach, int32 Alive,
 	const TArray<TWeakObjectPtr<ARLEnemySpawner>>& Spawners)
 {
@@ -675,10 +733,20 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 	const bool bBreach = !BreachGroup.IsEmpty();
 	auto& Group = bBreach ? BreachGroup : ReserveGroup;
 	if (Group.IsEmpty()) { return false; }
+	const bool bRelay = Approach.Rule == ERLChamberApproachRule::CrossReturnRelay;
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (SpawnAt < 0)
 	{
-		if (bBreach ? HasIntactApproachBarrier(Approach) : Alive > Threshold) { return true; }
+		if (bRelay)
+		{
+			// A surviving enraged twin still counts. Escorts alone cannot delay the handoff.
+			for (const auto& Weak : ApproachEnemies)
+			{
+				const auto* Enemy = Weak.Get();
+				if (Enemy && Enemy->IsPoolActive() && Enemy->FindComponentByClass<URLChamberPracticeComponent>()) { return true; }
+			}
+		}
+		else if (bBreach ? HasIntactApproachBarrier(Approach) : Alive > Threshold) { return true; }
 		if (bBreach && GetActiveLevel())
 		{
 			const FName Tag = Approach.GetRoomTag(TEXT("Turret"));
@@ -690,47 +758,70 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 				}
 			}
 		}
-		if (!SpawnWarnings)
-		{
-			// The game mode is hidden in play. Give its world decals a visible, room-scoped owner.
-			AActor* WarningOwner = GetWorld()->SpawnActor<AActor>();
-			if (!WarningOwner) { return true; }
-			SpawnWarnings = NewObject<URLBossSummonVisualComponent>(WarningOwner);
-			SpawnWarnings->RegisterComponent();
-		}
-		for (const auto& Spawn : Group)
-		{
-			SpawnWarnings->ShowMarker(Spawn.Transform.GetLocation() - FVector(0,0,94), 0.8f, 115.f, WarningMaterial, true);
-		}
+		if (bRelay) { SetTwinBayLights(GetActiveLevel(), Approach.GetRoomTag(TEXT("ReserveLight"))); }
+		ShowSpawnWarnings(Group, .8f);
 		SpawnAt = Now + 0.8;
 		return true;
 	}
 	if (Now < SpawnAt) { return true; }
-	for (int32 Index = Group.Num()-1; Index >= 0; --Index)
+	const auto SpawnAtPoint = [&Spawners](const FTransform& Transform) -> ARLEnemyCharacter*
 	{
-		const auto& Spawn = Group[Index];
 		for (const auto& Weak : Spawners)
 		{
 			auto* Spawner = Weak.Get();
 			if (!Spawner) { continue; }
-			Spawner->SetNextSpawnTransform(Spawn.Transform);
-			if (auto* Enemy = Spawner->SpawnEnemy())
+			Spawner->SetNextSpawnTransform(Transform);
+			if (auto* Enemy = Spawner->SpawnEnemy()) { return Enemy; }
+		}
+		return nullptr;
+	};
+	if (bRelay)
+	{
+		// Preserve role order and include still-living escorts in the new pair's ceasefire.
+		TArray<ARLEnemyCharacter*> Squad;
+		for (const auto& Spawn : Group)
+		{
+			auto* Unit = SpawnAtPoint(Spawn.Transform);
+			if (!Unit)
 			{
-				if (BankStage != 0)
-				{
-					ConfigureBankEnemy(*Enemy, Spawn.Marker.Get(), Approach.Wave.DefaultProjectileDefinition, Index);
-					MirrorPressureCount = INDEX_NONE;
-				}
-				else
-				{
-					ConfigureAssaultEnemy(*Enemy, Spawn.Marker.Get(), Index);
-					RoomCamera.OnAssaultReinforced();
-				}
-				Enemy->FindComponentByClass<URLEnemyAttackComponent>()->EnableBatCounter();
-				ApproachEnemies.AddUnique(Enemy);
-				Group.RemoveAt(Index);
-				break;
+				for (auto* Pending : Squad) { Pending->ReturnToPool(); }
+				SpawnAt = Now + .25;
+				return true;
 			}
+			Squad.Add(Unit);
+		}
+		for (const auto& Weak : ApproachEnemies)
+		{
+			if (auto* Enemy = Weak.Get(); Enemy && Enemy->IsPoolActive()) { Squad.AddUnique(Enemy); }
+		}
+		if (!URLChamberPracticeComponent::StartCrossReturn(*Squad[0], *Squad[1], true, ChargeMaterial, Squad,
+			URLChamberPracticeComponent::ECrossGroup::RelayReserve))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Failed to configure twin relay reserves."));
+		}
+		TrackApproachEnemies(Squad);
+		Group.Reset();
+		SpawnAt = -1;
+		return true;
+	}
+	for (int32 Index = Group.Num()-1; Index >= 0; --Index)
+	{
+		const auto& Spawn = Group[Index];
+		if (auto* Enemy = SpawnAtPoint(Spawn.Transform))
+		{
+			if (BankStage != 0)
+			{
+				ConfigureBankEnemy(*Enemy, Spawn.Marker.Get(), Approach.Wave.DefaultProjectileDefinition, Index);
+				MirrorPressureCount = INDEX_NONE;
+			}
+			else
+			{
+				ConfigureAssaultEnemy(*Enemy, Spawn.Marker.Get(), Index);
+				RoomCamera.OnAssaultReinforced();
+			}
+			Enemy->FindComponentByClass<URLEnemyAttackComponent>()->EnableBatCounter();
+			ApproachEnemies.AddUnique(Enemy);
+			Group.RemoveAt(Index);
 		}
 	}
 	if (Group.IsEmpty()) { SpawnAt = -1; }
@@ -742,10 +833,20 @@ void URLLinearChamberComponent::SetApproachCombatEnabled(const FRLChamberApproac
 	if (!bEnabled) { ApproachEnemies.Reset(); ResetReinforcements(); }
 	const ULevel* Level = GetActiveLevel();
 	if (!Level) { return; }
+	const bool bRelay = Approach.Rule == ERLChamberApproachRule::CrossReturnRelay;
+	if (bRelay || Approach.Rule == ERLChamberApproachRule::CrossReturn)
+	{
+		SetTwinBayLights(Level, bEnabled ? Approach.GetSpawnTag(bRelay ? TEXT("RelayLight") : TEXT("Light")) : NAME_None);
+	}
 	const FName Tag = Approach.GetRoomTag(TEXT("Turret"));
 	const FName PracticeTag = Approach.GetRoomTag(TEXT("PossessionMirror"));
+	const FName CanisterTag = Approach.GetRoomTag(TEXT("Canister"));
 	for (AActor* Actor : Level->Actors)
 	{
+		if (auto* Canister = Cast<ARLEnergyCanister>(Actor); IsValid(Canister) && Canister->ActorHasTag(CanisterTag))
+		{
+			Canister->SetEncounterActive(bEnabled);
+		}
 		if (auto* Wall = Cast<ARLProjectileMirrorWall>(Actor); IsValid(Wall) && Wall->ActorHasTag(PracticeTag))
 		{
 			if (bEnabled && Wall->ActorHasTag(TEXT("RL.CrossTarget")))
@@ -787,7 +888,10 @@ void URLLinearChamberComponent::TriggerPracticePossession(ARLProjectileMirrorWal
 
 void URLLinearChamberComponent::StopPracticePossession()
 {
-	GetWorld()->GetTimerManager().ClearTimer(PracticePossessionTimer);
+	if (UWorld* World = GetWorld(); World && PracticePossessionTimer.IsValid())
+	{
+		World->GetTimerManager().ClearTimer(PracticePossessionTimer);
+	}
 	if (TriggeredPracticeWall.IsValid()) { TriggeredPracticeWall->SetPossession(nullptr); }
 	TriggeredPracticeWall.Reset();
 }

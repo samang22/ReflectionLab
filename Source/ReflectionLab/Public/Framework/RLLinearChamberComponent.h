@@ -49,7 +49,7 @@ public:
 	bool PrepareRoom(int32 Index, bool bArrivedOnFoot);
 	void BeginMirrorDeployment(float CountdownSeconds);
 	void ResetMirrorDeployment();
-	bool PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index = 0, bool bStartAtBoss = false);
+	bool PrepareApproachRoom(const FRLRoundDefinition& Round, int32 Index = 0, bool bStartAtBoss = false, bool bResetRoute = false);
 	bool GatherApproachSpawns(const FRLChamberApproachDefinition& Approach,
 		TArray<FRLChamberApproachSpawn>& OutSpawns) const;
 	void SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled);
@@ -57,6 +57,8 @@ public:
 	void ObserveBankAttempt(const FGuid& Attempt, const ARLProjectile& Shot, APawn* Target, APawn* BlockingGuard);
 	void ConfigureBankEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker, URLProjectileDefinitionDataAsset* Shot, int32 ReserveIndex = INDEX_NONE);
 	void SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns);
+	void PreviewTwinRelay(const FRLChamberApproachDefinition& Approach, float Delay);
+	int32 PrepareTwinRelay(const FRLChamberApproachDefinition& Approach);
 	bool AwaitReinforcements(const FRLChamberApproachDefinition& Approach, int32 Alive,
 		const TArray<TWeakObjectPtr<class ARLEnemySpawner>>& Spawners);
 	void ConfigureAssaultEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker, int32 Index);
@@ -184,6 +186,7 @@ private:
 	int32 MirrorPressureCount = INDEX_NONE;
 	double NextCharge = 0;
 	void ResetReinforcements();
+	void ShowSpawnWarnings(TConstArrayView<FRLChamberApproachSpawn> Spawns, float Duration);
 	FBox2D ProjectilePlayArea = FBox2D(ForceInit);
 	void ApplyProjectileBounds(const AActor& Bounds);
 	void ApplyRoomCamera(float Length, const AActor* Bounds = nullptr, float DistanceMultiplier = 1.0f, const AActor* Frame = nullptr);

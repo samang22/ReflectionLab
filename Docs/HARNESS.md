@@ -64,10 +64,14 @@ Saved/Lab/Runs/실행ID 아래 **frame*.png**, **session.json**, **PIE.log**를 
 | --- | --- | --- |
 | 조작 및 회피 | ReflectionLab.Player. 와 -Swing | 키 입력과 모션 연결, 구르기 후 제어 복귀 |
 | 전투, AI | ReflectionLab.Combat. 와 ReflectionLab.Campaign.ChamberPractice | 사격 간격, 랠리 상대와 주변 사수의 역할 |
+| 보스 직전 일반전 | ReflectionLab.Combat.EnergyCanister, ReflectionLab.Campaign.MirrorControl, ReflectionLab.Campaign.PracticeFinales | 저장통의 재점화 방지, 탈환 순서, 방전 전파와 풀 재사용, 공급 및 동시 포격 중단 |
+| 방 단위 재도전 | ReflectionLab.Run.TutorialReward | 실제 캠페인 데이터로 새 방의 배치, 후속 웨이브, 사망 후 방 입구 복귀, 보상과 회복 확인 |
 | 보스 | ReflectionLab.Boss. 와 -Boss | 패턴의 예고, 공략 가능성, 그로기 후 복귀 |
 | 탄·충돌·풀 | ReflectionLab.Diagnostics. 및 -Probe | F2 Arc, 피격과 반사 위치, 재사용 후 초기화 |
 | 애니메이션·VFX | -Swing, -Seconds, 동일 구도 녹화 | 경계 시점, 가독성, 효과음 |
-| UI | ReflectionLab.Localization. 및 -UI | 한국어·영어, 해상도, 일시정지와 복귀 |
+| UI | ReflectionLab.UI. 및 -UI | 한국어·영어, 해상도, 일시정지와 복귀 |
+
+언어 전환 검사 `ReflectionLab.Localization.PauseMenu`는 ClientContext 전용이다. 위 에디터 테스트와 별도로 `UnrealEditor-Cmd.exe`에 프로젝트 경로와 `/Game/ReflectionLab/Maps/Main -game -RenderOffscreen -unattended "-ExecCmds=Automation RunTests ReflectionLab.Localization.PauseMenu;Quit"`를 전달한다. 실행 중 설정을 변경하므로 검증용 `-UserDir`을 분리한다.
 
 ### 본편 방송 확인
 

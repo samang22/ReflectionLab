@@ -252,12 +252,23 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 		{
 		case ERLChamberApproachRule::Rally:
 			bConfigured = URLChamberPracticeComponent::StartRallyGroup(
-				MakeArrayView(ApproachEnemies), WaveDefinition.DefaultProjectileDefinition, WaveIndex > 0, WaveIndex == 2);
+				MakeArrayView(ApproachEnemies), WaveDefinition.DefaultProjectileDefinition, WaveIndex > 0,
+				RoundDefinition->ContinuesInSameRoom(WaveIndex - 1), Approach.RoomTagPrefix == TEXT("RallyReactor"));
 			break;
 		case ERLChamberApproachRule::CrossReturn:
+		case ERLChamberApproachRule::CrossReturnRelay:
+		{
+			using EGroup = URLChamberPracticeComponent::ECrossGroup;
+			EGroup Group = Approach.Rule == ERLChamberApproachRule::CrossReturnRelay ? EGroup::RelayOpening : EGroup::Standard;
+			if (Approach.RoomTagPrefix == TEXT("TwinSync"))
+			{
+				Group = RoundDefinition->ContinuesInSameRoom(WaveIndex - 1) ? EGroup::Synchronized : EGroup::Asymmetric;
+			}
 			bConfigured = ApproachEnemies.IsValidIndex(1) && URLChamberPracticeComponent::StartCrossReturn(
-				*ApproachEnemies[0], *ApproachEnemies[1], WaveIndex > 0, Plan.Chamber.GetChargeMaterial(), MakeArrayView(ApproachEnemies));
+				*ApproachEnemies[0], *ApproachEnemies[1], WaveIndex > 0, Plan.Chamber.GetChargeMaterial(),
+				MakeArrayView(ApproachEnemies), Group);
 			break;
+		}
 		default:
 			break;
 		}
