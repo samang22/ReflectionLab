@@ -39,9 +39,12 @@ namespace
 	const FName WestLink(TEXT("RL.LinkWest"));
 	const FName EastLink(TEXT("RL.LinkEast"));
 	const FName CrossTarget(TEXT("RL.CrossTarget"));
+	const FName ControlTarget(TEXT("RL.ControlTarget"));
+	const FName ControlNorth(TEXT("RL.ControlNorth"));
+	const FName ControlSouth(TEXT("RL.ControlSouth"));
 	FName LinkFor(const AActor& Marker)
 	{
-		for (FName Tag : {NorthLink, SouthLink, WestLink, EastLink})
+		for (FName Tag : {NorthLink, SouthLink, WestLink, EastLink, ControlNorth, ControlSouth})
 		{
 			if (Marker.ActorHasTag(Tag)) { return Tag; }
 		}
@@ -56,6 +59,11 @@ bool URLMirrorEnemyComponent::WantsRole(const AActor& Marker)
 	return Marker.ActorHasTag(FixedGuard) || Marker.ActorHasTag(BankSniper) || !LinkFor(Marker).IsNone();
 }
 
+bool URLMirrorEnemyComponent::IsControlSpawn(const AActor& Marker)
+{
+	return Marker.ActorHasTag(TEXT("BankControlEnemySpawn")) || Marker.ActorHasTag(TEXT("BankControlFinalEnemySpawn"));
+}
+
 void URLMirrorEnemyComponent::Configure(const AActor& Marker, URLProjectileDefinitionDataAsset* Shot, int32 Index, URLLinearChamberComponent* Chamber)
 {
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
@@ -63,12 +71,15 @@ void URLMirrorEnemyComponent::Configure(const AActor& Marker, URLProjectileDefin
 	bSniper = Marker.ActorHasTag(BankSniper);
 	Definition = Shot;
 	const FName Link = LinkFor(Marker);
-	const bool bCrossfire = Marker.ActorHasTag(TEXT("BankCrossfireEnemySpawn"));
+	const bool bControl = IsControlSpawn(Marker);
+	const bool bCrossfire = bControl || Marker.ActorHasTag(TEXT("BankCrossfireEnemySpawn"));
 	const FName TargetTag = bCrossfire ? CrossTarget : FName(TEXT("RL.BankTarget"));
 	for (AActor* Actor : Marker.GetLevel()->Actors)
 	{
 		auto* Wall = Cast<ARLProjectileMirrorWall>(Actor);
-		if (!IsValid(Wall)) { continue; }
+		// Both rooms use CrossTarget for the same counter and capture feedback.
+		// Only link to panels in the marker's own room, even with the gate open.
+		if (!IsValid(Wall) || Wall->ActorHasTag(ControlTarget) != bControl) { continue; }
 		if (!bSniper && Wall->ActorHasTag(Link)) { LinkedWall = Wall; }
 		if (bSniper && Wall->ActorHasTag(TargetTag) && Wall->AllowsBounce(false))
 		{
@@ -84,7 +95,8 @@ void URLMirrorEnemyComponent::Configure(const AActor& Marker, URLProjectileDefin
 	{
 		Enemy->SetTutorialCombatControlled(true);
 		Post = Marker.GetActorLocation();
-		const FVector Center = Chamber->GetSpawnTransform(bCrossfire ? TEXT("BankCrossfireBounds") : TEXT("ApproachBounds")).GetLocation();
+		const FName BoundsTag = bControl ? TEXT("BankControlBounds") : (bCrossfire ? TEXT("BankCrossfireBounds") : TEXT("ApproachBounds"));
+		const FVector Center = Chamber->GetSpawnTransform(BoundsTag).GetLocation();
 		const FVector Side = Marker.GetActorRightVector().GetSafeNormal2D();
 		AlternatePost = Post + Side * ((Center - Post).Dot(Side) > 0. ? 500. : -500.);
 	}

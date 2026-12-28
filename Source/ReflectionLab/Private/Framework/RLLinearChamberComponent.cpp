@@ -557,7 +557,9 @@ void URLLinearChamberComponent::ObserveBankAttempt(const FGuid& Attempt, const A
 void URLLinearChamberComponent::ConfigureBankEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker,
 	URLProjectileDefinitionDataAsset* Shot, int32 ReserveIndex)
 {
-	if (Marker && Marker->ActorHasTag(TEXT("BankCrossfireEnemySpawn")))
+	const bool bCrossfire = Marker && (Marker->ActorHasTag(TEXT("BankCrossfireEnemySpawn")) ||
+		URLMirrorEnemyComponent::IsControlSpawn(*Marker));
+	if (bCrossfire)
 	{
 		// Pool reuse must not inherit a previous role's timing.
 		CrossfireAttacks.RemoveAll([&Enemy](const FCrossfireAttack& Entry)
@@ -583,7 +585,7 @@ void URLLinearChamberComponent::ConfigureBankEnemy(ARLEnemyCharacter& Enemy, con
 	else
 	{
 		Enemy.FindComponentByClass<URLEnemyMovementComponent>()->EnablePracticeStrafe();
-		if (Marker && !Marker->ActorHasTag(TEXT("BankCrossfireEnemySpawn")))
+		if (Marker && !bCrossfire)
 		{
 			Enemy.FindComponentByClass<URLEnemyAttackComponent>()->EnableBankRings();
 		}

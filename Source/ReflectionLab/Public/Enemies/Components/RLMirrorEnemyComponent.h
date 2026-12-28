@@ -21,11 +21,13 @@ public:
 	void OnKilled();
 	bool IsBankSniper() const { return bSniper; }
 	static bool WantsRole(const AActor& Marker);
+	static bool IsControlSpawn(const AActor& Marker);
 	void Configure(const AActor& Marker, URLProjectileDefinitionDataAsset* Shot, int32 Index, URLLinearChamberComponent* Chamber);
 	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;
 
 private:
 	friend class FRLTutorialRewardTest;
+	friend class FRLMirrorControlTest;
 	void Advance();
 	void ConfigureGuard(const AActor& Marker, URLLinearChamberComponent* Chamber);
 	void UpdateGuard();
