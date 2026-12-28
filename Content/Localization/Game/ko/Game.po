@@ -38,8 +38,8 @@ msgstr "파란 벽을 이용해 패리한 탄환을 튕겨 보세요"
 #. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
 #: LocalizationSource/ReflectionLabContent.csv
 msgctxt "ReflectionLabContent,Briefing.TWIN CORES"
-msgid "PARRY THE + SHOT INTO THE X TARGET"
-msgstr "+ 표식의 탄환을 패리해 X 표식의 적에게 맞히세요"
+msgid "PARRY ORANGE AT X TO STOP A DASH / CYAN AT + TO STUN SHOOTERS"
+msgstr "주황탄을 X에 반사해 돌진 차단 / 청록탄을 +에 반사해 주변 제압"
 
 #. Key:	DA_AccelerationField.display_name
 #. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
@@ -1833,6 +1833,111 @@ msgctxt "ReflectionLabContent,Wave.CrossReturnPressure"
 msgid "Cross-Return Pressure"
 msgstr "교차 반사 공세"
 
+#. Key:	Wave.CrossReturnRelay
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.CrossReturnRelay"
+msgid "Twin Relay"
+msgstr "쌍둥이 교대전"
+
+#. Key:	Wave.BlastStorage
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BlastStorage"
+msgid "Chain Reaction"
+msgstr "연쇄 폭발"
+
+#. Key:	Wave.BlastSurge
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BlastSurge"
+msgid "Chain Overload"
+msgstr "연쇄 폭주"
+
+#. Key:	Wave.BankControl
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BankControl"
+msgid "Mirror Takeover"
+msgstr "반사벽 탈환"
+
+#. Key:	Wave.BankControlFinal
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BankControlFinal"
+msgid "Bank Shot Siege"
+msgstr "도탄 포위전"
+
+#. Key:	Wave.RallyReactor
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.RallyReactor"
+msgid "Reactor Discharge"
+msgstr "원자로 방전"
+
+#. Key:	Wave.TwinSync
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.TwinSync"
+msgid "Power Link"
+msgstr "에너지 공급"
+
+#. Key:	Wave.TwinSyncFinal
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.TwinSyncFinal"
+msgid "Synchronized Barrage"
+msgstr "동시 포격"
+
+#. Key:	Briefing.BlastStorage
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.BlastStorage"
+msgid "RETURN BOMBS INTO ENERGY CELLS"
+msgstr "폭발탄을 에너지 저장통으로 패리하세요"
+
+#. Key:	Briefing.BlastSurge
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.BlastSurge"
+msgid "BREAK BARRIERS WITH THE CHAIN BLAST"
+msgstr "연쇄 폭발로 적의 배리어를 파괴하세요"
+
+#. Key:	Briefing.BankControl
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.BankControl"
+msgid "TAKE DOWN THE TWO WALL OPERATORS"
+msgstr "반사벽을 점유한 적 둘을 처치하세요"
+
+#. Key:	Briefing.BankControlFinal
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.BankControlFinal"
+msgid "BANK SHOTS BEHIND THE GUARDS"
+msgstr "도탄으로 방패병의 뒤를 노리세요"
+
+#. Key:	Briefing.RallyReactor
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.RallyReactor"
+msgid "WIN THE RALLY TO DISCHARGE THE REACTOR"
+msgstr "랠리에서 승리해 연쇄 방전을 일으키세요"
+
+#. Key:	Briefing.TwinSync
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.TwinSync"
+msgid "RETURN ORANGE SHOTS TO THE SUPPORT"
+msgstr "주황탄으로 에너지 공급을 끊으세요"
+
+#. Key:	Briefing.TwinSyncFinal
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.TwinSyncFinal"
+msgid "CROSS RETURN TO INTERRUPT BOTH GUNNERS"
+msgstr "교차 반사로 동시 포격을 끊으세요"
+
 #. Key:	Wave.LaserCrossfire
 #. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
 #: LocalizationSource/ReflectionLabContent.csv
@@ -2600,15 +2705,15 @@ msgstr "{0}초"
 #. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(150)
 #: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(150)
 msgctxt "RLBossHUD,TwinRepair"
-msgid "{0} barrier restores in {1} s"
-msgstr "{0} 배리어 복구까지 {1}초"
+msgid "Bat {0} to reverse the link  /  {1} s"
+msgstr "{0} 방망이 타격으로 역류  /  복구까지 {1}초"
 
 #. Key:	TwinDash
 #. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(156)
 #: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(156)
 msgctxt "RLBossHUD,TwinDash"
-msgid "Return + to X to interrupt the charge"
-msgstr "+ 탄을 X에게 반사해 돌진을 끊으세요"
+msgid "Parry + at X or bait X into +"
+msgstr "+ 탄으로 돌진 차단  /  X를 +에 충돌 유도"
 
 #. Key:	TwinBreak
 #. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(159)

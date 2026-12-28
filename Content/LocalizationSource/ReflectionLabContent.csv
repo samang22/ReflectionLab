@@ -3,7 +3,7 @@ Briefing.EXPLOSION,PARRY A BLUE-LANE BOMB TO BREAK COVER
 Briefing.FINAL TEST,DODGE THE BEAM AND PARRY THE NEXT SHOT
 Briefing.REFLECTION,TRY BANKING A SHOT OFF A BLUE WALL
 Briefing.ReflectionCrossfire,CHANGE LANES TO RETURN SHOTS AROUND COVER
-Briefing.TWIN CORES,PARRY THE + SHOT INTO THE X TARGET
+Briefing.TWIN CORES,PARRY ORANGE AT X TO STOP A DASH / CYAN AT + TO STUN SHOOTERS
 DA_AccelerationField.display_name,BALLISTIC ACCELERATION
 DA_AlternatingZones.display_name,ALTERNATING SECTORS
 DA_CrossfireExperiment.display_name,CROSSFIRE / ALTERNATING SHUTTERS
@@ -60,6 +60,7 @@ Wave.ANGLE TEST,ANGLE TEST
 Wave.BankShot,BankShot
 Wave.BankCrossfire,Mirror Crossfire
 Wave.CrossReturnPressure,Cross-Return Pressure
+Wave.CrossReturnRelay,Twin Relay
 Wave.LaserCrossfire,Laser Crossfire
 Wave.RallyCrossfire,Rally Crossfire
 Wave.ApproachPressure,Under Fire
@@ -108,3 +109,17 @@ Wave.Test_Explosive,Test_Explosive
 Wave.Test_Mixed,Test_Mixed
 Wave.Test_Normal,Test_Normal
 Wave.Test_Rally,Test_Rally
+Wave.BlastStorage,Chain Reaction
+Wave.BlastSurge,Chain Overload
+Wave.BankControl,Mirror Takeover
+Wave.BankControlFinal,Bank Shot Siege
+Wave.RallyReactor,Reactor Discharge
+Wave.TwinSync,Power Link
+Wave.TwinSyncFinal,Synchronized Barrage
+Briefing.BlastStorage,RETURN BOMBS INTO ENERGY CELLS
+Briefing.BlastSurge,BREAK BARRIERS WITH THE CHAIN BLAST
+Briefing.BankControl,TAKE DOWN THE TWO WALL OPERATORS
+Briefing.BankControlFinal,BANK SHOTS BEHIND THE GUARDS
+Briefing.RallyReactor,WIN THE RALLY TO DISCHARGE THE REACTOR
+Briefing.TwinSync,RETURN ORANGE SHOTS TO THE SUPPORT
+Briefing.TwinSyncFinal,CROSS RETURN TO INTERRUPT BOTH GUNNERS
