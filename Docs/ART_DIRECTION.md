@@ -61,6 +61,10 @@ BP_RLPlayerCharacter의 ParryFeedbackComponent에서 Bat Hit → Barrier 항목�
 
 BP_RLOverloadRallyBoss의 Rally > Gravity에서 GravityMaterial(M_PP_GravityDistortion), GravityRadius(700cm), DistortionStrength(1), WaveSpeed(1.6), VortexStrength(0.1)를 설정한다. 카메라에 인력장 동안만 후처리를 붙이고 바닥의 월드 좌표로 수축과 회전을 계산한다. 캐릭터 주변과 인력장에서 발사한 네 탄의 위치, 높이 차가 큰 표면은 왜곡을 억제한다. 마지막 근거리 폭발은 반경 320cm 원으로 예고한다. 정상 종료와 조기 해제 시 0.17초간 복원하고 전투 종료 시 즉시 분리한다.
 
+## 복도 벽 하단 마감
+
+튜토리얼의 `SM_LabSpine`과 캠페인의 `SM_LabShortX/Y`, `SM_LabMediumX/Y`, `SM_LabLongX/Y`는 양쪽 흰 패널을 하단 띠보다 안쪽에 둔다. 원본 메시에서 두께 축의 중심부터 패널 표면까지는 48.25cm, 띠까지는 50cm다. 같은 평면에 두면 이동 중 띠가 깜빡인다. 재제작 시 이 간격과 기존 충돌 박스를 유지하고 튜토리얼 첫 복도에서 이동하며 확인한다.
+
 ## 실험실 외부 설비
 
 - 대상은 `T00_Orientation`, 캠페인 R01~R05와 `DA_LinearRun`이 참조하는 복도 4개다. 방 바깥에 직선 설비와 굽은 배관, 정비함을 연결한다. 양 끝에서는 엘보가 횡방향 설비로 돌아간다. 복도 아래와 보스 방의 오목한 부분은 한 층 낮은 철골과 배관으로 채운다.
