@@ -8,6 +8,7 @@
 
 class UInputAction;
 class UInputMappingContext;
+class UTextRenderComponent;
 class URLParryComboWidget;
 class URLPlayerHealthWidget;
 class URLRunStatusWidget;
@@ -31,7 +32,8 @@ public:
 	virtual void OnUnPossess() override;
 
 	void DismissTutorialPrompt();
-	void SetGameplayHUDVisible(bool bVisible);
+	void SetGameplayHUDVisible(bool bVisible, bool bKeepHealthVisible = false);
+	FVector PlaceCombatMarker(const FVector& Anchor, const UTextRenderComponent& Marker, bool bPinWarning = false) const;
 	void TogglePauseMenu();
 	void TogglePlayerInvincibility();
 	void ResumeFromPauseMenu();

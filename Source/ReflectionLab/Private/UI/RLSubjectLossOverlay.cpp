@@ -9,12 +9,18 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
+namespace
+{
+	constexpr float LossOverlayStart = .42f;
+}
+
 bool URLRunStatusWidget::UpdateSubjectLoss()
 {
 	const auto* Player = Cast<ARLPlayerCharacter>(GetOwningPlayerPawn());
 	const auto* Disposal = Player && Player->IsDead()
 		? Player->FindComponentByClass<URLSubjectDisposalComponent>() : nullptr;
 	const bool bWasActive = LossAge >= 0.f;
+	const bool bWasShowingFlatline = bWasActive && LossAge < LossOverlayStart;
 	LossAge = Disposal ? Disposal->GetLossAge() : -1.f;
 	const bool bActive = LossAge >= 0.f;
 	if (bActive != bWasActive)
@@ -25,8 +31,13 @@ bool URLRunStatusWidget::UpdateSubjectLoss()
 		{
 			LostNumber = Disposal->GetLostNumber();
 			SetVisibility(ESlateVisibility::HitTestInvisible);
-			if (auto* PC = Cast<ARLPlayerController>(GetOwningPlayer())) { PC->SetGameplayHUDVisible(false); }
 		}
+	}
+	// Show 00 and a flat trace only during the breakup, then hand off to the full-screen ECG.
+	const bool bShowFlatline = bActive && LossAge < LossOverlayStart;
+	if (bActive && (!bWasActive || bWasShowingFlatline != bShowFlatline))
+	{
+		if (auto* PC = Cast<ARLPlayerController>(GetOwningPlayer())) { PC->SetGameplayHUDVisible(false, bShowFlatline); }
 	}
 	return bActive;
 }
@@ -35,12 +46,12 @@ int32 URLRunStatusWidget::NativePaint(const FPaintArgs& Args, const FGeometry& G
 	FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const
 {
 	Layer = Super::NativePaint(Args, Geometry, Clip, Elements, Layer, Style, bParentEnabled);
-	if (LossAge < .42f || !StateText) { return Layer; }
+	if (LossAge < LossOverlayStart || !StateText) { return Layer; }
 
 	// Take over from the in-world breakup, then release the view before control returns.
 	constexpr float End = URLSubjectDisposalComponent::LossDuration;
 	const float Fade = 1.f - FMath::SmoothStep(End - .40f, End - .04f, LossAge);
-	const float Shade = FMath::SmoothStep(.42f, .94f, LossAge);
+	const float Shade = FMath::SmoothStep(LossOverlayStart, .94f, LossAge);
 	const bool bShowResults = BoundGameMode && BoundGameMode->GetRunState() == ERLRunState::GameOver;
 	const float Reveal = FMath::SmoothStep(.69f, 1.08f, LossAge);
 	const float Ink = Fade * Reveal;

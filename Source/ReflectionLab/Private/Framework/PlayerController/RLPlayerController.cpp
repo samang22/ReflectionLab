@@ -8,7 +8,9 @@
 #include "Framework/PlayerController/RLLabTuning.h"
 #include "Framework/RLTutorialFlowComponent.h"
 
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/TextRenderComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
@@ -27,6 +29,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/RLPlayerCharacter.h"
 #include "Player/Components/RLParryComponent.h"
+#include "SceneView.h"
 #include "UI/RLParryComboWidget.h"
 #include "UI/RLPlayerHealthWidget.h"
 #include "UI/RLRunStatusWidget.h"
@@ -35,6 +38,91 @@
 #include "UI/RLTutorialPromptWidget.h"
 #include "UI/RLPauseMenuWidget.h"
 #include "UObject/ConstructorHelpers.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
+
+namespace
+{
+	FVector2D PinCombatWarning(const FVector2D& Target, const FVector2D& HalfSize, const FVector2D& ViewSize)
+	{
+		// Leave the outside strip for the ordinary off-screen arrow.
+		const FVector2D Mid = ViewSize * .5;
+		const FVector2D Limit = Mid - HalfSize - FVector2D(1., 1.) * (ViewSize.Y * .075);
+		const FVector2D Direction = Target - Mid;
+		if (Limit.GetMin() <= 0.) { return Mid; }
+		return Mid + Direction / FMath::Max(1., (Direction.GetAbs() / Limit).GetMax());
+	}
+
+	FVector2D AvoidHudCard(FVector2D Center, const FVector2D& HalfSize, const FBox2D& Card,
+		const FVector2D& ViewSize)
+	{
+		const double Gap = FMath::Max(6., ViewSize.Y * .014);
+		if (!Card.ExpandBy(Gap).Intersect(FBox2D(Center - HalfSize, Center + HalfSize)))
+		{
+			return Center;
+		}
+
+		// Keep the full warning visible when the enemy is also against a screen edge.
+		const double Inset = FMath::Min(HalfSize.X + Gap, ViewSize.X * .5);
+		Center.X = FMath::Clamp(Center.X, Inset, ViewSize.X - Inset);
+		Center.Y = FMath::Max(HalfSize.Y, Card.Min.Y - Gap - HalfSize.Y);
+		return Center;
+	}
+}
+
+FVector ARLPlayerController::PlaceCombatMarker(const FVector& Anchor, const UTextRenderComponent& Marker, bool bPinWarning) const
+{
+	const auto* Local = GetLocalPlayer();
+	FViewport* Viewport = Local && Local->ViewportClient ? Local->ViewportClient->Viewport : nullptr;
+	FSceneViewProjectionData View;
+	if (!Viewport || !Local->GetProjectionData(Viewport, View)) { return Anchor; }
+
+	const FGeometry Host = UWidgetLayoutLibrary::GetViewportWidgetGeometry(this);
+	const FVector2D ViewSize(Viewport->GetSizeXY());
+	if (Host.GetLocalSize().GetMin() <= 0. || ViewSize.GetMin() <= 0.) { return Anchor; }
+	const FMatrix Projection = View.ComputeViewProjectionMatrix();
+	const FIntRect& Rect = View.GetConstrainedViewRect();
+	FVector2D Center, Corner;
+	if (!FSceneView::ProjectWorldToScreen(Anchor, Rect, Projection, Center) ||
+		(!bPinWarning && !FBox2D(FVector2D::ZeroVector, ViewSize).IsInside(Center))) { return Anchor; }
+
+	// The pair uses centered, camera-facing text. Project its actual size at the current zoom.
+	const FVector Half = Marker.GetTextLocalSize() * .5;
+	const FVector Side = Marker.GetRightVector() * Half.Y;
+	const FVector Top = Marker.GetUpVector() * Half.Z;
+	if (!FSceneView::ProjectWorldToScreen(Anchor + Side + Top, Rect, Projection, Corner)) { return Anchor; }
+	const FVector2D Delta = Corner - Center;
+	if (Delta.GetAbs().GetMin() < UE_KINDA_SMALL_NUMBER) { return Anchor; }
+
+	FVector2D Position = Center;
+	if (bPinWarning)
+	{
+		const FVector2D HalfSize = Delta.GetAbs();
+		const FBox2D Safe(HalfSize, ViewSize - HalfSize);
+		FVector2D Target;
+		if (!Safe.IsInside(Center) && Marker.GetOwner() &&
+			FSceneView::ProjectWorldToScreen(Marker.GetOwner()->GetActorLocation(), Rect, Projection, Target))
+		{
+			Position = PinCombatWarning(Target, HalfSize, ViewSize);
+		}
+	}
+	auto Avoid = [&](const auto* Hud)
+	{
+		if (!Hud || !Hud->IsInViewport() || !Hud->IsVisible() || !Hud->GetHudCard()) { return; }
+		const FGeometry& Card = Hud->GetHudCard()->GetCachedGeometry();
+		if (Card.GetLocalSize().GetMin() <= 0.) { return; }
+		const FVector2D Scale = ViewSize / Host.GetLocalSize();
+		const FVector2D Min = Host.AbsoluteToLocal(Card.LocalToAbsolute(FVector2D::ZeroVector)) * Scale;
+		const FVector2D Max = Host.AbsoluteToLocal(Card.LocalToAbsolute(Card.GetLocalSize())) * Scale;
+		Position = AvoidHudCard(Position, Delta.GetAbs(), FBox2D(Min, Max), ViewSize);
+	};
+	Avoid(PlayerHealthWidget.Get());
+	Avoid(ParryComboWidget.Get());
+	const FVector2D Offset = (Position - Center) / Delta;
+	return Anchor + Side * Offset.X + Top * Offset.Y;
+}
 
 ARLPlayerController::ARLPlayerController()
 {
@@ -384,7 +472,7 @@ void ARLPlayerController::OnUnPossess()
 	Super::OnUnPossess();
 }
 
-void ARLPlayerController::SetGameplayHUDVisible(bool bVisible)
+void ARLPlayerController::SetGameplayHUDVisible(bool bVisible, bool bKeepHealthVisible)
 {
 	const ESlateVisibility Visibility = bVisible
 		? ESlateVisibility::HitTestInvisible
@@ -400,7 +488,7 @@ void ARLPlayerController::SetGameplayHUDVisible(bool bVisible)
 	}
 	if (PlayerHealthWidget)
 	{
-		PlayerHealthWidget->SetVisibility(Visibility);
+		PlayerHealthWidget->SetVisibility(bKeepHealthVisible ? ESlateVisibility::HitTestInvisible : Visibility);
 	}
 	if (OffscreenEnemyWidget)
 	{
@@ -700,3 +788,33 @@ bool ARLPlayerController::IsTutorialRewardChoiceAllowed() const
 {
 	return !bPauseMenuVisible && TutorialFlow->IsRewardChoiceAllowed();
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLCombatMarkerHudTest, "ReflectionLab.UI.CombatMarkerHud",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRLCombatMarkerHudTest::RunTest(const FString& Parameters)
+{
+	const FVector2D View(1280, 720);
+	const FBox2D Health(FVector2D(28, 558), FVector2D(331, 594));
+	const FBox2D Combo(FVector2D(1079, 507), FVector2D(1252, 594));
+	const FVector2D Half(54, 21);
+	const FVector2D Edge = PinCombatWarning(FVector2D(-340, 625), Half, View);
+	TestTrue(TEXT("Barrage marker fits inside the viewport behind the edge arrow"),
+		Edge.X > Half.X + 36. && Edge.Y > View.Y*.5 && Edge.Y < View.Y - Half.Y);
+	TestTrue(TEXT("Warning retains the bearing toward the shooter"),
+		(Edge - View*.5).GetSafeNormal().Equals((FVector2D(-340, 625) - View*.5).GetSafeNormal(), .001));
+	const FVector2D Left = AvoidHudCard(FVector2D(42, 564), Half, Health, View);
+	TestTrue(TEXT("Full warning clears health and left edge"), Left.Y + Half.Y < Health.Min.Y && Left.X > Half.X);
+	const FVector2D Right = AvoidHudCard(FVector2D(1060, 572), Half, Combo, View);
+	TestTrue(TEXT("Partial overlap clears combo"), Right.Y + Half.Y < Combo.Min.Y);
+	for (const FVector2D Free : {FVector2D(640, 564), FVector2D(225, 300), FVector2D(225, 680)})
+	{
+		TestTrue(TEXT("Unobstructed marker keeps its anchor"), AvoidHudCard(Free, Half, Health, View).Equals(Free));
+	}
+	const FVector2D HD = AvoidHudCard(FVector2D(63, 846), Half * 1.5,
+		FBox2D(Health.Min * 1.5, Health.Max * 1.5), View * 1.5);
+	TestTrue(TEXT("Layout follows resolution"), HD.Equals(Left * 1.5, .01));
+	return true;
+}
+#endif

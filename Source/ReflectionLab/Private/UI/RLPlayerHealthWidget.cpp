@@ -1,24 +1,74 @@
 #include "UI/RLPlayerHealthWidget.h"
-#include "UI/RLHudStyle.h"
 
 #include "Blueprint/WidgetTree.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/TextBlock.h"
-#include "Components/UniformGridPanel.h"
-#include "Components/UniformGridSlot.h"
-#include "Components/SizeBox.h"
-#include "Components/SizeBoxSlot.h"
+#include "Components/Spacer.h"
 #include "Engine/World.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Player/RLPlayerCharacter.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "Textures/SlateShaderResource.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
+
+namespace RLVitals
+{
+	constexpr float Width = 504.f;
+	constexpr float Height = 88.f;
+	constexpr float CenterY = Height * .5f;
+	constexpr int32 WarningHealth = 2;
+
+	// The divider marks half health. Adding capacity never moves the readout or wraps the meter.
+	struct FCellLayout
+	{
+		static constexpr float Start = 168.f;
+		static constexpr float End = Width - 23.f;
+		explicit FCellLayout(int32 Count)
+			: Split((Count + 1) / 2)
+			, Gap(FMath::Min(5.f, (End - Start) * .2f / Count))
+			, CellWidth((End - Start - (Count - 1 + (Count > 1 ? 1 : 0)) * Gap) / Count)
+		{}
+
+		float Left(int32 Index) const
+		{
+			return Start + Index * (CellWidth + Gap) + (Index >= Split ? Gap : 0.f);
+		}
+
+		int32 Split;
+		float Gap;
+		float CellWidth;
+	};
+
+	float Pulse(float Seconds, int32 Health)
+	{
+		if (Health == 0) { return 0.f; }
+		const float Period = Health <= WarningHealth ? .46f : .96f;
+		const float Phase = FMath::Frac(Seconds / Period);
+		return FMath::SmoothStep(0.f, .09f, Phase) * (1.f - FMath::SmoothStep(.09f, .34f, Phase));
+	}
+
+	float Flash(float Age, float Duration)
+	{
+		return Duration > 0.f ? 1.f - FMath::SmoothStep(.2f * Duration, Duration, Age) : 0.f;
+	}
+}
 
 void URLPlayerHealthWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	BuildWidgetTree();
+	if (WidgetTree && !WidgetTree->RootWidget)
+	{
+		WidgetTree->RootWidget = WidgetTree->ConstructWidget<USpacer>();
+	}
+	// UE resets the viewport anchors to the origin when setting the desired size.
+	SetDesiredSizeInViewport(FVector2D(RLVitals::Width, RLVitals::Height) * (SegmentDisplaySize / 24.f));
+	SetAnchorsInViewport(FAnchors(.022f, .825f));
+	SetAlignmentInViewport(FVector2D(0.f, 1.f));
 	SetVisibility(ESlateVisibility::HitTestInvisible);
+	ForceVolatile(true);
 }
 
 void URLPlayerHealthWidget::NativeDestruct()
@@ -27,353 +77,152 @@ void URLPlayerHealthWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-void URLPlayerHealthWidget::NativeTick(
-	const FGeometry& MyGeometry,
-	float InDeltaTime)
-{
-	Super::NativeTick(MyGeometry, InDeltaTime);
-
-	if (FeedbackTimeRemaining > 0.0f)
-	{
-		FeedbackTimeRemaining = FMath::Max(
-			0.0f,
-			FeedbackTimeRemaining - InDeltaTime);
-	}
-	UpdateDamageFragments(InDeltaTime);
-	RefreshHealthSegments();
-}
-
 void URLPlayerHealthWidget::BindToPlayer(ARLPlayerCharacter* PlayerCharacter)
 {
 	if (BoundPlayerCharacter)
 	{
-		BoundPlayerCharacter->OnHealthChanged.RemoveDynamic(
-			this,
-			&ThisClass::HandleHealthChanged);
+		BoundPlayerCharacter->OnHealthChanged.RemoveDynamic(this, &ThisClass::HandleHealthChanged);
 	}
 
 	BoundPlayerCharacter = PlayerCharacter;
-	FeedbackTimeRemaining = 0.0f;
-	FeedbackSegmentIndex = INDEX_NONE;
-
+	CellChangeTimes.Reset();
+	FilledCells = 0;
 	if (!BoundPlayerCharacter)
 	{
-		DisplayedCurrentHealth = 0.0f;
-		DisplayedMaxHealth = 0.0f;
 		SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 
-	BoundPlayerCharacter->OnHealthChanged.AddUniqueDynamic(
-		this,
-		&ThisClass::HandleHealthChanged);
-	DisplayedCurrentHealth = BoundPlayerCharacter->GetCurrentHealth();
-	DisplayedMaxHealth = BoundPlayerCharacter->GetMaxHealth();
-	RebuildHealthSegments();
+	BoundPlayerCharacter->OnHealthChanged.AddUniqueDynamic(this, &ThisClass::HandleHealthChanged);
+	HandleHealthChanged(BoundPlayerCharacter->GetCurrentHealth(), BoundPlayerCharacter->GetMaxHealth());
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
-void URLPlayerHealthWidget::HandleHealthChanged(
-	float CurrentHealth,
-	float MaxHealth)
+void URLPlayerHealthWidget::HandleHealthChanged(float CurrentHealth, float MaxHealth)
 {
-	const float PreviousHealth = DisplayedCurrentHealth;
-	const int32 PreviousSegmentCount = FMath::CeilToInt(DisplayedMaxHealth);
-	DisplayedCurrentHealth = FMath::Clamp(CurrentHealth, 0.0f, MaxHealth);
-	DisplayedMaxHealth = FMath::Max(0.0f, MaxHealth);
+	const int32 Previous = FilledCells;
+	const int32 Capacity = FMath::Max(1, FMath::CeilToInt(MaxHealth));
+	FilledCells = FMath::Clamp(FMath::CeilToInt(CurrentHealth), 0, Capacity);
+	Readout = FText::AsCultureInvariant(FString::Printf(TEXT("%02d"), FilledCells));
 
-	if (PreviousSegmentCount != FMath::CeilToInt(DisplayedMaxHealth))
+	// Bind/redeploy is a fresh reading. Keep independent flash times for rapid or multi-point hits.
+	if (Previous == 0 || Capacity != CellChangeTimes.Num())
 	{
-		RebuildHealthSegments();
+		CellChangeTimes.Init(-UE_BIG_NUMBER, Capacity);
 	}
-
-	// A collapsed health widget stops ticking during subject loss. Never replay old damage on revival.
-	if (DisplayedCurrentHealth <= 0.f)
+	if (Previous == 0) { return; }
+	const float Now = GetWorld()->GetTimeSeconds();
+	const int32 Last = FMath::Min(Capacity, FMath::Max(Previous, FilledCells));
+	for (int32 I = FMath::Min(Previous, FilledCells); I < Last; ++I)
 	{
-		for (const FHealthFragment& Fragment : ActiveFragments)
-		{
-			if (auto* Widget = Fragment.Widget.Get()) { Widget->RemoveFromParent(); }
-		}
-		ActiveFragments.Reset();
-		FeedbackTimeRemaining = 0.f;
-	}
-	else if (!FMath::IsNearlyEqual(PreviousHealth, DisplayedCurrentHealth))
-	{
-		bRecoveryFeedback = DisplayedCurrentHealth > PreviousHealth;
-		const int32 PreviousFilledSegmentCount = FMath::CeilToInt(PreviousHealth);
-		const int32 FilledSegmentCount = FMath::CeilToInt(DisplayedCurrentHealth);
-		FeedbackSegmentIndex = bRecoveryFeedback
-			? FilledSegmentCount - 1
-			: FilledSegmentCount;
-		FeedbackSegmentIndex = FMath::Clamp(
-			FeedbackSegmentIndex,
-			0,
-			FMath::Max(0, HealthSegments.Num() - 1));
-		FeedbackTimeRemaining = FeedbackDuration;
-
-		if (!bRecoveryFeedback)
-		{
-			for (int32 SegmentIndex = FilledSegmentCount;
-				SegmentIndex < PreviousFilledSegmentCount;
-				++SegmentIndex)
-			{
-				SpawnDamageFragments(SegmentIndex);
-			}
-		}
-	}
-
-	RefreshHealthSegments();
-}
-
-void URLPlayerHealthWidget::BuildWidgetTree()
-{
-	if (!WidgetTree || WidgetTree->RootWidget)
-	{
-		return;
-	}
-
-	RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(
-		UCanvasPanel::StaticClass(),
-		TEXT("RootCanvas"));
-	WidgetTree->RootWidget = RootCanvas;
-
-	HealthContainer = WidgetTree->ConstructWidget<UHorizontalBox>(
-		UHorizontalBox::StaticClass(),
-		TEXT("HealthContainer"));
-	UCanvasPanelSlot* HealthSlot = RootCanvas->AddChildToCanvas(RLHud::Card(WidgetTree, HealthContainer, FMargin(16,8)));
-	HealthSlot->SetAnchors(FAnchors(0.022f, 0.825f));
-	HealthSlot->SetAlignment(FVector2D(0.0f, 1.0f));
-	HealthSlot->SetAutoSize(true);
-
-	HealthLabel = WidgetTree->ConstructWidget<UTextBlock>(
-		UTextBlock::StaticClass(),
-		TEXT("HealthLabel"));
-	HealthLabel->SetText(NSLOCTEXT("ReflectionLabHUD", "Health", "HP"));
-	HealthLabel->SetColorAndOpacity(FilledColor);
-	HealthLabel->SetShadowOffset(FVector2D(3.0f, 3.0f));
-	HealthLabel->SetShadowColorAndOpacity(
-		FilledColor.CopyWithNewOpacity(0.8f));
-	FSlateFontInfo LabelFont = HealthLabel->GetFont();
-	LabelFont.Size = 17;
-	LabelFont.OutlineSettings.OutlineSize = 2;
-	LabelFont.OutlineSettings.OutlineColor = FilledColor.CopyWithNewOpacity(0.55f);
-	HealthLabel->SetFont(LabelFont);
-	USizeBox* LabelBox = WidgetTree->ConstructWidget<USizeBox>(
-		USizeBox::StaticClass(), TEXT("HealthLabelBox"));
-	LabelBox->SetHeightOverride(SegmentDisplaySize + 8.0f);
-	LabelBox->AddChild(HealthLabel);
-	HealthLabel->SetJustification(ETextJustify::Center);
-	// Use the same fixed cell height for the label and the diamonds.
-	Cast<USizeBoxSlot>(HealthLabel->Slot)->SetVerticalAlignment(VAlign_Center);
-	UHorizontalBoxSlot* LabelSlot = HealthContainer->AddChildToHorizontalBox(LabelBox);
-	LabelSlot->SetVerticalAlignment(VAlign_Bottom);
-	LabelSlot->SetPadding(FMargin(0.0f, 0.0f, 16.0f, 0.0f));
-
-	HealthSegmentsContainer = WidgetTree->ConstructWidget<UUniformGridPanel>(
-		UUniformGridPanel::StaticClass(),
-		TEXT("HealthSegmentsContainer"));
-	HealthSegmentsContainer->SetMinDesiredSlotWidth(SegmentDisplaySize + 8.0f);
-	HealthSegmentsContainer->SetMinDesiredSlotHeight(SegmentDisplaySize + 8.0f);
-	UHorizontalBoxSlot* SegmentsSlot =
-		HealthContainer->AddChildToHorizontalBox(HealthSegmentsContainer);
-	SegmentsSlot->SetVerticalAlignment(VAlign_Bottom);
-}
-
-void URLPlayerHealthWidget::RebuildHealthSegments()
-{
-	if (!HealthSegmentsContainer)
-	{
-		return;
-	}
-
-	for (UTextBlock* HealthSegment : HealthSegments)
-	{
-		HealthSegmentsContainer->RemoveChild(HealthSegment);
-	}
-	HealthSegments.Reset();
-
-	const int32 SegmentCount = FMath::Max(1, FMath::CeilToInt(DisplayedMaxHealth));
-	for (int32 SegmentIndex = 0; SegmentIndex < SegmentCount; ++SegmentIndex)
-	{
-		UTextBlock* HealthSegment = WidgetTree->ConstructWidget<UTextBlock>(
-			UTextBlock::StaticClass(),
-			*FString::Printf(TEXT("HealthSegment_%d"), SegmentIndex));
-		HealthSegment->SetText(FText::FromString(TEXT("\u25C6")));
-		// The diamond glyph sits above the visual center of its font layout box.
-		HealthSegment->SetRenderTranslation(FVector2D(0.0f, SegmentVerticalOffset));
-		HealthSegment->SetShadowOffset(FVector2D(0.0f, 0.0f));
-		HealthSegment->SetShadowColorAndOpacity(FilledColor.CopyWithNewOpacity(0.8f));
-		FSlateFontInfo SegmentFont = HealthSegment->GetFont();
-		SegmentFont.Size = FMath::RoundToInt(SegmentDisplaySize);
-		SegmentFont.OutlineSettings.OutlineSize = 1;
-		SegmentFont.OutlineSettings.OutlineColor = FilledColor.CopyWithNewOpacity(0.55f);
-		HealthSegment->SetFont(SegmentFont);
-		UUniformGridSlot* SegmentSlot = HealthSegmentsContainer->AddChildToUniformGrid(
-			HealthSegment, SegmentIndex / SegmentsPerRow, SegmentIndex % SegmentsPerRow + (SegmentIndex % SegmentsPerRow >= 5 ? 1 : 0));
-		SegmentSlot->SetHorizontalAlignment(HAlign_Center);
-		SegmentSlot->SetVerticalAlignment(VAlign_Center);
-		HealthSegments.Add(HealthSegment);
-	}
-
-	RefreshHealthSegments();
-}
-
-void URLPlayerHealthWidget::RefreshHealthSegments()
-{
-	const int32 FilledSegmentCount = FMath::Clamp(
-		FMath::CeilToInt(DisplayedCurrentHealth),
-		0,
-		HealthSegments.Num());
-	const float WorldTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
-
-	for (int32 SegmentIndex = 0; SegmentIndex < HealthSegments.Num(); ++SegmentIndex)
-	{
-		UTextBlock* HealthSegment = HealthSegments[SegmentIndex];
-		if (!HealthSegment)
-		{
-			continue;
-		}
-
-		FLinearColor SegmentColor = SegmentIndex < FilledSegmentCount
-			? FilledColor
-			: EmptyColor;
-		if (FeedbackTimeRemaining > 0.0f && SegmentIndex == FeedbackSegmentIndex)
-		{
-			const float FlashAlpha = 0.55f + 0.45f *
-				FMath::Sin(WorldTime * 45.0f);
-			SegmentColor = FLinearColor::LerpUsingHSV(
-				SegmentColor,
-				bRecoveryFeedback ? RecoveryColor : DamageColor,
-				FlashAlpha);
-		}
-		else if (FilledSegmentCount == 1 && SegmentIndex == 0)
-		{
-			const float PulseAlpha = 0.2f + 0.2f *
-				(0.5f + 0.5f * FMath::Sin(WorldTime * 5.0f));
-			SegmentColor = FLinearColor::LerpUsingHSV(
-				FilledColor,
-				DamageColor,
-				PulseAlpha);
-		}
-
-		HealthSegment->SetColorAndOpacity(SegmentColor);
-		HealthSegment->SetShadowColorAndOpacity(
-			SegmentColor.CopyWithNewOpacity(0.8f));
-		FSlateFontInfo SegmentFont = HealthSegment->GetFont();
-		SegmentFont.OutlineSettings.OutlineColor =
-			SegmentColor.CopyWithNewOpacity(0.55f);
-		HealthSegment->SetFont(SegmentFont);
+		CellChangeTimes[I] = Now;
 	}
 }
 
-void URLPlayerHealthWidget::SpawnDamageFragments(int32 SegmentIndex)
+int32 URLPlayerHealthWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip,
+	FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const
 {
-	if (!RootCanvas || SegmentIndex < 0)
-	{
-		return;
-	}
+	using namespace RLVitals;
+	Layer = Super::NativePaint(Args, Geometry, Clip, Elements, Layer, Style, bParentEnabled);
+	if (CellChangeTimes.IsEmpty() || !GetWorld()) { return Layer; }
+	const FVector2f Size(Geometry.GetLocalSize());
+	const float Unit = FMath::Min(Size.X / Width, Size.Y / Height);
+	if (Unit <= 0.f) { return Layer; }
 
-	constexpr int32 SafeSegmentsPerRow = SegmentsPerRow;
-	const int32 Column = SegmentIndex % SafeSegmentsPerRow;
-	const int32 Row = SegmentIndex / SafeSegmentsPerRow;
-	FVector2D SegmentOrigin(
-		72.0f + Column * (SegmentDisplaySize + 8.0f),
-		-28.0f - Row * (SegmentDisplaySize + 4.0f));
-	if (HealthSegments.IsValidIndex(SegmentIndex) &&
-		HealthSegments[SegmentIndex] &&
-		RootCanvas)
+	const float Now = GetWorld()->GetTimeSeconds();
+	const bool bWarning = FilledCells <= WarningHealth;
+	const float Beat = Pulse(Now, FilledCells);
+	const FLinearColor Tint = Style.GetColorAndOpacityTint();
+	const FLinearColor Active = bWarning ? WarningColor : FilledColor;
+	const FLinearColor Light(.93f, .97f, 1.f);
+	const FLinearColor Signal = FMath::Lerp(Active, Light, Beat * .35f);
+	const FLinearColor Body = FLinearColor::FromSRGBColor(FColor(16, 36, 49));
+
+	// Batch the housing and meter into a single draw. All five-sided tiles share the same baseline.
+	const auto& Brush = FCoreStyle::Get().GetBrush("WhiteBrush")->GetRenderingResource(Size,
+		Geometry.GetAccumulatedLayoutTransform().GetScale());
+	const auto* Proxy = Brush.GetResourceProxy();
+	const FVector2f UV = Proxy ? Proxy->StartUV + Proxy->SizeUV * .5f : FVector2f(.5f, .5f);
+	TArray<FSlateVertex> Vertices;
+	TArray<SlateIndex> Indices;
+	Vertices.Reserve((CellChangeTimes.Num() + 1) * 5);
+	Indices.Reserve((CellChangeTimes.Num() + 1) * 9);
+	const auto Tile = [&](float X, float Y, float W, float H, float Cut, const FLinearColor& Color)
 	{
-		const FGeometry& SegmentGeometry =
-			HealthSegments[SegmentIndex]->GetCachedGeometry();
-		const FVector2D SegmentSize = SegmentGeometry.GetLocalSize();
-		if (!SegmentSize.IsNearlyZero())
+		const SlateIndex First = static_cast<SlateIndex>(Vertices.Num());
+		const FColor Packed = (Color * Tint).ToFColor(true);
+		for (const auto P : {FVector2f(X,Y), FVector2f(X+W,Y), FVector2f(X+W,Y+H-Cut),
+			FVector2f(X+W-Cut,Y+H), FVector2f(X,Y+H)})
 		{
-			const FVector2D AbsoluteSegmentCenter = SegmentGeometry.LocalToAbsolute(
-				SegmentSize * 0.5f);
-			SegmentOrigin = RootCanvas->GetCachedGeometry().AbsoluteToLocal(
-				AbsoluteSegmentCenter);
+			Vertices.Add(FSlateVertex::Make<ESlateVertexRounding::Enabled>(
+				Geometry.GetAccumulatedRenderTransform(), P * Unit, UV, Packed));
+		}
+		for (int32 Index : {0,1,2, 0,2,3, 0,3,4}) { Indices.Add(First + Index); }
+	};
+	Tile(0.f, 0.f, Width, Height, 20.f, Body);
+	const FCellLayout Layout(CellChangeTimes.Num());
+	for (int32 I = 0; I < CellChangeTimes.Num(); ++I)
+	{
+		const bool bFull = I < FilledCells;
+		const float Intensity = Flash(Now - CellChangeTimes[I], FeedbackDuration);
+		const FLinearColor Color = FMath::Lerp(bFull ? Active : EmptyColor,
+			bFull ? RecoveryColor : DamageColor, Intensity);
+		Tile(Layout.Left(I), CenterY - 18.f, Layout.CellWidth, 36.f, FMath::Min(5.f, Layout.CellWidth * .2f), Color);
+	}
+	FSlateDrawElement::MakeCustomVerts(Elements, Layer + 1, Brush, Vertices, Indices, nullptr, 0, 0);
+
+	TArray<FVector2D> Trace;
+	if (FilledCells > 0)
+	{
+		const float Amplitude = .78f + .46f * Beat;
+		for (const auto P : {FVector2f(19,0), FVector2f(29,0), FVector2f(34,-7), FVector2f(40,15),
+			FVector2f(48,-20), FVector2f(55,7), FVector2f(60,-4), FVector2f(64,0), FVector2f(74,0)})
+		{
+			Trace.Emplace(P.X * Unit, (CenterY + P.Y * Amplitude) * Unit);
 		}
 	}
-
-	for (int32 FragmentIndex = 0; FragmentIndex < DamageFragmentCount; ++FragmentIndex)
+	else
 	{
-		UTextBlock* FragmentWidget = WidgetTree->ConstructWidget<UTextBlock>(
-			UTextBlock::StaticClass(),
-			*FString::Printf(
-				TEXT("HealthFragment_%d"),
-				NextFragmentId++));
-		FragmentWidget->SetText(FText::FromString(TEXT("\u25C6")));
-		FragmentWidget->SetColorAndOpacity(DamageColor);
-		FragmentWidget->SetShadowOffset(FVector2D(1.0f, 1.0f));
-		FragmentWidget->SetShadowColorAndOpacity(
-			DamageColor.CopyWithNewOpacity(0.85f));
-		FSlateFontInfo FragmentFont = FragmentWidget->GetFont();
-		FragmentFont.Size = FMath::RandRange(9, 16);
-		FragmentFont.OutlineSettings.OutlineSize = 1;
-		FragmentFont.OutlineSettings.OutlineColor =
-			DamageColor.CopyWithNewOpacity(0.65f);
-		FragmentWidget->SetFont(FragmentFont);
-
-		UCanvasPanelSlot* FragmentSlot = RootCanvas->AddChildToCanvas(FragmentWidget);
-		FragmentSlot->SetAnchors(FAnchors(0.0f, 0.0f));
-		FragmentSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-		FragmentSlot->SetAutoSize(true);
-
-		FHealthFragment& Fragment = ActiveFragments.AddDefaulted_GetRef();
-		Fragment.Widget = FragmentWidget;
-		Fragment.Position = SegmentOrigin + FVector2D(
-			FMath::RandRange(-10.0f, 10.0f),
-			FMath::RandRange(-8.0f, 8.0f));
-		Fragment.Velocity = FVector2D(
-			FMath::RandRange(-180.0f, 180.0f),
-			FMath::RandRange(-280.0f, -90.0f));
-		Fragment.Rotation = FMath::RandRange(0.0f, 360.0f);
-		Fragment.RotationSpeed = FMath::RandRange(-480.0f, 480.0f);
-		Fragment.MaxLifetime = DamageFragmentLifetime *
-			FMath::RandRange(0.8f, 1.15f);
-		Fragment.TimeRemaining = Fragment.MaxLifetime;
-		FragmentSlot->SetPosition(Fragment.Position);
-		FragmentWidget->SetRenderTransformAngle(Fragment.Rotation);
+		Trace.Emplace(19.f * Unit, CenterY * Unit);
+		Trace.Emplace(74.f * Unit, CenterY * Unit);
 	}
+	FSlateDrawElement::MakeLines(Elements, Layer + 2, Geometry.ToPaintGeometry(), Trace,
+		ESlateDrawEffect::None, (FilledCells == 0 ? DamageColor : Signal) * Tint, true, (3.6f + Beat) * Unit);
+
+	const auto Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(1, FMath::RoundToInt(37.f * Unit)));
+	const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	const FVector2f TextSize(Measure->Measure(Readout, Font));
+	const FVector2f At = FVector2f(121.f, CenterY) * Unit - TextSize * .5f;
+	FSlateDrawElement::MakeText(Elements, Layer + 2, Geometry.ToPaintGeometry(TextSize, FSlateLayoutTransform(At)),
+		Readout, Font, ESlateDrawEffect::None, (bWarning ? Active : Light) * Tint);
+	return Layer + 2;
 }
 
-void URLPlayerHealthWidget::UpdateDamageFragments(float DeltaTime)
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLVitalMonitorTest, "ReflectionLab.UI.VitalMonitor",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRLVitalMonitorTest::RunTest(const FString& Parameters)
 {
-	for (int32 FragmentIndex = ActiveFragments.Num() - 1;
-		FragmentIndex >= 0;
-		--FragmentIndex)
+	using namespace RLVitals;
+	for (const int32 Capacity : {1, 9, 10, 11, 12, 20})
 	{
-		FHealthFragment& Fragment = ActiveFragments[FragmentIndex];
-		UTextBlock* FragmentWidget = Fragment.Widget.Get();
-		if (!FragmentWidget)
+		const FCellLayout Layout(Capacity);
+		TestEqual(TEXT("First cell stays clear of readout"), Layout.Left(0), FCellLayout::Start);
+		TestTrue(TEXT("Constant right edge"), FMath::IsNearlyEqual(
+			Layout.Left(Capacity - 1) + Layout.CellWidth, FCellLayout::End, .001f));
+		for (int32 I = 1; I < Capacity; ++I)
 		{
-			ActiveFragments.RemoveAtSwap(FragmentIndex);
-			continue;
+			const float Space = Layout.Left(I) - Layout.Left(I - 1) - Layout.CellWidth;
+			TestTrue(TEXT("Only the midpoint has a double gap"),
+				FMath::IsNearlyEqual(Space, Layout.Gap * (I == Layout.Split ? 2.f : 1.f), .001f));
 		}
-
-		Fragment.TimeRemaining -= DeltaTime;
-		if (Fragment.TimeRemaining <= 0.0f)
-		{
-			if (RootCanvas)
-			{
-				RootCanvas->RemoveChild(FragmentWidget);
-			}
-			ActiveFragments.RemoveAtSwap(FragmentIndex);
-			continue;
-		}
-
-		Fragment.Velocity.Y += DamageFragmentGravity * DeltaTime;
-		Fragment.Position += Fragment.Velocity * DeltaTime;
-		Fragment.Rotation += Fragment.RotationSpeed * DeltaTime;
-		if (UCanvasPanelSlot* FragmentSlot =
-			Cast<UCanvasPanelSlot>(FragmentWidget->Slot))
-		{
-			FragmentSlot->SetPosition(Fragment.Position);
-		}
-		FragmentWidget->SetRenderTransformAngle(Fragment.Rotation);
-		FragmentWidget->SetRenderOpacity(FMath::Clamp(
-			Fragment.TimeRemaining / FMath::Max(KINDA_SMALL_NUMBER, Fragment.MaxLifetime),
-			0.0f,
-			1.0f));
 	}
+	TestTrue(TEXT("First normal beat"), Pulse(.09f, 3) > .9f);
+	TestTrue(TEXT("Two HP beats again during normal rest"), Pulse(.50f, 2) > .9f && Pulse(.50f, 3) == 0.f);
+	TestEqual(TEXT("No beat on death"), Pulse(.50f, 0), 0.f);
+	TestEqual(TEXT("Hit is immediately visible"), Flash(0.f, .3f), 1.f);
+	TestEqual(TEXT("Hit flash settles"), Flash(.31f, .3f), 0.f);
+	return true;
 }
+#endif

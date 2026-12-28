@@ -256,7 +256,8 @@ void URLParryComboWidget::BuildWidgetTree()
 	UVerticalBox* ComboContainer = WidgetTree->ConstructWidget<UVerticalBox>(
 		UVerticalBox::StaticClass(),
 		TEXT("ComboContainer"));
-	UCanvasPanelSlot* ContainerSlot = RootCanvas->AddChildToCanvas(RLHud::Card(WidgetTree, ComboContainer));
+	HudCard = RLHud::Card(WidgetTree, ComboContainer);
+	UCanvasPanelSlot* ContainerSlot = RootCanvas->AddChildToCanvas(HudCard);
 	ContainerSlot->SetAnchors(FAnchors(.978f, .825f));
 	ContainerSlot->SetAlignment(FVector2D(1.0f, 1.0f));
 	ContainerSlot->SetAutoSize(true);

@@ -16,6 +16,7 @@ class REFLECTIONLAB_API URLParryComboWidget : public UUserWidget
 public:
 	void BindToPlayer(ARLPlayerCharacter* PlayerCharacter);
 	bool IsFeedbackActive() const { return bFeedbackActive; }
+	const UWidget* GetHudCard() const { return HudCard; }
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -33,6 +34,9 @@ private:
 	void BuildWidgetTree();
 	void ResetDisplay();
 	void UpdateMilestoneProgress(int32 ComboCount, int32 EnhancementLevel);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidget> HudCard;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> FeedbackText;
