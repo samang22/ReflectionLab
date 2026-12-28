@@ -105,7 +105,7 @@ private:
 	void ResetParryCooldown();
 	void ResetParryChain();
 	bool CanUseBatFollowUp() const;
-	void ClearBatFollowUp();
+	void ClearFollowUp();
 	UPROPERTY(Transient)
 	TObjectPtr<URLParryProgressionComponent> ProgressionComponent;
 	UPROPERTY(Transient)
@@ -123,6 +123,9 @@ private:
 	bool bPlayMirroredParryNext = false;
 	double BatFollowUpUntil = -1.0;
 	bool bBatFollowUpInProgress = false;
-	double BufferedBatSwingUntil = -1.0;
+	double FastParryUntil = -1.0;
+	bool bFastParryInProgress = false;
+	double BufferedSwingUntil = -1.0;
+	bool bBufferedAimHeld = false;
 };
 

@@ -67,7 +67,7 @@ public:
 	float FailedParryCooldown = 0.5f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Timing", meta = (ClampMin = "0.0"))
-	float SuccessfulParryCooldown = 0.03f;
+	float SuccessfulParryCooldown = 0.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry|Perfect", meta = (ClampMin = "0.0", DisplayName = "Perfect Parry Outer Band Width"))
 	float PerfectParryOuterBandWidth = 30.0f;

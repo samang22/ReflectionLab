@@ -26,6 +26,12 @@ namespace
 
 void URLParryComponent::BeginAimInput()
 {
+	// A second press belongs to the next swing, not the shot the current swing is about to catch.
+	if (BufferedSwingUntil >= 0.)
+	{
+		bBufferedAimHeld = true;
+		return;
+	}
 	const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
 	if (bParryAttemptInProgress && Mode && Mode->CanAimParry())
 	{
@@ -73,7 +79,7 @@ bool URLParryComponent::UpdateOverloadHold(bool bReleasing)
 		BacklashRemaining = BacklashDuration;
 		Character->GetCharacterMovement()->StopMovementImmediately();
 		Character->ConsumeMovementInputVector();
-		ClearBatFollowUp();
+		ClearFollowUp();
 		FeedbackComponent->RestoreTimeDilation();
 		FeedbackComponent->PlayOverloadBurst(Contact);
 		FinishAim(false);
@@ -199,6 +205,7 @@ void URLParryComponent::BuildAimPath(const FVector& Start, const FVector& Direct
 
 bool URLParryComponent::ReleaseAimInput()
 {
+	bBufferedAimHeld = false;
 	// Releasing between ticks must still enforce the limit without moving a tapped shot.
 	if (UpdateOverloadHold(true)) { return false; }
 	return FinishAim(false);
@@ -224,7 +231,10 @@ bool URLParryComponent::FinishAim(bool bDiscard)
 		bReleased = !bDiscard;
 	}
 	HeldPlate.Reset();
-	if (!IsInBacklash() && !bParryActive && BatFollowUpUntil < 0.0) { SetComponentTickEnabled(false); }
+	if (!IsInBacklash() && !bParryActive && BatFollowUpUntil < 0. && FastParryUntil < 0. && BufferedSwingUntil < 0.)
+	{
+		SetComponentTickEnabled(false);
+	}
 	for (const auto& Held : Pending)
 	{
 		auto* Shot = Held.Shot.Get();

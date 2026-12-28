@@ -6,7 +6,7 @@
 struct REFLECTIONLAB_API FRLParryStats
 {
 	float ReflectionCooldown = 0.5f;
-	float SuccessfulParryCooldown = 0.03f;
+	float SuccessfulParryCooldown = 0.0f;
 	float PerfectParryOuterBandWidth = 30.0f;
 	int32 PerfectSplitProjectileCount = 3;
 	int32 PerfectSplitRewardBonus = 0;

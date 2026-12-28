@@ -31,6 +31,92 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLPlayerRollTest, "ReflectionLab.Player.Roll",
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLPlayerHealthTest, "ReflectionLab.Player.HealthIntegration",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLRapidParryTest, "ReflectionLab.Player.RapidParry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRLRapidParryTest::RunTest(const FString& Parameters)
+{
+	const auto Settings = UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(true)
+		.CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false).SetTransactional(false);
+	auto* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Settings);
+	if (!TestNotNull(TEXT("Parry world"), World)) { return false; }
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+	const FURL URL(nullptr, TEXT("?game=/Script/Engine.GameModeBase"), TRAVEL_Absolute);
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	World->BeginPlay();
+	auto* Class = LoadClass<ARLPlayerCharacter>(nullptr,
+		TEXT("/Game/ReflectionLab/Gameplay/Player/BP_RLPlayerCharacter.BP_RLPlayerCharacter_C"));
+	auto* Player = Class ? World->SpawnActor<ARLPlayerCharacter>(Class) : nullptr;
+	if (TestNotNull(TEXT("Player with configured montages"), Player))
+	{
+		Player->GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		auto* Parry = Player->GetParryComponent();
+		auto* Anim = Player->GetMesh()->GetAnimInstance();
+		auto* Pool = World->GetSubsystem<URLProjectilePoolSubsystem>();
+		auto Tick = [World](int32 Frames)
+		{
+			for (int32 Index = 0; Index < Frames; ++Index)
+			{
+				++GFrameCounter;
+				World->Tick(LEVELTICK_All, .01f);
+			}
+		};
+		auto Incoming = [&]()
+		{
+			const FVector Forward = Player->GetActorForwardVector();
+			const FVector Location = Player->GetActorLocation() + Forward * (Parry->GetReflectionRange() * .7f);
+			auto* Shot = Pool->AcquireProjectile(ARLProjectile::StaticClass(), FTransform(Location), nullptr, nullptr);
+			if (Shot) { Shot->SetProjectileSpeed(50.f, -Forward); }
+			return Shot;
+		};
+		auto CheckWindup = [&](float Expected)
+		{
+			const auto* Montage = Anim->GetCurrentActiveMontage();
+			if (!TestNotNull(TEXT("Playing montage"), Montage) || Montage->Notifies.IsEmpty()) { return; }
+			TestEqual(TEXT("Seconds to parry window"), Montage->Notifies[0].GetTriggerTime() -
+				Anim->Montage_GetPosition(Montage), Expected, .012f);
+		};
+		TestEqual(TEXT("Successful cooldown"), Parry->GetViewState().Stats.SuccessfulParryCooldown, 0.f);
+		TestEqual(TEXT("Miss cooldown"), Parry->GetViewState().Stats.ReflectionCooldown, .5f);
+		auto* First = Incoming();
+		TestTrue(TEXT("Start normal swing"), Parry->TryStartParry());
+		CheckWindup(.083f);
+		Tick(6);
+		TestFalse(TEXT("First swing still winding up"), Parry->IsActive());
+		TestFalse(TEXT("Early press cannot interrupt the first swing"), Parry->TryStartParry());
+		for (int32 Frame = 0; Frame < 10 && First && !First->IsReflected(); ++Frame) { Tick(1); }
+		TestTrue(TEXT("First shot returned by the montage notify"), First && First->IsReflected());
+		TestFalse(TEXT("No cooldown after returning a shot"), Parry->IsOnCooldown());
+		TestTrue(TEXT("Queued swing consumed once"), Parry->IsAttemptInProgress());
+		CheckWindup(.03f);
+		auto* Second = Incoming();
+		for (int32 Frame = 0; Frame < 16 && Second && !Second->IsReflected(); ++Frame) { Tick(1); }
+		TestTrue(TEXT("Mirrored follow-up reflects second shot"), Second && Second->IsReflected());
+		TestFalse(TEXT("No automatic third swing"), Parry->IsAttemptInProgress());
+		TestTrue(TEXT("Fresh click accepted immediately"), Parry->TryStartParry());
+		CheckWindup(.03f);
+		Tick(10);
+		Parry->TryStartParry();
+		for (int32 Frame = 0; Frame < 24 && !Parry->IsOnCooldown(); ++Frame) { Tick(1); }
+		TestTrue(TEXT("Whiff starts lockout"), Parry->IsOnCooldown());
+		TestFalse(TEXT("Whiff rejects immediate retry"), Parry->TryStartParry());
+		Tick(44);
+		TestTrue(TEXT("Whiff still locked after 440 ms"), Parry->IsOnCooldown());
+		TestFalse(TEXT("Late click waits for cooldown"), Parry->TryStartParry());
+		Tick(8);
+		TestTrue(TEXT("Late click starts after the lockout"), Parry->IsAttemptInProgress());
+		Parry->TryStartParry();
+		Parry->ResetForRetry();
+		Tick(60);
+		TestFalse(TEXT("Retry clears pending inputs and cooldown"), Parry->IsAttemptInProgress() || Parry->IsOnCooldown());
+	}
+	World->DestroyWorld(false);
+	GEngine->DestroyWorldContext(World);
+	return true;
+}
+
 bool FRLPlayerHealthTest::RunTest(const FString& Parameters)
 {
 	const UWorld::InitializationValues Settings = UWorld::InitializationValues()

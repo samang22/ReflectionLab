@@ -5,6 +5,7 @@
 
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -27,7 +28,23 @@ namespace
 	constexpr float BatFollowUpPlayRate = 1.3f;
 	constexpr float BatFollowUpBlendTime = 0.04f;
 	constexpr double BatFollowUpWindowSeconds = 0.6;
-	constexpr double BatFollowUpBufferSeconds = 0.1;
+	constexpr double SwingBufferSeconds = 0.1;
+	constexpr double FastParryWindowSeconds = 0.3;
+	constexpr float FastParryWindup = 0.03f;
+
+	float GetFastParryStart(const UAnimMontage& Montage, float NormalStart)
+	{
+		// Skip only the windup. Keep the full notify window on both swing directions.
+		static const FName WindowClass(TEXT("BP_ANS_ParryWindow_C"));
+		for (const FAnimNotifyEvent& Notify : Montage.Notifies)
+		{
+			if (Notify.NotifyStateClass && Notify.NotifyStateClass->GetClass()->GetFName() == WindowClass)
+			{
+				return FMath::Max(NormalStart, Notify.GetTriggerTime() - FastParryWindup * Montage.RateScale);
+			}
+		}
+		return NormalStart;
+	}
 }
 
 URLParryComponent::URLParryComponent()
@@ -145,24 +162,21 @@ void URLParryComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	if (bParryActive && CanParry())
 	{
 		UpdateParry();
+	}
+	if (IsAttemptInProgress()) { return; }
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	if (!CanParry() || (Now > BatFollowUpUntil && Now > FastParryUntil && Now > BufferedSwingUntil))
+	{
+		ClearFollowUp();
 		return;
 	}
-	if (BatFollowUpUntil < 0.0) { return; }
-	if (!CanParry() || !CanUseBatFollowUp())
+	if (Now <= BufferedSwingUntil && !bParryOnCooldown &&
+		!(CanUseBatFollowUp() && FeedbackComponent->IsHitStopActive()))
 	{
-		ClearBatFollowUp();
-		return;
-	}
-	if (BufferedBatSwingUntil < 0.0) { return; }
-	if (GetWorld()->GetRealTimeSeconds() > BufferedBatSwingUntil)
-	{
-		BufferedBatSwingUntil = -1.0;
-		return;
-	}
-	if (!FeedbackComponent->IsHitStopActive() && !bParryOnCooldown)
-	{
-		BufferedBatSwingUntil = -1.0;
-		TryStartParry();
+		const bool bAim = bBufferedAimHeld;
+		BufferedSwingUntil = -1.0;
+		bBufferedAimHeld = false;
+		if (TryStartParry() && bAim) { BeginAimInput(); }
 	}
 }
 
@@ -193,7 +207,7 @@ void URLParryComponent::CancelParry(bool bDowngradeEnhancement)
 {
 	BacklashRemaining = 0.f;
 	FinishAim(true);
-	ClearBatFollowUp();
+	ClearFollowUp();
 	if (bParryAttemptInProgress || bParryActive)
 	{
 		EndParry(false);
@@ -216,26 +230,32 @@ bool URLParryComponent::CanUseBatFollowUp() const
 	return GetWorld() && GetWorld()->GetRealTimeSeconds() <= BatFollowUpUntil;
 }
 
-void URLParryComponent::ClearBatFollowUp()
+void URLParryComponent::ClearFollowUp()
 {
-	if (BatFollowUpUntil >= 0.0 && !bParryActive && !HasHeldReturn()) { SetComponentTickEnabled(false); }
+	if (!bParryActive && !HasHeldReturn() && !IsInBacklash()) { SetComponentTickEnabled(false); }
 	BatFollowUpUntil = -1.0;
-	BufferedBatSwingUntil = -1.0;
+	FastParryUntil = -1.0;
+	BufferedSwingUntil = -1.0;
+	bBufferedAimHeld = false;
 }
 
 bool URLParryComponent::TryStartParry()
 {
-	if (!CanParry() || IsAttemptInProgress() || !GetWorld())
+	if (!CanParry() || HasHeldReturn() || IsInBacklash() || !GetWorld())
 	{
 		return false;
 	}
 	const bool bFastFollowUp = CanUseBatFollowUp();
-	if (!bFastFollowUp) { ClearBatFollowUp(); }
-	if (bParryOnCooldown || (bFastFollowUp && FeedbackComponent->IsHitStopActive()))
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	const bool bFastParry = Now <= FastParryUntil;
+	if (bParryAttemptInProgress || bParryOnCooldown || (bFastFollowUp && FeedbackComponent->IsHitStopActive()))
 	{
-		if (bFastFollowUp)
+		// Only a fresh press can queue one swing. A miss discards presses from that swing.
+		if (!bParryOnCooldown || GetWorld()->GetTimerManager().GetTimerRemaining(ParryCooldownTimerHandle) <= SwingBufferSeconds)
 		{
-			BufferedBatSwingUntil = GetWorld()->GetRealTimeSeconds() + BatFollowUpBufferSeconds;
+			BufferedSwingUntil = Now + SwingBufferSeconds;
+			bBufferedAimHeld = false;
+			SetComponentTickEnabled(true);
 		}
 		return false;
 	}
@@ -256,7 +276,8 @@ bool URLParryComponent::TryStartParry()
 
 	UAnimInstance* AnimInstance = CastChecked<ACharacter>(GetOwner())->GetMesh()->GetAnimInstance();
 	if (!AnimInstance) { return false; }
-	const float StartTime = FMath::Clamp(ParryAnimationStartTime, 0.0f,
+	const float StartTime = FMath::Clamp(bFastParry ? GetFastParryStart(*MontageToPlay, ParryAnimationStartTime)
+		: ParryAnimationStartTime, 0.0f,
 		FMath::Max(0.0f, MontageToPlay->GetPlayLength() - KINDA_SMALL_NUMBER));
 	const float MontageDuration = bFastFollowUp
 		? AnimInstance->Montage_PlayWithBlendIn(MontageToPlay, FAlphaBlendArgs(BatFollowUpBlendTime),
@@ -268,10 +289,11 @@ bool URLParryComponent::TryStartParry()
 		return false;
 	}
 
-	ClearBatFollowUp();
+	ClearFollowUp();
 	bParryAttemptInProgress = true;
 	FRLPlaytest::Event(this, TEXT("parry_attempt"));
 	bBatFollowUpInProgress = bFastFollowUp;
+	bFastParryInProgress = bFastParry;
 	ParryAttemptId = FGuid::NewGuid();
 	FeedbackComponent->PlayParrySwingSound();
 	OnStateChanged.Broadcast();
@@ -307,7 +329,7 @@ void URLParryComponent::EndParryWindow()
 		return;
 	}
 	// The outgoing montage can end its notify after the next montage has started.
-	if (bBatFollowUpInProgress && !bParryActive) { return; }
+	if ((bBatFollowUpInProgress || bFastParryInProgress) && !bParryActive) { return; }
 
 	EndParry(false);
 }
@@ -681,11 +703,12 @@ void URLParryComponent::EndParry(bool bSucceeded, bool bBatFollowUp, bool bPerfe
 	bParryAttemptInProgress = false;
 	bParryActive = false;
 	bBatFollowUpInProgress = false;
-	SetComponentTickEnabled(HasHeldReturn());
+	bFastParryInProgress = false;
 	GetWorld()->GetTimerManager().ClearTimer(ParryAttemptTimerHandle);
 
 	if (!bSucceeded)
 	{
+		ClearFollowUp();
 		ProgressionComponent->DowngradeParryEnhancement();
 		ResetParryChain();
 	}
@@ -698,8 +721,12 @@ void URLParryComponent::EndParry(bool bSucceeded, bool bBatFollowUp, bool bPerfe
 	if (bBatFollowUp)
 	{
 		BatFollowUpUntil = GetWorld()->GetRealTimeSeconds() + BatFollowUpWindowSeconds;
-		SetComponentTickEnabled(true);
 	}
+	else if (bSucceeded)
+	{
+		FastParryUntil = GetWorld()->GetRealTimeSeconds() + FastParryWindowSeconds;
+	}
+	SetComponentTickEnabled(bSucceeded || HasHeldReturn());
 	const float CooldownDuration = bBatFollowUp ? 0.0f : bSucceeded
 		? Stats.SuccessfulParryCooldown
 		: Stats.ReflectionCooldown;
