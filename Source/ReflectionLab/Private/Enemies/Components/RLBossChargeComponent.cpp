@@ -8,6 +8,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Data/RLBossChargeDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/Components/RLBossAimComponent.h"
@@ -20,6 +23,19 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/RLPlayerCharacter.h"
+
+namespace
+{
+	bool SweptIntoPartner(const UCapsuleComponent& Capsule, const ARLEnemyCharacter& Partner,
+		const FVector& Start, const FVector& End, const FHitResult& Hit)
+	{
+		if (Hit.bBlockingHit) { return Hit.GetActor() == &Partner; }
+		const auto* Other = Partner.GetCapsuleComponent();
+		const FVector Target = Partner.GetActorLocation();
+		return FMath::Abs(End.Z - Target.Z) < Capsule.GetScaledCapsuleHalfHeight() + Other->GetScaledCapsuleHalfHeight() &&
+			RLBossCharge::IsWithinSweptContact(Start, End, Target, Capsule.GetScaledCapsuleRadius() + Other->GetScaledCapsuleRadius());
+	}
+}
 
 URLBossChargeComponent::URLBossChargeComponent()
 {
@@ -70,6 +86,7 @@ void URLBossChargeComponent::BeginPreparation()
 	}
 	Decal->SetVisibility(true);
 	if (!UpdatePreview()) { Cancel(true); }
+	else if (bTwinCharge) { UpdateDashGuide(); }
 }
 
 void URLBossChargeComponent::InitializeShieldCharge(UDecalComponent* InDecal)
@@ -83,6 +100,101 @@ void URLBossChargeComponent::InitializeShieldCharge(UDecalComponent* InDecal)
 		Decal->SetSortOrder(17);
 	}
 	Cancel();
+}
+
+void URLBossChargeComponent::InitializeTwinCharge(UDecalComponent* InDecal, UStaticMesh* Shape, UMaterialInterface* GuideMaterial)
+{
+	bTwinCharge = bGuardCharge = true;
+	InitializeShieldCharge(InDecal);
+	if (!Shape || !GuideMaterial || !DashGuide.IsEmpty()) { return; }
+	GuideLight = UMaterialInstanceDynamic::Create(GuideMaterial, this);
+	for (int32 I = 0; I < GuideArrows*2 + 2; ++I)
+	{
+		auto* Piece = NewObject<UStaticMeshComponent>(GetOwner());
+		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Piece->SetGenerateOverlapEvents(false);
+		Piece->SetCanEverAffectNavigation(false);
+		Piece->SetReceivesDecals(false);
+		Piece->bDisallowNanite = true;
+		Piece->SetCastShadow(false);
+		Piece->SetStaticMesh(Shape);
+		Piece->SetMaterial(0, GuideLight);
+		Piece->SetVisibility(false);
+		Piece->RegisterComponent();
+		DashGuide.Add(Piece);
+	}
+}
+
+bool URLBossChargeComponent::StartTwinCharge(double ShotPath)
+{
+	if (!bTwinCharge || !Settings || IsActive()) { return false; }
+	// Both twin encounters own transient settings. Allow for the shot and its return trip.
+	Settings->PreparationDuration = FMath::Max(1.6f, .65f + float(ShotPath) / 1050.f);
+	if (!StartShieldCharge()) { return false; }
+	CastChecked<ARLEnemyCharacter>(GetOwner())->GetCharacterMovement()->StopMovementImmediately();
+	return true;
+}
+
+float URLBossChargeComponent::GetWarningDuration() const
+{
+	return Settings ? Settings->PreparationDuration + (bTwinCharge ? TwinLockSeconds : 0.f) : 0.f;
+}
+
+void URLBossChargeComponent::HideDashGuide()
+{
+	if (!DashGuide.IsEmpty() && DashGuide[0]->IsVisible())
+	{
+		for (auto& Piece : DashGuide) { Piece->SetVisibility(false); }
+	}
+}
+
+void URLBossChargeComponent::UpdateDashGuide()
+{
+	if (DashGuide.IsEmpty()) { return; }
+	// Use the exact swept preview, including the endpoint clipped by a wall.
+	const FVector Origin = GetOwner()->GetActorLocation();
+	const FVector Center = Decal->GetComponentLocation();
+	const FVector Forward = (Center - Origin).GetSafeNormal2D();
+	const double Length = Decal->DecalSize.Z * 2.;
+	if (Length < 80. || Forward.IsNearlyZero())
+	{
+		Decal->SetHiddenInGame(false);
+		HideDashGuide();
+		return;
+	}
+	constexpr int32 Arrows = GuideArrows;
+	// Keep the original decal as a fallback, but never add its yellow emission to the guide.
+	Decal->SetHiddenInGame(true);
+	const bool bLocked = IsDirectionLocked();
+	const float Progress = GetLockProgress();
+	const FLinearColor Color = bLocked ? FLinearColor(1.f,.008f,.003f) :
+		IsPartnerInPath() ? FLinearColor(.008f,1.f,.055f) : FLinearColor(.005f,.55f,1.f);
+	GuideLight->SetVectorParameterValue(TEXT("ProjectileColor"), Color);
+	GuideLight->SetScalarParameterValue(TEXT("EmissiveIntensity"), bLocked ? 2.5f + 1.5f*Progress : 1.8f);
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Forward);
+	const FVector Start(Origin.X, Origin.Y, Center.Z - 18.);
+	const FVector Size = (DashGuide[0]->GetStaticMesh()->GetBounds().BoxExtent * 2.).ComponentMax(FVector::OneVector);
+	auto Place = [&](int32 Index, FVector A, FVector B, double Width)
+	{
+		const FVector D = B - A;
+		DashGuide[Index]->SetWorldTransform(FTransform(D.Rotation(), (A+B)*.5, FVector(D.Size(),Width,5.) / Size));
+		DashGuide[Index]->SetVisibility(true);
+	};
+	const double Arm = FMath::Min(42., Length * .1);
+	for (int32 I = 0; I < Arrows; ++I)
+	{
+		const FVector Tip = Start + Forward * (Length * (I + .75) / Arrows);
+		const FVector Tail = Tip - Forward * Arm;
+		Place(2*I, Tail + Side * Arm * .78, Tip, 15.);
+		Place(2*I+1, Tail - Side * Arm * .78, Tip, 15.);
+	}
+	// The rails fill only after lock. Their motion gives a timing cue even without colour.
+	for (int32 I = 0; I < 2; ++I)
+	{
+		const FVector A = Start + Side * ((I ? 1. : -1.) * Decal->DecalSize.Y);
+		const double Fill = bLocked ? .15 + .85*Progress : 1.;
+		Place(2*Arrows+I, A, A + Forward * Length * Fill, bLocked ? 15. : 6.);
+	}
 }
 
 bool URLBossChargeComponent::StartShieldCharge()
@@ -128,6 +240,11 @@ bool URLBossChargeComponent::UpdatePreview()
 		Enemy->GetCapsuleComponent()->GetCollisionObjectType(), Enemy->GetCapsuleComponent()->GetCollisionShape(), Query))
 	{
 		End = Obstacle.Location;
+	}
+	// Predict the route after a sidestep. The live sweep still decides whether the player got clear.
+	if (const auto* Partner = ChargePartner.Get(); Partner && bTwinCharge)
+	{
+		bPartnerInPath = SweptIntoPartner(*Enemy->GetCapsuleComponent(), *Partner, Origin, End, Obstacle);
 	}
 	FVector Center = (Origin + End) * 0.5f;
 	FHitResult Floor;
@@ -200,18 +317,11 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 		}
 	}
 	// Only the travelled part of the sweep counts. A wall or a non-dodged player stops the rush.
-	if (Partner && Partner->IsPoolActive() && !Partner->IsSpawning())
+	if (Partner && Partner->IsPoolActive() && !Partner->IsSpawning() && SweptIntoPartner(*Capsule, *Partner, Start, End, Hit))
 	{
-		const auto* OtherCapsule = Partner->GetCapsuleComponent();
-		const float ContactRadius = Capsule->GetScaledCapsuleRadius() + OtherCapsule->GetScaledCapsuleRadius();
-		if (Hit.GetActor() == Partner || (!Hit.bBlockingHit &&
-			FMath::Abs(End.Z - Partner->GetActorLocation().Z) < Capsule->GetScaledCapsuleHalfHeight() + OtherCapsule->GetScaledCapsuleHalfHeight() &&
-			RLBossCharge::IsWithinSweptContact(Start, End, Partner->GetActorLocation(), ContactRadius)))
-		{
-			Cancel();
-			OnPartnerImpact.ExecuteIfBound();
-			return;
-		}
+		Cancel();
+		OnPartnerImpact.ExecuteIfBound();
+		return;
 	}
 	auto* Mirror = Cast<ARLProjectileMirrorWall>(Hit.GetActor());
 	const bool bArenaHit = ShieldBoss && Mirror && Hit.IsValidBlockingHit() && Mirror->ActorHasTag(TEXT("DeployableMirror"));
@@ -304,18 +414,28 @@ void URLBossChargeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		if (!bShieldCharge && Remaining <= 0.0f) { BeginPreparation(); }
 	}
-	else if (Phase == EPhase::Preparing)
+	else if (IsPreparingCharge())
 	{
-		const bool bShieldBoss = Enemy->IsA<ARLDirectionalShieldBoss>();
-		const float LockedSeconds = bShieldBoss ? 0.25f : 0.3f;
-		const bool bTrack = ChargePartner.IsValid() ? Remaining + StepTime > .5f :
-			!bGuardCharge && (!(bAssaultCharge || bShieldBoss) || Remaining + StepTime > LockedSeconds);
-		if (bTrack && !UpdatePreview()) { Cancel(true); return; }
+		if (Phase == EPhase::Preparing)
+		{
+			const bool bShieldBoss = Enemy->IsA<ARLDirectionalShieldBoss>();
+			const float LockedSeconds = bShieldBoss ? 0.25f : 0.3f;
+			const bool bTrack = bTwinCharge ||
+				(!bGuardCharge && (!(bAssaultCharge || bShieldBoss) || Remaining + StepTime > LockedSeconds));
+			if (bTrack && !UpdatePreview()) { Cancel(true); return; }
+			if (Remaining <= 0.f && bTwinCharge)
+			{
+				Phase = EPhase::Locked;
+				Remaining = TwinLockSeconds;
+			}
+		}
 		if (Remaining <= 0.0f)
 		{
 			Phase = EPhase::Charging;
 			Decal->SetVisibility(false);
+			HideDashGuide();
 		}
+		else if (bTwinCharge) { UpdateDashGuide(); }
 	}
 	else if (Phase == EPhase::Charging) { if (StepTime > 0.0f) { UpdateCharge(StepTime); } }
 	else if (Phase == EPhase::Braking)
@@ -340,8 +460,10 @@ void URLBossChargeComponent::Cancel(bool bResumeCombat)
 	Remaining = Settings ? FMath::Max(0.1f, Settings->Cooldown) : 8.0f;
 	TravelRemaining = 0.0f;
 	bContactAttempted = false;
+	bPartnerInPath = false;
 	if (bShieldCharge) { SetComponentTickEnabled(false); }
 	if (Decal) { Decal->SetVisibility(false); }
+	HideDashGuide();
 	if (!bWasActive) { return; }
 	if (auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner())) { Enemy->GetCharacterMovement()->StopMovementImmediately(); }
 	if (auto* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
@@ -367,5 +489,7 @@ void URLBossChargeComponent::Cancel(bool bResumeCombat)
 void URLBossChargeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Cancel();
+	for (auto& Piece : DashGuide) { if (IsValid(Piece)) { Piece->DestroyComponent(); } }
+	DashGuide.Reset();
 	Super::EndPlay(EndPlayReason);
 }

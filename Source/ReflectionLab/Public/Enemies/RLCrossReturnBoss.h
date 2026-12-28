@@ -10,6 +10,7 @@ class REFLECTIONLAB_API ARLCrossReturnBoss : public ARLEnemyCharacter
 
 public:
 	ARLCrossReturnBoss();
+	virtual void OnConstruction(const FTransform& Transform) override;
 	void LinkTwin(ARLCrossReturnBoss& Partner, bool bPrimary, UMaterialInterface* ChargeMaterial);
 	void UpdateTwins(float DeltaTime, URLProjectileDefinitionDataAsset* Shot);
 	void StopTwins();
@@ -34,6 +35,10 @@ protected:
 
 private:
 	friend class FRLTwinCoreTest;
+	friend class URLTwinReactorComponent;
+	UPROPERTY(VisibleAnywhere, Category="Twin")
+	TObjectPtr<class URLTwinReactorComponent> Reactor;
+	void CreateReactorRig();
 	void RestoreBarrier();
 	void UpdateTransfer(const ARLCrossReturnBoss& Receiver);
 	void HideTransfer();

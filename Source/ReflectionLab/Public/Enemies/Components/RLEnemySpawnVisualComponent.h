@@ -19,6 +19,7 @@ public:
 	bool StartSpawn(USkeletalMeshComponent* Mesh);
 	void CancelSpawn();
 	bool IsSpawning() const { return bSpawning; }
+	float GetSpawnProgress() const { return bSpawning ? FMath::Clamp(Elapsed / FMath::Max(SpawnDuration, KINDA_SMALL_NUMBER), 0.f, 1.f) : 1.f; }
 	FRLEnemySpawnFinished OnSpawnFinished;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 

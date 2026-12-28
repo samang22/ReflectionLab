@@ -1,6 +1,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/StaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/DecalComponent.h"
+#include "Components/SphereComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Enemies/Components/RLTwinReactorComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -35,7 +40,7 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	auto* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Settings);
 	if (!TestNotNull(TEXT("Test world"), World)) { return false; }
 	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
-	ON_SCOPE_EXIT { World->DestroyWorld(false); GEngine->DestroyWorldContext(World); };
+	ON_SCOPE_EXIT { World->EndPlay(EEndPlayReason::Quit); World->DestroyWorld(false); GEngine->DestroyWorldContext(World); };
 	World->SetGameInstance(NewObject<UGameInstance>(GEngine));
 	const FURL Url(nullptr, TEXT("?game=/Script/Engine.GameModeBase"), TRAVEL_Absolute);
 	World->SetGameMode(Url);
@@ -82,14 +87,42 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	Runner->HealthComponent->InitializeHealth(320.f);
 	Runner->LinkTwin(*Gun, true, Material);
 	Gun->LinkTwin(*Runner, false, Material);
+	if (!TestTrue(TEXT("Both reactor rigs deploy"), Runner->Reactor->IsDeployed() && Gun->Reactor->IsDeployed())) { return false; }
+	TestTrue(TEXT("Spawn ring halves share their center"), Runner->Reactor->Parts.Last()->GetComponentLocation().Equals(
+		Gun->Reactor->Parts.Last()->GetComponentLocation(), .1));
+	const auto CheckSize = [this](const ARLCrossReturnBoss& Unit)
+	{
+		TestTrue(TEXT("Both roles retain authored rig scale"), Unit.Reactor->GetRelativeScale3D().Equals(FVector(1.5)));
+		TestTrue(TEXT("Barrier follows larger body"), FMath::IsNearlyEqual(Unit.ShieldCollision->GetScaledSphereRadius(), 148.5f));
+		const auto* Foot = Unit.Reactor->Parts[8].Get();
+		const double Sole = Foot->GetComponentLocation().Z - Foot->GetComponentScale().Z * 14.;
+		const double Floor = Unit.GetActorLocation().Z - Unit.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		TestTrue(TEXT("Idle sole stays on the floor"), FMath::IsNearlyEqual(Sole, Floor, .1));
+	};
+	const double SpawnHeight = Runner->Reactor->Parts[0]->GetRelativeLocation().Z;
 	if (!WaitForSpawn(Runner,Gun)) { return false; }
+	TestTrue(TEXT("Starts crouched, rises to combat height"), SpawnHeight < Runner->Reactor->Parts[0]->GetRelativeLocation().Z - 30.);
+	for (auto* Unit : {Runner, Gun})
+	{
+		CheckSize(*Unit);
+		TestFalse(TEXT("No visible mannequin"), Unit->GetMesh()->IsVisible());
+		TestTrue(TEXT("Rig reaches its collision root"), Unit->Reactor->GetRelativeLocation().IsNearlyZero());
+		for (const auto& Part : Unit->Reactor->Parts)
+		{
+			TestTrue(TEXT("Cosmetic joint only"), Part && Part->GetStaticMesh() && !Part->IsCollisionEnabled());
+		}
+	}
+	TestTrue(TEXT("Distinct torso models"), Runner->Reactor->Parts[0]->GetStaticMesh() != Gun->Reactor->Parts[0]->GetStaticMesh());
 	TStrongObjectPtr<URLProjectileDefinitionDataAsset> TestDefinition(NewObject<URLProjectileDefinitionDataAsset>());
 	auto* NormalDefinition = TestDefinition.Get();
 	NormalDefinition->FadeOutDuration = 0.f;
+	auto* ProjectileType = LoadClass<ARLProjectile>(nullptr,
+		TEXT("/Game/ReflectionLab/Gameplay/Projectiles/BP_RLProjectile.BP_RLProjectile_C"));
+	if (!TestNotNull(TEXT("Live projectile class"), ProjectileType)) { return false; }
 	const auto FireReflectedFrom = [&](ARLEnemyCharacter& Origin)
 	{
 		const FTransform Spawn(FRotator::ZeroRotator, FVector(-400, 0, 100));
-		auto* Shot = ProjectilePool->AcquireProjectile(ARLProjectile::StaticClass(), Spawn, &Origin, &Origin);
+		auto* Shot = ProjectilePool->AcquireProjectile(ProjectileType, Spawn, &Origin, &Origin);
 		if (Shot)
 		{
 			Shot->InitializeFromDefinition(NormalDefinition, Player);
@@ -102,7 +135,7 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 		auto* Shot = FireReflectedFrom(*From);
 		if (TestNotNull(TEXT("Acquire shot"), Shot)) { Shot->GetContactComponent()->ResolveProjectileContact(To); }
 	};
-	// Move into alignment during tracking, then sidestep after the last half-second locks.
+	// Aim into the other twin, then sidestep only after seeing the fixed warning.
 	auto Advance = [&](int32 Steps)
 	{
 		for (int32 Step = 0; Step < Steps; ++Step)
@@ -119,10 +152,25 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	Runner->Dash->Settings->PreparationDuration = 1.f;
 	if (!TestTrue(TEXT("Start baited rush"), Runner->Dash->StartShieldCharge())) { return false; }
 	Advance(4);
+	TestTrue(TEXT("Runner folds for charge"), Runner->Reactor->Fold > .6f);
+	TestFalse(TEXT("Off-axis aim misses the gun"), Runner->Dash->IsPartnerInPath());
+	Advance(10);
+	TestFalse(TEXT("Full preparation window tracks the player"), Runner->Dash->IsDirectionLocked());
 	Player->SetActorLocation(FVector(-500, 0, 100));
-	Advance(8);
+	Advance(7);
+	TestTrue(TEXT("Locked warning gives a sidestep window"), Runner->Dash->IsDirectionLocked() && Runner->IsWindingUp());
+	TestTrue(TEXT("Preview predicts the gunner impact"), Runner->Dash->IsPartnerInPath());
+	const FVector LockPoint = Runner->Preview->GetComponentLocation();
+	if (!TestTrue(TEXT("Locked guide replaces the yellow decal"), !Runner->Preview->IsVisible() &&
+		!Runner->Dash->DashGuide.IsEmpty() && Runner->Dash->DashGuide.Last()->IsVisible())) { return false; }
 	Player->SetActorLocation(FVector(-500, 400, 100));
-	Advance(24);
+	Advance(15);
+	TestTrue(TEXT("No movement during warning"), Runner->Dash->IsDirectionLocked() && Runner->GetActorLocation().Equals(FVector(0,0,100),.1));
+	TestTrue(TEXT("Sidestep does not redirect locked path"), Runner->Preview->GetComponentLocation().Equals(LockPoint,.1));
+	Advance(4);
+	TestTrue(TEXT("Dash begins after the hold"), Runner->Dash->IsCharging() && Runner->GetActorLocation().X < 0.);
+	TestFalse(TEXT("Guide clears at launch"), Runner->Preview->IsVisible() || Runner->Dash->DashGuide[0]->IsVisible());
+	Advance(14);
 	TestFalse(TEXT("Impact ends rush"), Runner->Dash->IsActive());
 	TestEqual(TEXT("Impact costs runner a barrier point"), Runner->GetBarrierHits(), 2);
 	TestEqual(TEXT("Impact costs gun a barrier point"), Gun->GetBarrierHits(), 2);
@@ -135,7 +183,7 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 		Runner->SetActorLocation(FVector(0, 0, 100));
 		Player->SetActorLocation(FVector(-500, 0, 100));
 		if (!TestTrue(TEXT("Start contact rush"), Runner->Dash->StartShieldCharge())) { return false; }
-		Advance(22);
+		Advance(40);
 		const float Before = Player->GetCurrentHealth();
 		if (bRoll)
 		{
@@ -164,9 +212,16 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Self returns ignored"), Gun->GetBarrierHits(), 3);
 	TestEqual(TEXT("No early bat damage"), Runner->TakeBatHit(4.f, Player), 0.f);
 	if (!TestTrue(TEXT("Prepare dash"), Runner->Dash->StartShieldCharge())) { return false; }
+	Advance(22);
+	TestTrue(TEXT("Fixed warning is still interruptible"), Runner->Dash->IsDirectionLocked());
 	ReturnShot(Gun, Runner);
 	TestFalse(TEXT("Dash interrupted"), Runner->Dash->IsActive());
+	Advance(1);
+	TestFalse(TEXT("Interrupted dash clears warning"), Runner->Preview->IsVisible() || Runner->Dash->DashGuide[0]->IsVisible());
 	TestEqual(TEXT("Interrupt counts twice"), Runner->GetBarrierHits(), 1);
+	// Subsequent combat steps call UpdateTwins directly, without ticking the presentation.
+	Advance(4);
+	TestTrue(TEXT("Interrupted runner releases the charge pose"), FMath::IsNearlyZero(Runner->Reactor->Fold));
 	ReturnShot(Gun, Runner);
 	TestFalse(TEXT("First shield breaks"), Runner->IsShieldEmitterActive());
 	TestEqual(TEXT("Single break still protected"), Runner->TakeBatHit(4.f, Player), 0.f);
@@ -224,6 +279,9 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Volley still delayed after original stun expired"), Runner->ShotDelay > 0.f && Runner->ShotDelay < .3f);
 	TestTrue(TEXT("Third bat strike"), Swing());
 	TestEqual(TEXT("Backflow opens both"), Gun->GetStaggerSeconds(), 7.f);
+	const double BeforeStagger = Runner->Reactor->Parts[0]->GetRelativeLocation().Z;
+	Runner->Reactor->UpdateRig(.3f);
+	TestTrue(TEXT("Runner slumps during shared stagger"), Runner->Reactor->Parts[0]->GetRelativeLocation().Z < BeforeStagger - 25.);
 	TestEqual(TEXT("No health damage on opening swing"), Runner->HealthComponent->GetCurrentHealth(), 320.f);
 	Runner->UpdateTwins(7.1f, NormalDefinition);
 	TestFalse(TEXT("Cannot backflow during recovery"), Swing());
@@ -263,6 +321,8 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	Gun->LinkTwin(*Runner, false, Material);
 	if (!WaitForSpawn(Runner,Gun)) { return false; }
 	TestEqual(TEXT("Fresh attempt"), Runner->GetRecoverySeconds(), 0.f);
+	CheckSize(*Runner);
+	CheckSize(*Gun);
 	for (int32 Cycle=0; Cycle<4; ++Cycle)
 	{
 		Open();
@@ -270,6 +330,12 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 		if (Cycle<3) { Runner->UpdateTwins(.81f,NormalDefinition); }
 	}
 	TestFalse(TEXT("Both defeated"), Gun->IsPoolActive() || Runner->IsPoolActive());
+	TestFalse(TEXT("Pooled rigs stop ticking"), Gun->Reactor->IsDeployed() || Runner->Reactor->IsDeployed());
+	int32 CollapseCount = 0;
+	for (TActorIterator<ARLTwinReactorCollapse> It(World); It; ++It) { ++CollapseCount; }
+	TestEqual(TEXT("Exactly one joint collapse"), CollapseCount, 1);
+	for (int32 I=0; I<24; ++I) { ++GFrameCounter; World->Tick(LEVELTICK_All,.05f); }
+	TestFalse(TEXT("No remaining collapse actor"), !!TActorIterator<ARLTwinReactorCollapse>(World));
 	return true;
 }
 #endif

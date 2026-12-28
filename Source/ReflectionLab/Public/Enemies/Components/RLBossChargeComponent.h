@@ -7,7 +7,11 @@
 class ARLEnemyCharacter;
 class ARLProjectile;
 class UDecalComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class USkeletalMeshComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 class URLBossChargeDataAsset;
 
 UCLASS(ClassGroup=(ReflectionLab), meta=(BlueprintSpawnableComponent))
@@ -18,6 +22,9 @@ public:
 	URLBossChargeComponent();
 	void Initialize(USkeletalMeshComponent* InMesh, UDecalComponent* InDecal, TSubclassOf<ARLProjectile> InProjectileClass);
 	void InitializeShieldCharge(UDecalComponent* InDecal);
+	void InitializeTwinCharge(UDecalComponent* InDecal, UStaticMesh* Shape, UMaterialInterface* GuideMaterial);
+	bool StartTwinCharge(double ShotPath = 0.);
+	float GetWarningDuration() const;
 	bool StartShieldCharge();
 	FSimpleDelegate OnChargerStagger;
 	TWeakObjectPtr<ARLEnemyCharacter> ChargePartner;
@@ -26,7 +33,10 @@ public:
 	bool bMirrorCharge = false;
 	bool bGuardCharge = false;
 	bool IsCharging() const { return Phase == EPhase::Charging; }
-	bool IsPreparingCharge() const { return Phase == EPhase::Preparing; }
+	bool IsPreparingCharge() const { return Phase == EPhase::Preparing || IsDirectionLocked(); }
+	bool IsDirectionLocked() const { return Phase == EPhase::Locked; }
+	bool IsPartnerInPath() const { return IsPreparingCharge() && bPartnerInPath; }
+	float GetLockProgress() const { return IsDirectionLocked() ? 1.f - Remaining / TwinLockSeconds : 0.f; }
 	void Cancel(bool bResumeCombat = false);
 	bool IsActive() const { return Phase != EPhase::Waiting; }
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Boss|Charge") TObjectPtr<URLBossChargeDataAsset> Settings;
@@ -35,13 +45,20 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
 	friend class FRLTutorialRewardTest;
-	enum class EPhase : uint8 { Waiting, Preparing, Charging, Braking, Recovering };
+	friend class FRLTwinCoreTest;
+	static constexpr float TwinLockSeconds = .9f;
+	static constexpr int32 GuideArrows = 4;
+	enum class EPhase : uint8 { Waiting, Preparing, Locked, Charging, Braking, Recovering };
 	void BeginPreparation();
 	bool UpdatePreview();
+	void UpdateDashGuide();
+	void HideDashGuide();
 	void UpdateCharge(float DeltaTime);
 	void FireCounterShots();
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Mesh;
 	UPROPERTY(Transient) TObjectPtr<UDecalComponent> Decal;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> DashGuide;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> GuideLight;
 	UPROPERTY(Transient) TSubclassOf<ARLProjectile> ProjectileClass;
 	EPhase Phase = EPhase::Waiting;
 	FVector ChargeDirection = FVector::ForwardVector;
@@ -49,5 +66,7 @@ private:
 	float TravelRemaining = 0.0f;
 	int32 MirrorBounces = 0;
 	bool bContactAttempted = false;
+	bool bPartnerInPath = false;
+	bool bTwinCharge = false;
 	bool bShieldCharge = false;
 };

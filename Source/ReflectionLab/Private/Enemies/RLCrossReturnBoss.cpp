@@ -9,6 +9,7 @@
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLExplosiveBossPresentationComponent.h"
+#include "Enemies/Components/RLTwinReactorComponent.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -22,6 +23,9 @@
 
 ARLCrossReturnBoss::ARLCrossReturnBoss()
 {
+	Reactor = CreateDefaultSubobject<URLTwinReactorComponent>(TEXT("TwinReactor"));
+	Reactor->SetupAttachment(GetRootComponent());
+	CreateReactorRig();
 	StaggerPresentation = CreateDefaultSubobject<URLExplosiveBossPresentationComponent>(TEXT("TwinStaggerPresentation"));
 	SourceMarker = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SourceMarker"));
 	SourceMarker->SetupAttachment(GetRootComponent());
@@ -59,9 +63,8 @@ void ARLCrossReturnBoss::LinkTwin(ARLCrossReturnBoss& Partner, bool bPrimary, UM
 		Dash->Settings->Speed = 2200.f;
 		Dash->Settings->BrakingDuration = .1f;
 		Dash->Settings->RecoveryDuration = .55f;
-		Dash->bGuardCharge = true;
 		Dash->RegisterComponent();
-		Dash->InitializeShieldCharge(Preview);
+		Dash->InitializeTwinCharge(Preview, ShieldVisual->GetStaticMesh(), DeathEffectShardMaterial);
 	}
 	if (bPrimary && Dash)
 	{
@@ -69,6 +72,7 @@ void ARLCrossReturnBoss::LinkTwin(ARLCrossReturnBoss& Partner, bool bPrimary, UM
 		Dash->OnPartnerImpact.BindUObject(this, &ARLCrossReturnBoss::OnPartnerImpact);
 	}
 	if (!bPrimary) { HealthComponent->InitializeHealth(Partner.HealthComponent->GetMaxHealth()); }
+	Reactor->BindPair(*this, Partner);
 	RestoreBarrier();
 }
 
@@ -103,7 +107,7 @@ void ARLCrossReturnBoss::RestoreBarrier()
 	ShieldComponent->SetPersonalColor(Color);
 	SetShieldEmitter(true);
 	EnemyMovementComponent->SetFacingLocked(false);
-	RoleIcon->SetVisibility(true);
+	RoleIcon->SetVisibility(!Reactor->IsDeployed());
 	RoleIcon->SetTextRenderColor(Color.ToFColorSRGB());
 }
 
@@ -246,9 +250,7 @@ void ARLCrossReturnBoss::UpdateTwins(float Dt, URLProjectileDefinitionDataAsset*
 		const double GunRange = FVector::Dist2D(Gun->GetActorLocation(), Player->GetActorLocation());
 		if ((ComboDelay -= Dt) <= 0.f && Gun->InterruptedLeft <= 0.f && !Gun->VolleyLeft && Range > 210.)
 		{
-			// Leave time for the incoming shot and the return flight.
-			Dash->Settings->PreparationDuration = .65f + float(GunRange + Range) / 1050.f;
-			if (Dash->StartShieldCharge())
+			if (Dash->StartTwinCharge(GunRange + Range))
 			{
 				Gun->VolleyLeft = 3;
 				Gun->ShotDelay = 0.f;
@@ -266,22 +268,25 @@ void ARLCrossReturnBoss::UpdateTwins(float Dt, URLProjectileDefinitionDataAsset*
 	{
 		Unit->RoleIcon->SetWorldLocation(Unit->GetActorLocation() + FVector(0,0,80) + Unit->RoleIcon->GetUpVector()*120.);
 		if (Unit->InterruptedLeft > 0.f || Unit->ShotDelay > 0.f || (Unit->Dash && Unit->Dash->IsActive())) { continue; }
+		bool bFired = false;
 		if (!Unit->BarrierHits)
 		{
-			Unit->AttackComponent->FireControlledShot(1050.f, Shot);
+			bFired = Unit->AttackComponent->FireControlledShot(1050.f, Shot);
 			Unit->ShotDelay = .7f;
 		}
 		else if (Unit == Gun)
 		{
 			if (!Gun->VolleyLeft) { Gun->VolleyLeft = 3; }
-			Gun->AttackComponent->FireControlledShot(1050.f, Shot);
-			Gun->ShotDelay = --Gun->VolleyLeft ? .21f : (IsWindingUp() ? Dash->Settings->PreparationDuration + .6f : 2.1f);
+			bFired = Gun->AttackComponent->FireControlledShot(1050.f, Shot);
+			Gun->ShotDelay = --Gun->VolleyLeft ? .21f :
+				(IsWindingUp() ? Dash->GetWarningDuration() + .6f : 2.1f);
 		}
 		else
 		{
-			AttackComponent->FireControlledShot(820.f, Shot, 18.f);
+			bFired = AttackComponent->FireControlledShot(820.f, Shot, 18.f);
 			ShotDelay = 2.35f;
 		}
+		if (bFired) { Unit->Reactor->OnDischarge(); }
 	}
 }
 
@@ -337,6 +342,7 @@ void ARLCrossReturnBoss::HitBarrier(const FVector& Incoming, int32 Hits, float S
 	if (!Partner || StaggerLeft > 0.f || RecoveryLeft > 0.f) { return; }
 	InterruptTwinAttack(StunSeconds);
 	FeedbackComponent->PlayHitSound();
+	Reactor->OnImpact();
 	RoleIcon->SetTextRenderColor(FColor::White);
 	if (!BarrierHits) { return; }
 	BarrierHits = FMath::Max(0, BarrierHits - Hits);
@@ -414,6 +420,7 @@ void ARLCrossReturnBoss::ApplyCombatDamage(float DamageAmount)
 
 void ARLCrossReturnBoss::ResetCombat()
 {
+	Reactor->Stow();
 	HideTransfer();
 	if (Dash)
 	{
@@ -437,6 +444,7 @@ void ARLCrossReturnBoss::StopTwins()
 void ARLCrossReturnBoss::Die()
 {
 	auto* Partner = GetLinkedTwin();
+	if (Partner) { Reactor->CollapseWith(*Partner->Reactor, DeathEffectShardMesh, DeathEffectShardMaterial); }
 	StopTwins();
 	if (Partner)
 	{

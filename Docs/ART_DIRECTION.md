@@ -63,6 +63,17 @@ BP_RLPlayerCharacter의 ParryFeedbackComponent에서 Bat Hit → Barrier 항목�
 
 BP_RLOverloadRallyBoss의 Rally > Gravity에서 GravityMaterial(M_PP_GravityDistortion), GravityRadius(700cm), DistortionStrength(1), WaveSpeed(1.6), VortexStrength(0.1)를 설정한다. 카메라에 인력장 동안만 후처리를 붙이고 바닥의 월드 좌표로 수축과 회전을 계산한다. 캐릭터 주변과 인력장에서 발사한 네 탄의 위치, 높이 차가 큰 표면은 왜곡을 억제한다. 마지막 근거리 폭발은 반경 320cm 원으로 예고한다. 정상 종료와 조기 해제 시 0.17초간 복원하고 전투 종료 시 즉시 분리한다.
 
+## R04 쌍둥이 보스
+
+주황색 포격형은 넓은 어깨와 3연장 포, 청록색 돌진형은 긴 다리와 접히는 어깨 날개로 구분한다. 등판의 발광 기호는 카메라 방향에 맞춰 회전하므로 기체가 돌아도 포격형은 +, 돌진형은 ×로 보인다. 두 기체는 공통 조립 링에서 등을 맞대고 일어나 각자의 판정 위치로 분리된다.
+
+포격 전에는 세 발광창이 순차 점등되고 발사 시 포신이 뒤로 밀린다. 돌진 준비 중에는 무릎과 어깨 날개를 접는다. 에너지 공급과 방망이 역류는 기존 연결선 화살표와 같은 시계를 사용한다. 두 배리어가 무너지면 상체를 낮추고 어깨를 열며, 사망 시에는 판정이 없는 부품만 중앙으로 모였다가 분해된다.
+
+- `BP_RLCrossReturnBoss`의 **TwinReactor → Meshes**에서 부품을 연결하고 **Preview Runner**로 미리 볼 역할을 바꾼다. 실제 역할은 `LinkTwin`에서 결정한다. 위치와 자세는 `RLTwinReactorComponent.cpp`에서 계산하며 공격 판정과 이동은 기존 보스가 맡는다.
+- 두 역할 모두 **TwinReactor → Transform → Scale**에 균일 배율 1.5를 사용한다. **Enemy → Shield → Shield Visual Radius**는 148.5cm로 배리어와 투사체 충돌 구에 함께 적용된다. 이동·돌진용 캡슐 크기는 유지한다.
+- [BuildR04Twins.py](../Scripts/Editor/BuildR04Twins.py)는 Geometry Script로 `Art/Enemies/Twin04`에 없는 부품만 만들고 해당 BP만 저장한다. `-VerifyTwinReactor`로 실행하면 저장 없이 연결을 확인한다. 기존 메시를 덮어쓰지 않으므로 모델을 수정할 때는 새 이름으로 검토한 뒤 해당 키를 교체한다.
+- `ReflectionLab.Campaign.TwinCores`로 등장 높이, 돌진 준비, 그로기, 풀 재사용과 합동 사망을 확인한다. 연출은 PIE에서 실제 카메라와 근접 구도를 모두 확인한다.
+
 ## 복도 벽 하단 마감
 
 튜토리얼의 `SM_LabSpine`과 캠페인의 `SM_LabShortX/Y`, `SM_LabMediumX/Y`, `SM_LabLongX/Y`는 양쪽 흰 패널을 하단 띠보다 안쪽에 둔다. 원본 메시에서 두께 축의 중심부터 패널 표면까지는 48.25cm, 띠까지는 50cm다. 같은 평면에 두면 이동 중 띠가 깜빡인다. 재제작 시 이 간격과 기존 충돌 박스를 유지하고 튜토리얼 첫 복도에서 이동하며 확인한다.

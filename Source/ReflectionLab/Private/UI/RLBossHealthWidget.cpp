@@ -153,8 +153,18 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 		}
 		else if (Runner->IsWindingUp())
 		{
-			Action = LOCTEXT("TwinDash","Parry + at X or bait X into +");
-			Tint = RLHud::Amber;
+			const auto* Dash = Runner->FindComponentByClass<URLBossChargeComponent>();
+			if (Dash && Dash->IsDirectionLocked())
+			{
+				Action = NSLOCTEXT("ReflectionLabTutorial","RollTitle","DODGE ROLL");
+				Tint = RLHud::Danger;
+				Progress.Add(Dash->GetLockProgress());
+			}
+			else
+			{
+				Action = LOCTEXT("TwinDash","Parry + at X or bait X into +");
+				Tint = RLHud::Amber;
+			}
 		}
 		else { Action = LOCTEXT("TwinBreak","Cross-return shots to break both barriers"); }
 	}
