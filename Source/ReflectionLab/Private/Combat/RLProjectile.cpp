@@ -9,6 +9,7 @@
 #include "Combat/RLProjectileFieldResponseComponent.h"
 #include "Combat/RLProjectileMirrorWall.h"
 #include "Combat/RLAccelerationBarrier.h"
+#include "Combat/RLEnergyCanister.h"
 
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Combat/RLProjectileFeedbackComponent.h"
@@ -496,6 +497,11 @@ bool ARLProjectile::Reflect(
 	CollisionComponent->GetOverlappingActors(OverlappingActors);
 	for (AActor* Actor : OverlappingActors)
 	{
+		if (IsExplosive() && Actor->IsA<ARLEnergyCanister>())
+		{
+			ContactComponent->ResolveProjectileContact(Actor);
+			break;
+		}
 		if (auto* Overload = Actor->FindComponentByClass<URLBossOverloadComponent>())
 		{
 			if (Overload->TryAbsorb(this)) { break; }

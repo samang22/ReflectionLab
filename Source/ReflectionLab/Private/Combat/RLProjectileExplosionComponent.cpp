@@ -4,6 +4,7 @@
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "Combat/RLProjectileFeedbackComponent.h"
 #include "Combat/RLBreakableWall.h"
+#include "Combat/RLEnergyCanister.h"
 #include "Enemies/RLExplosiveBossPart.h"
 #include "Engine/OverlapResult.h"
 #include "Combat/RLProjectile.h"
@@ -295,6 +296,11 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 		double ClosestDistanceSquared = TNumericLimits<double>::Max();
 		for (const FOverlapResult& Overlap : Overlaps)
 		{
+			if (auto* Cell = Cast<ARLEnergyCanister>(Overlap.GetActor()))
+			{
+				Cell->Prime();
+				continue;
+			}
 			auto* Wall = Cast<ARLBreakableWall>(Overlap.GetActor());
 			if (!IsValid(Wall) || Wall->GetRemainingHealth() <= 0) { continue; }
 			auto* Part = Cast<ARLExplosiveBossPart>(Wall);

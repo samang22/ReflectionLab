@@ -85,6 +85,17 @@ void ARLExplosionVisual::ConfigureShieldShatter(float Radius)
 	ShardStartRadius = FMath::Max(0.0f, Radius);
 }
 
+void ARLExplosionVisual::ConfigureOverloadPulse()
+{
+	EffectDuration = .45f;
+	ShardRayCount = 16;
+	TrailSegmentsPerRay = 2;
+	TrailSegmentDelay = .024f;
+	ShardArcHeight = 22.f;
+	ShardScaleMultiplier = 1.5f;
+	DecalOpacity = .18f;
+}
+
 bool ARLExplosionVisual::ActivatePooledProjectileEffect(UStaticMesh* Mesh, UMaterialInterface* SourceMaterial)
 {
 	if (!Mesh || !SourceMaterial) { return false; }

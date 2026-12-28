@@ -2,6 +2,7 @@
 #include "Framework/RLCampaignVera.h"
 
 #include "Combat/RLBreakableWall.h"
+#include "Combat/RLEnergyCanister.h"
 #include "Enemies/RLExplosiveBossPart.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLProjectileSpecialComponent.h"
@@ -26,6 +27,14 @@ void URLProjectileContactComponent::ResolveProjectileContact(AActor* OtherActor)
 	ARLProjectile* Projectile = CastChecked<ARLProjectile>(GetOwner());
 	if (!Projectile->IsPoolActive() || Projectile->IsFadingOut() || !IsValid(OtherActor))
 	{
+		return;
+	}
+	if (auto* Cell = Cast<ARLEnergyCanister>(OtherActor))
+	{
+		if (Projectile->IsReflected() && Projectile->IsExplosive() && Cell->Prime())
+		{
+			Projectile->GetSpecialComponent()->Explode();
+		}
 		return;
 	}
 

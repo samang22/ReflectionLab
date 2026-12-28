@@ -22,6 +22,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	void ConfigureProjectileDissolve();
 	void ConfigureShieldShatter(float Radius);
+	void ConfigureOverloadPulse();
 	bool ActivatePooledProjectileEffect(UStaticMesh* Mesh, UMaterialInterface* SourceMaterial);
 	void DeactivateForPool();
 
