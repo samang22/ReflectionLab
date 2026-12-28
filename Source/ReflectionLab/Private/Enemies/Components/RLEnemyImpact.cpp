@@ -19,12 +19,14 @@ void URLEnemyFeedbackComponent::PlayBodyHit(const FVector& Direction, const ARLP
 	StartImpact(Direction, Angle, Hold, bBat, true);
 	bFinishingBlow = bLethal;
 
-	if (BodyHitSounds.IsEmpty()) { PlayHitSound(); return; }
-	const int32 Count = BodyHitSounds.Num();
-	const int32 Index = Count > 1 && LastBodySound != INDEX_NONE
-		? (LastBodySound + FMath::RandRange(1, Count - 1)) % Count : FMath::RandHelper(Count);
-	LastBodySound = Index;
-	if (auto* Sound = BodyHitSounds[Index].Get())
+	const bool bUseBatSounds = bBat && !BatHitSounds.IsEmpty();
+	const auto& Sounds = bUseBatSounds ? BatHitSounds : BodyHitSounds;
+	if (Sounds.IsEmpty()) { PlayHitSound(); return; }
+	int32& LastIndex = bUseBatSounds ? LastBatSound : LastBodySound;
+	const int32 Count = Sounds.Num();
+	LastIndex = Count > 1 && Sounds.IsValidIndex(LastIndex)
+		? (LastIndex + FMath::RandRange(1, Count - 1)) % Count : FMath::RandHelper(Count);
+	if (auto* Sound = Sounds[LastIndex].Get())
 	{
 		const float Gain = bBat ? 1.f : bPerfect || bBlast ? .85f : .65f;
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation(), BodyHitVolume * Gain,

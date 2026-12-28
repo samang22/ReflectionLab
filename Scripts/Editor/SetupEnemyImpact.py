@@ -11,13 +11,17 @@ bp_dir = '/Game/ReflectionLab/Gameplay/Enemies/'
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 verify = '-VerifyBodyImpact' in ue.SystemLibrary.get_command_line()
 names = ['SFX_DummyImpact_%02d' % i for i in range(1, 4)]
+bat_names = ['SFX_DummyBat_%02d' % i for i in range(1, 4)]
+boss_bat_names = ['SFX_BossBat_%02d' % i for i in range(1, 4)]
+all_names = names + bat_names + boss_bat_names
+dummy_targets = {'BP_RLEnemyCharacter', 'BP_RLRobotMinion'}
 rig = ['Torso', 'Head'] + ['Arm', 'Ram', 'Pad', 'Thigh', 'Shin', 'Foot'] * 2
 targets = {
     'BP_RLEnemyCharacter': [],
     'BP_RLExplosionBoss': ['ReactorOptic'],
     'BP_RLDirectionalShieldBoss': ['HoverHull', 'HoverRotor', 'HoverIris', 'HoverLift'],
     'BP_RLOverloadRallyBoss': [f'Impact{piece}{i:02d}' for i, piece in enumerate(rig)],
-    'BP_RLCrossReturnBoss': [],
+    'BP_RLCrossReturnBoss': ['TwinBody', 'TwinHead', 'TwinLeftArm', 'TwinRightArm', 'TwinRightFore'],
     'BP_RLRobotBoss': [],
     'BP_RLRobotMinion': [],
 }
@@ -72,7 +76,7 @@ def audio_assets():
     group_path = audio + '/SC_DummyImpact'
     if not verify:
         tasks = []
-        for name in names:
+        for name in all_names:
             if lib.does_asset_exist(audio + '/' + name):
                 continue
             task = ue.AssetImportTask()
@@ -94,8 +98,8 @@ def audio_assets():
             assert lib.save_loaded_asset(group, False)
     group = lib.load_asset(group_path)
     assert group
-    sounds = [lib.load_asset(audio + '/' + n) for n in names]
-    for sound in sounds:
+    sounds = {n: lib.load_asset(audio + '/' + n) for n in all_names}
+    for sound in sounds.values():
         assert isinstance(sound, ue.SoundWave)
         if not verify and group not in sound.get_editor_property('concurrency_set'):
             sound.set_editor_property('override_concurrency', False)
@@ -107,7 +111,7 @@ def audio_assets():
 
 def main():
     dirty = {p.get_name() for p in ue.EditorLoadingAndSavingUtils.get_dirty_content_packages()}
-    touched = {bp_dir + n for n in targets} | {audio + '/' + n for n in names}
+    touched = {bp_dir + n for n in targets} | {audio + '/' + n for n in all_names}
     assert not dirty.intersection(touched | {art + '/M_EnemyImpact', audio + '/SC_DummyImpact'})
     overlay = art + '/M_EnemyImpact'
     if not lib.does_asset_exist(overlay) and not verify:
@@ -115,7 +119,10 @@ def main():
     mat = lib.load_asset(overlay)
     assert mat and 'ImpactAge' in map(str, edit.get_scalar_parameter_names(mat))
     assert 'Contact' in map(str, edit.get_vector_parameter_names(mat))
-    sounds = audio_assets()
+    assets = audio_assets()
+    sounds = [assets[n] for n in names]
+    dummy_bat = [assets[n] for n in bat_names]
+    boss_bat = [assets[n] for n in boss_bat_names]
     for name, parts in targets.items():
         bp = lib.load_asset(bp_dir + name)
 
@@ -123,23 +130,31 @@ def main():
             return ue.get_default_object(bp.generated_class()).get_component_by_class(ue.RLEnemyFeedbackComponent)
 
         fb = template()
+        bat = dummy_bat if name in dummy_targets else boss_bat
         if not verify and (fb.get_editor_property('impact_overlay') != mat or
-                           list(fb.get_editor_property('impact_surfaces')) != list(map(ue.Name, parts))):
+                           list(fb.get_editor_property('impact_surfaces')) != list(map(ue.Name, parts)) or
+                           list(fb.get_editor_property('body_hit_sounds')) != sounds or
+                           list(fb.get_editor_property('bat_hit_sounds')) != bat):
             assert fb.get_editor_property('impact_overlay') in (None, mat), name
             assert list(fb.get_editor_property('body_hit_sounds')) in ([], sounds), name
+            # The explosion boss inherits BP_RLEnemyCharacter's new defaults on first setup.
+            inherited = dummy_bat if name == 'BP_RLExplosionBoss' else bat
+            assert list(fb.get_editor_property('bat_hit_sounds')) in ([], bat, inherited), name
             bp.modify()
             fb.modify()
             fb.set_editor_property('impact_surfaces', parts)
             fb.set_editor_property('body_hit_sounds', sounds)
+            fb.set_editor_property('bat_hit_sounds', bat)
             fb.set_editor_property('impact_overlay', mat)
             ue.BlueprintEditorLibrary.compile_blueprint(bp)
             assert lib.save_loaded_asset(bp, False)
             fb = template()
         assert fb.get_editor_property('impact_overlay') == mat, name
         assert list(fb.get_editor_property('body_hit_sounds')) == sounds, name
+        assert list(fb.get_editor_property('bat_hit_sounds')) == bat, name
         actual = list(fb.get_editor_property('impact_surfaces'))
         assert actual == list(map(ue.Name, parts)), (name, actual, parts)
-        print('IMPACT_VERIFIED', name, len(parts), len(sounds))
+        print('IMPACT_VERIFIED', name, len(parts), len(sounds), 'bat', [s.get_name() for s in bat])
     print('IMPACT_COMPLETE', 'verify' if verify else 'setup')
 
 

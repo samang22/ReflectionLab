@@ -1,4 +1,4 @@
-"""Render three original dummy impacts. 48 kHz mono, one voice per contact."""
+"""Render body and direct bat impacts. 48 kHz mono, one voice per contact."""
 from pathlib import Path
 import wave
 
@@ -48,10 +48,51 @@ def render(index):
     return .83 * mix / np.max(np.abs(mix))
 
 
+def render_bat(index, *, boss=False):
+    rng = np.random.default_rng((8321 if boss else 6751) + index)
+    tune = (1., .945, 1.065)[index]
+    duration = .235 if boss else .185
+    t = TIME[:round(RATE * duration)]
+
+    def strike(at, decay, rise=.00018):
+        dt = np.maximum(t - at, 0.)
+        return np.exp(-dt / decay) * (1. - np.exp(-dt / rise))
+
+    def ring(freq, decay, at=0.):
+        return np.sin(2 * np.pi * freq * tune * (t - at)) * strike(at, decay)
+
+    # A short hollow knock, then the snap of the hard outer shell.
+    phase = 2 * np.pi * tune * (143*t + 1.85*(1. - np.exp(-t/.008)))
+    knock = .72*np.sin(phase)*strike(0., .025, .00065) + .42*ring(394, .023)
+    crack = .57*ring(745, .014) + .43*ring(1184, .016) + .25*ring(2180, .009)
+    noise = np.convolve(rng.normal(size=len(t)), [.24, .5, .62, .5, .24], mode='same')
+    crack += .6*noise*strike(.0003, .004) + .23*noise*strike(.003, .011)
+    # One quick joint click and a light bat ring instead of a second heavy thud.
+    stop = (.019, .016, .022)[index]
+    snap = (.37*ring(920, .011, stop) + .24*ring(1720, .012, stop)
+            + .33*noise*strike(stop, .003))
+    ping = .14*ring(1480, .038, .001) + .078*ring(3390, .027, .002)
+    if boss:
+        # The bat still cracks at contact. The heavy housing flexes a few ms later.
+        dt = np.maximum(t - .002, 0.)
+        flex = 2 * np.pi * tune * (94*dt + 1.65*(1. - np.exp(-dt/.012)))
+        knock = ((.78, .95, .85)[index]*np.sin(flex)*strike(.002, .043, .002)
+                 + .41*ring(209, .031, .003) + .37*ring(483, .019))
+        # A tight metallic latch on the same beat, with no long ringing tail.
+        snap += .31*ring(672, .022, stop) + .23*ring(2305, .014, stop)
+        ping += .28*ring(1860, .035, .0006) + .13*ring(3740, .015)
+        crack += .35*ring(2830, .007) + .48*np.diff(noise, prepend=0.)*strike(0., .007)
+    mix = np.tanh(1.15 * (knock + crack + snap + ping))
+    mix *= np.minimum(1., (duration - t) / .022)
+    return .87 * mix / np.max(np.abs(mix))
+
+
 if __name__ == "__main__":
-    for i in range(3):
-        path = OUT / f"SFX_DummyImpact_{i+1:02}.wav"
-        with wave.open(str(path), "wb") as wav:
-            wav.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
-            wav.writeframes((render(i)*32767).astype("<i2").tobytes())
-        print(path)
+    for prefix, renderer in [('SFX_DummyImpact', render), ('SFX_DummyBat', render_bat),
+                             ('SFX_BossBat', lambda i: render_bat(i, boss=True))]:
+        for i in range(3):
+            path = OUT / f"{prefix}_{i+1:02}.wav"
+            with wave.open(str(path), "wb") as wav:
+                wav.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
+                wav.writeframes((renderer(i)*32767).astype("<i2").tobytes())
+            print(path)

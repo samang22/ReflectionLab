@@ -73,6 +73,9 @@ private:
 	TArray<FName> ImpactSurfaces;
 	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact")
 	TArray<TObjectPtr<USoundBase>> BodyHitSounds;
+	// Optional direct bat contacts. Empty keeps the regular body sounds, including on bosses.
+	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact")
+	TArray<TObjectPtr<USoundBase>> BatHitSounds;
 	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact", meta=(ClampMin="0", ClampMax="2"))
 	float BodyHitVolume = .82f;
 
@@ -85,6 +88,7 @@ private:
 	bool bHeldPose = false;
 	bool bFinishingBlow = false;
 	int32 LastBodySound = INDEX_NONE;
+	int32 LastBatSound = INDEX_NONE;
 
 	TWeakObjectPtr<URLEnemyAttackComponent> ChargeSource;
 	FTimerHandle ChargeTimer;

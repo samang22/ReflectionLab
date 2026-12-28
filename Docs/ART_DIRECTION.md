@@ -27,7 +27,9 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 
 - 더미는 충격 방향으로 척추, 머리, 팔이 시차를 두고 꺾인 뒤 0.30초 안에 돌아온다. 발과 충돌체는 유지한다. 모듈형 보스는 전용 동작을 유지하고 Enemy Feedback의 Impact Surfaces에 지정한 본체 메시에만 섬광을 낸다.
 - 본체는 M_EnemyImpact로 약 0.04초 동안 밝게 강조하고 맞은 쪽에 남은 주황빛을 0.12초까지 지운다. 배리어 차단과 파괴는 본체 섬광과 구분한다. 사망 시 같은 섬광을 더미 파츠로 넘긴다.
-- Body Hit Sounds에서 저역 충격, 플라스틱 외장, 약 0.05초 늦는 관절 소리와 짧은 방전을 합친 세 가지 음원 중 하나를 재생한다. 연속 적중 시 같은 소리를 피하고 SC_DummyImpact로 동시 재생을 3개로 제한한다. 원음은 Scripts/GenerateBodyHits.py, 연결 확인은 Scripts/Editor/SetupEnemyImpact.py의 -VerifyBodyImpact 옵션을 쓴다.
+- 일반 더미와 로봇 미니언의 본체를 방망이로 직접 때리면 Enemy Feedback의 Bat Hit Sounds에서 짧고 단단한 타격음 3종 중 하나를 고른다. 외장 타격 직후 약 0.02초에 관절이 맞물리고 방망이의 짧은 울림이 남는다.
+- 1~5라운드 보스의 Bat Hit Sounds에는 SFX_BossBat 3종을 연결한다. 타격 순간의 날카로운 소리에 짧은 저음과 금속이 맞물리는 소리를 겹친다. 연타가 구분되도록 원음은 0.235초 안에 끝난다.
+- 투사체 피격과 Bat Hit Sounds가 비어 있는 경우에는 Body Hit Sounds의 기존 저역 충격과 관절음을 쓴다. 각 개체는 같은 목록에서 직전에 재생한 음원을 피한다. SC_DummyImpact로 동시 재생을 3개로 제한한다. 원음은 Scripts/GenerateBodyHits.py, 연결 확인은 Scripts/Editor/SetupEnemyImpact.py의 -VerifyBodyImpact 옵션을 쓴다.
 
 ## 배리어 타격
 
