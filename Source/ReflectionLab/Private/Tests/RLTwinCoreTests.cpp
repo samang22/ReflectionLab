@@ -5,6 +5,9 @@
 #include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
+#include "Data/RLBossChargeDataAsset.h"
+#include "Player/Components/RLParryComponent.h"
+#include "Player/Components/RLDodgeRollComponent.h"
 #include "Enemies/RLCrossReturnBoss.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/Components/RLBossChargeComponent.h"
@@ -99,7 +102,65 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 		auto* Shot = FireReflectedFrom(*From);
 		if (TestNotNull(TEXT("Acquire shot"), Shot)) { Shot->GetContactComponent()->ResolveProjectileContact(To); }
 	};
+	// Move into alignment during tracking, then sidestep after the last half-second locks.
+	auto Advance = [&](int32 Steps)
+	{
+		for (int32 Step = 0; Step < Steps; ++Step)
+		{
+			++GFrameCounter;
+			World->Tick(LEVELTICK_All, .05f);
+		}
+	};
+	Runner->GetCharacterMovement()->DisableMovement();
+	Gun->GetCharacterMovement()->DisableMovement();
+	Runner->SetActorLocation(FVector(0, 0, 100));
+	Gun->SetActorLocation(FVector(-1450, 0, 100));
+	Player->SetActorLocation(FVector(-500, 400, 100));
+	Runner->Dash->Settings->PreparationDuration = 1.f;
+	if (!TestTrue(TEXT("Start baited rush"), Runner->Dash->StartShieldCharge())) { return false; }
+	Advance(4);
+	Player->SetActorLocation(FVector(-500, 0, 100));
+	Advance(8);
+	Player->SetActorLocation(FVector(-500, 400, 100));
+	Advance(24);
+	TestFalse(TEXT("Impact ends rush"), Runner->Dash->IsActive());
+	TestEqual(TEXT("Impact costs runner a barrier point"), Runner->GetBarrierHits(), 2);
+	TestEqual(TEXT("Impact costs gun a barrier point"), Gun->GetBarrierHits(), 2);
+	TestTrue(TEXT("Both interrupted on contact"), Runner->InterruptedLeft > 1.f && Gun->InterruptedLeft > 1.f);
+	// The same line must stop at a standing player but pass through an invulnerable roll.
+	for (bool bRoll : {false, true})
+	{
+		Runner->RestoreBarrier();
+		Gun->RestoreBarrier();
+		Runner->SetActorLocation(FVector(0, 0, 100));
+		Player->SetActorLocation(FVector(-500, 0, 100));
+		if (!TestTrue(TEXT("Start contact rush"), Runner->Dash->StartShieldCharge())) { return false; }
+		Advance(22);
+		const float Before = Player->GetCurrentHealth();
+		if (bRoll)
+		{
+			Player->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			TestTrue(TEXT("Dodge starts"), Player->GetDodgeRollComponent()->TryStartRoll(FVector::ForwardVector));
+			Player->GetCharacterMovement()->DisableMovement();
+		}
+		Advance(16);
+		TestEqual(TEXT("Only roll avoids body damage"), Player->GetCurrentHealth() == Before, bRoll);
+		TestEqual(TEXT("Only roll lets the runner reach the gunner"), Gun->GetBarrierHits(), bRoll ? 2 : 3);
+		Runner->Dash->Cancel();
+		Player->GetDodgeRollComponent()->StopRoll();
+	}
+	Runner->RestoreBarrier();
+	Gun->RestoreBarrier();
+	Runner->SetActorLocation(FVector(-500,500,100));
+	Gun->SetActorLocation(FVector(-500,-500,100));
+	Player->SetActorLocation(FVector(-1100,0,100));
+	Gun->VolleyLeft = 2;
 	ReturnShot(Gun, Gun);
+	TestEqual(TEXT("Invalid return leaves volley alone"), Gun->VolleyLeft, 2);
+	ReturnShot(Runner, Gun);
+	TestEqual(TEXT("Valid return cancels the volley"), Gun->VolleyLeft, 0);
+	TestTrue(TEXT("Non-breaking hit interrupts"), Gun->InterruptedLeft > 0.f && Gun->GetBarrierHits() == 2);
+	Gun->RestoreBarrier();
 	TestEqual(TEXT("Self returns ignored"), Gun->GetBarrierHits(), 3);
 	TestEqual(TEXT("No early bat damage"), Runner->TakeBatHit(4.f, Player), 0.f);
 	if (!TestTrue(TEXT("Prepare dash"), Runner->Dash->StartShieldCharge())) { return false; }
@@ -109,7 +170,10 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	ReturnShot(Gun, Runner);
 	TestFalse(TEXT("First shield breaks"), Runner->IsShieldEmitterActive());
 	TestEqual(TEXT("Single break still protected"), Runner->TakeBatHit(4.f, Player), 0.f);
-	Runner->UpdateTwins(.71f, NormalDefinition);
+	// Strike just before the exposed runner's scheduled shot.
+	Runner->UpdateTwins(.58f, NormalDefinition);
+	TestTrue(TEXT("Bat interrupts the exposed attacker"), Runner->TryBatBackflow());
+	Runner->UpdateTwins(.60f, NormalDefinition);
 	if (!TestTrue(TEXT("Visible supply line"), Runner->TransferSegments.Num() > 2 && Runner->TransferSegments[0]->IsVisible())) { return false; }
 	auto PointsToward = [&](const ARLCrossReturnBoss* Target)
 	{
@@ -118,15 +182,53 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	};
 	TestTrue(TEXT("Orange feeds broken cyan"), PointsToward(Runner));
 	TestFalse(TEXT("Visual has no collision"), Runner->TransferSegments[0]->IsCollisionEnabled());
-	bool bSupply = false;
-	for (TActorIterator<ARLProjectile> It(World); It; ++It)
+	auto RunnerHasShot = [&]()
 	{
-		bSupply |= It->IsPoolActive() && !It->IsReflected() && It->WasLaunchedBy(Runner);
-	}
-	TestTrue(TEXT("Exposed runner supplies ammo"), bSupply);
-	Runner->UpdateTwins(4.31f, NormalDefinition);
+		for (TActorIterator<ARLProjectile> It(World); It; ++It)
+		{
+			if (It->IsPoolActive() && !It->IsReflected() && It->WasLaunchedBy(Runner)) { return true; }
+		}
+		return false;
+	};
+	TestFalse(TEXT("No shot during bat follow-up window"), RunnerHasShot());
+	Runner->UpdateTwins(.06f, NormalDefinition);
+	TestTrue(TEXT("Exposed runner resumes firing after a pause"), RunnerHasShot());
+	Runner->UpdateTwins(3.78f, NormalDefinition);
 	TestEqual(TEXT("Timeout restores broken shield"), Runner->GetBarrierHits(), 3);
 	TestFalse(TEXT("Repair hides supply"), Runner->TransferSegments[0]->IsVisible());
+	TestEqual(TEXT("Backflow damage survives repair of the other twin"), Gun->GetBarrierHits(), 2);
+	Gun->RestoreBarrier();
+	// Exercise the actual melee overlap, angle check and result used for bat follow-ups.
+	for (int32 I = 0; I < 3; ++I) { ReturnShot(Gun, Runner); }
+	Player->SetActorLocationAndRotation(Runner->GetActorLocation() - FVector(160, 0, 0), FRotator::ZeroRotator);
+	auto Swing = [&]()
+	{
+		bool bCounter = false;
+		FHitResult Hit;
+		return Player->GetParryComponent()->TryStrikeNearbyEnemies(*Player, Runner, false, bCounter, Hit);
+	};
+	Runner->UpdateTwins(.38f, NormalDefinition);
+	const float BeforeFirstHit = Runner->GetRepairSeconds();
+	TestTrue(TEXT("Backflow counts as a bat hit"), Swing());
+	TestEqual(TEXT("First strike leaves the repair deadline intact"), Runner->GetRepairSeconds(), BeforeFirstHit);
+	TestEqual(TEXT("Backflow hits donor only"), Gun->GetBarrierHits(), 2);
+	TestTrue(TEXT("Backflow arrows point to the gun"), PointsToward(Gun));
+	Runner->UpdateTwins(.26f, NormalDefinition);
+	TestTrue(TEXT("Supply resumes after pulse"), PointsToward(Runner));
+	Runner->UpdateTwins(.12f, NormalDefinition);
+	const float BeforeFollowUp = Runner->GetRepairSeconds();
+	TestTrue(TEXT("Second bat strike"), Swing());
+	TestEqual(TEXT("Follow-up leaves the repair deadline intact"), Runner->GetRepairSeconds(), BeforeFollowUp);
+	Runner->UpdateTwins(.38f, NormalDefinition);
+	TestTrue(TEXT("Second swing refreshes stun on the struck twin"), Runner->InterruptedLeft > 0.f);
+	TestTrue(TEXT("Volley still delayed after original stun expired"), Runner->ShotDelay > 0.f && Runner->ShotDelay < .3f);
+	TestTrue(TEXT("Third bat strike"), Swing());
+	TestEqual(TEXT("Backflow opens both"), Gun->GetStaggerSeconds(), 7.f);
+	TestEqual(TEXT("No health damage on opening swing"), Runner->HealthComponent->GetCurrentHealth(), 320.f);
+	Runner->UpdateTwins(7.1f, NormalDefinition);
+	TestFalse(TEXT("Cannot backflow during recovery"), Swing());
+	Runner->UpdateTwins(.81f, NormalDefinition);
+	Player->SetActorLocation(FVector(-1100,0,100));
 	auto Open = [&]()
 	{
 		for (int32 I=0; I<3; ++I) { ReturnShot(Runner,Gun); }

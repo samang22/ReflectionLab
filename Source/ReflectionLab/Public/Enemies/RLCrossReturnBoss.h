@@ -20,6 +20,7 @@ public:
 	float GetRecoverySeconds() const { return RecoveryLeft; }
 	bool IsRunner() const { return bPrimaryTwin; }
 	bool IsWindingUp() const;
+	bool TryBatBackflow();
 	virtual FText GetProjectileOriginIcon() const override;
 	virtual bool TryAbsorbReflectedProjectile(const FVector& Incoming, const ARLProjectile* Shot) override { return IsShieldEmitterActive(); }
 	virtual float TakeBatHit(float DamageAmount, APawn* Attacker) override;
@@ -27,7 +28,7 @@ public:
 	virtual bool GetProjectileOriginTint(FLinearColor& OutTint) const override;
 
 protected:
-	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const override { return MeleeAttacker && StaggerLeft > 0.f && GetLinkedTwin(); }
+	virtual bool CanReceiveCombatHit(const ARLProjectile* Projectile, const APawn* MeleeAttacker) const override { return MeleeAttacker && (StaggerLeft > 0.f || RepairLeft > 0.f) && GetLinkedTwin(); }
 	virtual void ApplyCombatDamage(float DamageAmount) override;
 	virtual void Die() override;
 
@@ -38,7 +39,10 @@ private:
 	void HideTransfer();
 	static constexpr float RepairDuration = 5.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> TransferSegments;
-	void HitBarrier(const FVector& Incoming);
+	static constexpr float TwinHitStun = .45f;
+	void InterruptTwinAttack(float StunSeconds);
+	void HitBarrier(const FVector& Incoming, int32 Hits = 1, float StunSeconds = TwinHitStun);
+	void OnPartnerImpact();
 	void SetStaggered(bool bEnabled);
 	void EndExposure();
 	void ResetCombat();
@@ -49,6 +53,8 @@ private:
 	float ComboDelay = 0.f;
 	float RepairLeft = 0.f;
 	float StaggerLeft = 0.f;
+	float InterruptedLeft = 0.f;
+	float BackflowLeft = 0.f;
 	float RecoveryLeft = 0.f;
 	float HealthFloor = 0.f;
 	UPROPERTY(VisibleAnywhere, Category="Twin")

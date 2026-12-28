@@ -147,13 +147,13 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 		if (Twin->GetRecoverySeconds() > 0.f) { Action = Recovery; }
 		else if (Repair > 0.f)
 		{
-			Action = FText::Format(LOCTEXT("TwinRepair","{0} barrier restores in {1} s"),
+			Action = FText::Format(LOCTEXT("TwinRepair","Bat {0} to reverse the link  /  {1} s"),
 				Gun->GetBarrierHits() ? INVTEXT("X") : INVTEXT("+"), FText::AsNumber(FMath::CeilToInt(Repair*10.f)/10.f));
 			Tint = RLHud::Danger;
 		}
 		else if (Runner->IsWindingUp())
 		{
-			Action = LOCTEXT("TwinDash","Return + to X to interrupt the charge");
+			Action = LOCTEXT("TwinDash","Parry + at X or bait X into +");
 			Tint = RLHud::Amber;
 		}
 		else { Action = LOCTEXT("TwinBreak","Cross-return shots to break both barriers"); }

@@ -62,6 +62,7 @@ protected:
 private:
 	friend class FRLTutorialRewardTest;
 	friend class FRLPlayerRollTest;
+	friend class FRLTwinCoreTest;
 	struct FHeldShot
 	{
 		TWeakObjectPtr<ARLProjectile> Shot;

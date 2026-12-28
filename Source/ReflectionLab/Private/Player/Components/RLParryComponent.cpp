@@ -13,6 +13,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
+#include "Enemies/RLCrossReturnBoss.h"
 #include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -484,11 +485,15 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter*
 			}
 			continue;
 		}
-		if (Enemy->TakeBatHit(BatStrikeDamage * RewardComponent->GetBatMultiplier(), &Player) > 0.0f)
+		// Consume the opening swing so it cannot also damage the newly staggered twin.
+		auto* Twin = Cast<ARLCrossReturnBoss>(Enemy);
+		const bool bBackflow = Twin && Twin->TryBatBackflow();
+		if (bBackflow || Enemy->TakeBatHit(BatStrikeDamage * RewardComponent->GetBatMultiplier(), &Player) > 0.0f)
 		{
 			if (!bHit && !FirstHit.GetActor()) { FirstHit = Hit; }
 			FeedbackComponent->PlayBatHit(Hit.ImpactPoint);
 			bHit = true;
+			if (bBackflow) { break; }
 		}
 	}
 	// A blocked swing remains active. Only a scheduled counter grants bat recovery.

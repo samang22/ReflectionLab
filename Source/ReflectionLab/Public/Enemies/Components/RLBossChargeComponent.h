@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "RLBossChargeComponent.generated.h"
 
+class ARLEnemyCharacter;
 class ARLProjectile;
 class UDecalComponent;
 class USkeletalMeshComponent;
@@ -19,6 +20,8 @@ public:
 	void InitializeShieldCharge(UDecalComponent* InDecal);
 	bool StartShieldCharge();
 	FSimpleDelegate OnChargerStagger;
+	TWeakObjectPtr<ARLEnemyCharacter> ChargePartner;
+	FSimpleDelegate OnPartnerImpact;
 	bool bAssaultCharge = false;
 	bool bMirrorCharge = false;
 	bool bGuardCharge = false;

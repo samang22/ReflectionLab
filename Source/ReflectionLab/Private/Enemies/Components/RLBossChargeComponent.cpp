@@ -105,9 +105,17 @@ bool URLBossChargeComponent::UpdatePreview()
 	if (ChargeDirection.IsNearlyZero()) { ChargeDirection = Enemy->GetActorForwardVector().GetSafeNormal2D(); }
 	if (bShieldCharge) { Enemy->SetActorRotation(ChargeDirection.Rotation()); }
 	// For the ordinary charger, freeze the warning length and direction together at lock-on.
-	TravelRemaining = bAssaultCharge
-		? static_cast<float>(FVector::Dist2D(Origin, PlayerPawn->GetActorLocation())) + 400.f
-		: FMath::Max(1.0f, Settings->Distance);
+	TravelRemaining = FMath::Max(1.0f, Settings->Distance);
+	if (const auto* Partner = ChargePartner.Get())
+	{
+		// Reach the gunner even when the player baits the rush at point-blank range.
+		TravelRemaining = static_cast<float>(FMath::Max(FVector::Dist2D(Origin, PlayerPawn->GetActorLocation()) + 260.,
+			FVector::Dist2D(Origin, Partner->GetActorLocation()) + 100.));
+	}
+	else if (bAssaultCharge)
+	{
+		TravelRemaining = static_cast<float>(FVector::Dist2D(Origin, PlayerPawn->GetActorLocation())) + 400.f;
+	}
 	// The shield boss commits to the arena boundary even on a short-range bait.
 	if (Enemy->IsA<ARLDirectionalShieldBoss>()) { TravelRemaining = FMath::Max(TravelRemaining, 4000.f); }
 	const FVector DesiredEnd = Origin + ChargeDirection * TravelRemaining;
@@ -143,7 +151,8 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 	auto* PlayerCharacter = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	auto* Capsule = Enemy->GetCapsuleComponent();
 	// Allow a roll through the boss. The contact test below still awards perfect dodge.
-	const bool bPassThrough = ShieldBoss && PlayerCharacter && PlayerCharacter->IsRolling() &&
+	auto* Partner = ChargePartner.Get();
+	const bool bPassThrough = (ShieldBoss || Partner) && PlayerCharacter && PlayerCharacter->IsRolling() &&
 		!Capsule->GetMoveIgnoreActors().Contains(PlayerCharacter);
 	if (bPassThrough) { Capsule->IgnoreActorWhenMoving(PlayerCharacter, true); }
 	FHitResult Hit;
@@ -170,6 +179,7 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 			{
 				bContactAttempted = true;
 				const bool bPerfect = PlayerCharacter->TryRewardPerfectDodge(Settings->ContactDamage);
+				if (Partner && !PlayerCharacter->IsRolling()) { TravelRemaining = 0.f; }
 				const bool bBodyHit = ShieldBoss && !bPerfect && !PlayerCharacter->IsRolling();
 				if (bAssaultCharge && bPerfect)
 				{
@@ -187,6 +197,20 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 					return;
 				}
 			}
+		}
+	}
+	// Only the travelled part of the sweep counts. A wall or a non-dodged player stops the rush.
+	if (Partner && Partner->IsPoolActive() && !Partner->IsSpawning())
+	{
+		const auto* OtherCapsule = Partner->GetCapsuleComponent();
+		const float ContactRadius = Capsule->GetScaledCapsuleRadius() + OtherCapsule->GetScaledCapsuleRadius();
+		if (Hit.GetActor() == Partner || (!Hit.bBlockingHit &&
+			FMath::Abs(End.Z - Partner->GetActorLocation().Z) < Capsule->GetScaledCapsuleHalfHeight() + OtherCapsule->GetScaledCapsuleHalfHeight() &&
+			RLBossCharge::IsWithinSweptContact(Start, End, Partner->GetActorLocation(), ContactRadius)))
+		{
+			Cancel();
+			OnPartnerImpact.ExecuteIfBound();
+			return;
 		}
 	}
 	auto* Mirror = Cast<ARLProjectileMirrorWall>(Hit.GetActor());
@@ -221,7 +245,7 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 			return;
 		}
 	}
-	if (((bAssaultCharge || bGuardCharge) && bContactAttempted) || Hit.bBlockingHit || TravelRemaining <= 1.0f || FVector::DistSquared2D(Start, End) < 0.01f)
+	if (((bAssaultCharge || (bGuardCharge && !Partner)) && bContactAttempted) || Hit.bBlockingHit || TravelRemaining <= 1.0f || FVector::DistSquared2D(Start, End) < 0.01f)
 	{
 		Phase = EPhase::Braking;
 		Enemy->GetCharacterMovement()->StopMovementImmediately();
@@ -284,8 +308,8 @@ void URLBossChargeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		const bool bShieldBoss = Enemy->IsA<ARLDirectionalShieldBoss>();
 		const float LockedSeconds = bShieldBoss ? 0.25f : 0.3f;
-		const bool bTrack = !bGuardCharge &&
-			(!(bAssaultCharge || bShieldBoss) || Remaining + StepTime > LockedSeconds);
+		const bool bTrack = ChargePartner.IsValid() ? Remaining + StepTime > .5f :
+			!bGuardCharge && (!(bAssaultCharge || bShieldBoss) || Remaining + StepTime > LockedSeconds);
 		if (bTrack && !UpdatePreview()) { Cancel(true); return; }
 		if (Remaining <= 0.0f)
 		{
