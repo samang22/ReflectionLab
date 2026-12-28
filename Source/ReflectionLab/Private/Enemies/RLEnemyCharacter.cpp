@@ -181,6 +181,10 @@ float ARLEnemyCharacter::TakeBatHit(float DamageAmount, APawn* Attacker)
 	if (!IsValid(Attacker) || !Attacker->IsPlayerControlled()) { return 0.0f; }
 	const bool bAssault = FindComponentByClass<URLAssaultEnemyComponent>() != nullptr;
 	const float Applied = ReceiveDamage(DamageAmount, FDamageEvent(), Attacker->GetController(), Attacker, true);
+	if (Applied > 0.f && IsPoolActive())
+	{
+		if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>()) { Practice->OnExposedBatHit(); }
+	}
 	if (bAssault && Applied > 0 && !IsPoolActive())
 	{
 		if (auto* Player = Cast<ARLPlayerCharacter>(Attacker)) { Player->GetDodgeRollComponent()->ResetCooldown(); }

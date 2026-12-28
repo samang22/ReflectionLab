@@ -1201,6 +1201,19 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Second advanced hit breaks shield"), Receiver->IsShieldEmitterActive());
 	Advance(82);
 	TestTrue(TEXT("Advanced recovery"), Receiver->IsShieldEmitterActive());
+	Cross(Receiver, Source);
+	Cross(Receiver, Source);
+	Advance(11); // Let the original cross-return stun expire.
+	const FVector ExposedGunPosition = Source->GetActorLocation();
+	TestEqual(TEXT("Exposed gun still takes melee damage"), Source->TakeBatHit(4.f, Player), 4.f);
+	Advance(7);
+	TestTrue(TEXT("Bat hit also stops the exposed gun"), ExposedGunPosition.Equals(Source->GetActorLocation(), 1.));
+	TestTrue(TEXT("One backflow leaves advanced partner shield"), Receiver->IsShieldEmitterActive());
+	TestFalse(TEXT("Interrupted partner cannot counter"), Receiver->ProvokeBatCounter());
+	Source->TakeBatHit(4.f, Player);
+	TestFalse(TEXT("Second backflow breaks partner shield"), Receiver->IsShieldEmitterActive());
+	Advance(62);
+	TestTrue(TEXT("Pair recovers after bat opening"), Receiver->IsShieldEmitterActive() && Source->IsShieldEmitterActive());
 	TestTrue(TEXT("The reused enemy no longer requires a bat hit"), !Receiver->RequiresBatHit());
 	EnemyPool->ReleaseEnemy(Receiver);
 	EnemyPool->ReleaseEnemy(Source);
@@ -1231,6 +1244,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		{
 			if (It->WasLaunchedBy(Unit) && Unit->FindComponentByClass<URLEnemyAttackComponent>()->IsBatCounter(**It))
 			{
+				TestEqual(TEXT("Linked counter speed at range"), It->GetTravelSpeed(), 810.f);
 				Origins.Add(Unit);
 			}
 		}
@@ -1245,9 +1259,271 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	Source->FindComponentByClass<URLHealthComponent>()->ApplyDamage(100.f);
 	Advance(15);
 	TestTrue(TEXT("Surviving runner charges without barrier"), Dash->IsActive() && !Receiver->IsShieldEmitterActive());
+	Receiver->TakeBatHit(4.f, Player);
+	TestFalse(TEXT("Bat interrupts the unshielded survivor's dash"), Dash->IsActive());
 	EnemyPool->ReleaseEnemy(Receiver);
 	EnemyPool->ReleaseEnemy(PairEscort);
 	TestNull(TEXT("Charge removed on pool return"), Receiver->FindComponentByClass<URLBossChargeComponent>());
+	Receiver = AcquireEnemy(Hero + FVector(610, 380, 0));
+	Source = AcquireEnemy(Hero + FVector(610, -380, 0));
+	PairEscort = AcquireEnemy(Hero + FVector(880, 0, 0));
+	auto* DistantEscort = AcquireEnemy(Hero + FVector(2400, 0, 0));
+	if (!Receiver || !Source || !PairEscort || !DistantEscort) { return false; }
+	PairGroup = {Receiver, Source, PairEscort, DistantEscort};
+	for (auto* Unit : PairGroup) { Unit->FindComponentByClass<URLEnemyAttackComponent>()->ApplyWaveDefinition(PairWave); }
+	auto* NearHP = PairEscort->FindComponentByClass<URLHealthComponent>();
+	auto* FarHP = DistantEscort->FindComponentByClass<URLHealthComponent>();
+	for (auto* Unit : {PairEscort, DistantEscort})
+	{
+		Unit->SetShieldEmitter(false);
+		Unit->FindComponentByClass<URLHealthComponent>()->InitializeHealth(10.f);
+	}
+	if (!URLChamberPracticeComponent::StartCrossReturn(*Receiver, *Source, true, PairRoom->GetChargeMaterial(), PairGroup)) { return false; }
+	Dash = Receiver->FindComponentByClass<URLBossChargeComponent>();
+	EscortAttack4 = PairEscort->FindComponentByClass<URLEnemyAttackComponent>();
+	Cross(Receiver, Source);
+	TestFalse(TEXT("Partial damage cannot trigger protection"), Dash->IsActive());
+	Cross(Receiver, Source);
+	TestTrue(TEXT("Exposed gun triggers rescue telegraph"), Dash->IsPreparingCharge());
+	TestFalse(TEXT("Escorts wait for rescue"), EscortAttack4->IsExperimentAttackAllowed());
+	Source->TakeBatHit(1.f, Player);
+	TestFalse(TEXT("First backflow cancels rescue"), Dash->IsActive());
+	TestTrue(TEXT("Partial backflow keeps barrier"), Receiver->IsShieldEmitterActive());
+	TestTrue(TEXT("Cancel resumes escorts"), EscortAttack4->IsExperimentAttackAllowed());
+	Source->TakeBatHit(1.f, Player);
+	TestEqual(TEXT("Overlapping discharges damage escort once"), NearHP->GetCurrentHealth(), 8.f);
+	TestEqual(TEXT("Outside discharge radius"), FarHP->GetCurrentHealth(), 10.f);
+	Advance(64);
+	Cross(Source, Receiver);
+	Cross(Source, Receiver);
+	TestFalse(TEXT("Cover fire telegraph pauses escorts"), EscortAttack4->IsExperimentAttackAllowed());
+	Advance(12);
+	TestFalse(TEXT("Gun holds during warning"), EscortAttack4->IsExperimentAttackAllowed());
+	Advance(6);
+	TestTrue(TEXT("Protection volley fired"), [&]()
+	{
+		for (TActorIterator<ARLProjectile> It(World); It; ++It)
+		{
+			if (It->IsPoolActive() && It->WasLaunchedBy(Source) && !It->IsReflected() &&
+				FMath::IsNearlyEqual(It->GetTravelSpeed(), 1080.f)) { return true; }
+		}
+		return false;
+	}());
+	Receiver->TakeBatHit(1.f, Player);
+	TestTrue(TEXT("Backflow interrupts remaining volley"), EscortAttack4->IsExperimentAttackAllowed());
+	Advance(16);
+	Receiver->TakeBatHit(1.f, Player);
+	TestFalse(TEXT("Late double break still staggers"), Source->IsShieldEmitterActive());
+	TestEqual(TEXT("Late double break has no explosion"), NearHP->GetCurrentHealth(), 8.f);
+	Source->SetActorLocation(Hero + FVector(350, 0, 0));
+	Receiver->FindComponentByClass<URLHealthComponent>()->ApplyDamage(100.f);
+	TestFalse(TEXT("Enraged gun silences escorts immediately"), EscortAttack4->IsExperimentAttackAllowed());
+	Advance(18);
+	TestFalse(TEXT("The first volley starts inside the escort grace period"), EscortAttack4->IsExperimentAttackAllowed());
+	Advance(4);
+	TestTrue(TEXT("Escort fire is allowed again after one second"), EscortAttack4->IsExperimentAttackAllowed());
+	Advance(14);
+	const FVector ReloadLocation = Source->GetActorLocation();
+	TestTrue(TEXT("Gun cannot retreat all the way to its preferred range in one burst"),
+		FVector::Dist2D(Hero, ReloadLocation) < 505.);
+	Advance(20);
+	TestTrue(TEXT("The end of the fan leaves time to approach"), ReloadLocation.Equals(Source->GetActorLocation(), 1.));
+	Advance(10);
+	TestFalse(TEXT("Gun resumes after reloading"), ReloadLocation.Equals(Source->GetActorLocation(), 1.));
+	for (auto* Unit : {Source, PairEscort, DistantEscort}) { EnemyPool->ReleaseEnemy(Unit); }
+
+	using ECrossGroup = URLChamberPracticeComponent::ECrossGroup;
+	const auto StartRelayGroup = [&](ECrossGroup Group)
+	{
+		Receiver = AcquireEnemy(Hero + FVector(0, 700, 0));
+		Source = AcquireEnemy(Hero + FVector(0, -700, 0));
+		PairEscort = AcquireEnemy(Hero + FVector(1150, 0, 0));
+		if (!Receiver || !Source || !PairEscort) { return false; }
+		PairGroup = {Receiver, Source, PairEscort};
+		for (auto* Unit : PairGroup) { Unit->FindComponentByClass<URLEnemyAttackComponent>()->ApplyWaveDefinition(PairWave); }
+		EscortAttack4 = PairEscort->FindComponentByClass<URLEnemyAttackComponent>();
+		return URLChamberPracticeComponent::StartCrossReturn(*Receiver, *Source, true, PairRoom->GetChargeMaterial(), PairGroup, Group);
+	};
+	const auto CountPairShots = [&](ARLEnemyCharacter* Shooter, float Speed)
+	{
+		int32 Count = 0;
+		for (TActorIterator<ARLProjectile> It(World); It; ++It)
+		{
+			if (It->IsPoolActive() && It->WasLaunchedBy(Shooter) && !It->IsReflected() &&
+				FMath::IsNearlyEqual(It->GetTravelSpeed(), Speed, 1.f)) { ++Count; }
+		}
+		return Count;
+	};
+	// Interrupt a real three-shot burst while the advanced gunner still has one shield hit left.
+	Receiver = AcquireEnemy(Hero + FVector(0, 740, 0));
+	Source = AcquireEnemy(Hero + FVector(0, -870, 0));
+	PairEscort = AcquireEnemy(Hero + FVector(355, -920, 0));
+	DistantEscort = AcquireEnemy(Hero + FVector(300, 570, 0));
+	if (!Receiver || !Source || !PairEscort || !DistantEscort) { return false; }
+	PairGroup = {Receiver, Source, PairEscort, DistantEscort};
+	for (auto* Unit : PairGroup) { Unit->FindComponentByClass<URLEnemyAttackComponent>()->ApplyWaveDefinition(PairWave); }
+	PairEscort->SetShieldEmitter(true);
+	if (!URLChamberPracticeComponent::StartCrossReturn(*Receiver, *Source, true, PairRoom->GetChargeMaterial(), PairGroup))
+	{
+		return false;
+	}
+	const auto IsSuppressed = [](ARLEnemyCharacter* Unit) { return Unit->GetCharacterMovement()->MovementMode == MOVE_None; };
+	Cross(Source, Source);
+	Cross(Source, Receiver);
+	TestFalse(TEXT("Same-origin and orange hits do not overload the gunner"), IsSuppressed(PairEscort));
+	for (int32 Step = 0; Step < 30 && !CountPairShots(Source, 945.f); ++Step) { Advance(1); }
+	TestEqual(TEXT("First shot is in flight"), CountPairShots(Source, 945.f), 1);
+	const float EscortHealthBeforePulse = PairEscort->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth();
+	Cross(Receiver, Source);
+	TestTrue(TEXT("Cyan hit stuns the nearby escort before gunner shield breaks"),
+		IsSuppressed(PairEscort) && Source->IsShieldEmitterActive());
+	TestFalse(TEXT("The runner is not a second overload center"), IsSuppressed(DistantEscort));
+	TestTrue(TEXT("Single overload preserves escort shield and health"), PairEscort->IsShieldEmitterActive() &&
+		PairEscort->FindComponentByClass<URLHealthComponent>()->GetCurrentHealth() == EscortHealthBeforePulse);
+	Advance(11);
+	TestEqual(TEXT("Interrupt cancels both remaining rounds, not the shot in flight"), CountPairShots(Source, 945.f), 1);
+	Cross(Receiver, Source);
+	TestFalse(TEXT("Second return still breaks the shield"), Source->IsShieldEmitterActive());
+	Advance(14);
+	TestTrue(TEXT("First pulse cannot release a refreshed stun"), IsSuppressed(PairEscort));
+	Advance(12);
+	TestFalse(TEXT("Escort recovers after the last pulse"), IsSuppressed(PairEscort));
+	Cross(Receiver, Source);
+	TestTrue(TEXT("A cyan return to an exposed gunner can also overload"), IsSuppressed(PairEscort));
+	EnemyPool->ReleaseEnemy(PairEscort);
+	PairEscort = AcquireEnemy(Hero + FVector(640, -870, 0));
+	if (!PairEscort) { return false; }
+	TestFalse(TEXT("Pooled escort does not inherit stun"), IsSuppressed(PairEscort));
+	PairEscort->SetTutorialMovementLocked(true);
+	Advance(26);
+	TestTrue(TEXT("An expired overload cannot unlock a reused escort"), IsSuppressed(PairEscort));
+	for (auto* Unit : {Receiver, Source, PairEscort, DistantEscort}) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartRelayGroup(ECrossGroup::Standard)) { return false; }
+	PairEscort->SetActorLocation(Hero + FVector(290, -700, 0));
+	Cross(Source, Receiver);
+	Cross(Source, Receiver);
+	Advance(18);
+	TestEqual(TEXT("Cover fire begins with one shot"), CountPairShots(Source, 1080.f), 1);
+	Cross(Receiver, Source);
+	TestTrue(TEXT("Cyan return stops cover fire and stuns escorts"), IsSuppressed(PairEscort) &&
+		EscortAttack4->IsExperimentAttackAllowed() && Source->IsShieldEmitterActive());
+	Advance(9);
+	TestTrue(TEXT("No additional cover rounds"), CountPairShots(Source, 1080.f) <= 1);
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartRelayGroup(ECrossGroup::RelayOpening)) { return false; }
+	TestTrue(TEXT("No reserved shot on the opening pair"), EscortAttack4->IsExperimentAttackAllowed());
+	Cross(Source, Receiver);
+	Cross(Source, Receiver);
+	TestTrue(TEXT("Opening pair still has no cover volley"), EscortAttack4->IsExperimentAttackAllowed());
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartRelayGroup(ECrossGroup::RelayReserve)) { return false; }
+	Advance(13);
+	TestTrue(TEXT("Cyan aims before the lead"), Receiver->IsPreparingShot());
+	TestEqual(TEXT("Lead has not fired during the tell"), CountPairShots(Receiver, 855.f), 0);
+	Advance(6);
+	TestEqual(TEXT("Cyan fires a single lead shot"), CountPairShots(Receiver, 855.f), 1);
+	TestFalse(TEXT("Escorts hold during reserve crossfire"), EscortAttack4->IsExperimentAttackAllowed());
+	TestFalse(TEXT("Bat provocation cannot overlap the opening"), Source->ProvokeBatCounter());
+	Advance(29);
+	TestFalse(TEXT("Wait for both legs of the cross return"), EscortAttack4->IsExperimentAttackAllowed());
+	Cross(Receiver, Source);
+	TestTrue(TEXT("One cross return interrupts the follow-up without breaking the full shield"),
+		EscortAttack4->IsExperimentAttackAllowed() && Source->IsShieldEmitterActive());
+	Advance(15);
+	TestEqual(TEXT("Interrupted fan is not queued"), CountPairShots(Source, 945.f), 0);
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartRelayGroup(ECrossGroup::RelayReserve)) { return false; }
+	for (int32 Step = 0; Step < 90 && !EscortAttack4->IsExperimentAttackAllowed(); ++Step) { Advance(1); }
+	TestEqual(TEXT("Unanswered lead produces one three-way fan"), CountPairShots(Source, 945.f), 3);
+	TestTrue(TEXT("Reserve releases escort fire after the fan"), EscortAttack4->IsExperimentAttackAllowed());
+	Receiver->FindComponentByClass<URLHealthComponent>()->ApplyDamage(100.f);
+	EnemyPool->ReleaseEnemy(Source);
+	Advance(8);
+	TestFalse(TEXT("Killing the gunner early preserves the grace period"), EscortAttack4->IsExperimentAttackAllowed());
+	EnemyPool->ReleaseEnemy(PairEscort);
+	PairEscort = AcquireEnemy(Hero + FVector(1200, 0, 0));
+	if (!PairEscort) { return false; }
+	EscortAttack4 = PairEscort->FindComponentByClass<URLEnemyAttackComponent>();
+	TestTrue(TEXT("No inherited pause on pool reuse"), EscortAttack4->IsExperimentAttackAllowed());
+	EscortAttack4->SetExperimentAttackAllowed(false);
+	Advance(16);
+	TestFalse(TEXT("Old timer cannot resume a new encounter"), EscortAttack4->IsExperimentAttackAllowed());
+	EnemyPool->ReleaseEnemy(PairEscort);
+
+	const auto StartWings = [&](ECrossGroup Group)
+	{
+		Receiver = AcquireEnemy(Hero + FVector(0, 750, 0));
+		Source = AcquireEnemy(Hero + FVector(0, -850, 0));
+		PairEscort = AcquireEnemy(Hero + FVector(730, -850, 0));
+		DistantEscort = AcquireEnemy(Hero + FVector(-730, -850, 0));
+		PairGroup = {Receiver, Source, PairEscort, DistantEscort};
+		if (PairGroup.Contains(nullptr)) { return false; }
+		for (auto* Unit : PairGroup) { Unit->FindComponentByClass<URLEnemyAttackComponent>()->ApplyWaveDefinition(PairWave); }
+		EscortAttack4 = PairEscort->FindComponentByClass<URLEnemyAttackComponent>();
+		return URLChamberPracticeComponent::StartCrossReturn(*Receiver, *Source, true, PairRoom->GetChargeMaterial(), PairGroup, Group);
+	};
+	if (!StartWings(ECrossGroup::Standard)) { return false; }
+	Advance(32);
+	TestEqual(TEXT("Pressure starts with one cyan lead"), CountPairShots(Receiver, 855.f), 1);
+	const FVector GunAnchor = Source->GetActorLocation();
+	Advance(10);
+	TestTrue(TEXT("Gunner holds the return lane"), GunAnchor.Equals(Source->GetActorLocation(), 1.));
+	TestTrue(TEXT("Both wings close within discharge range"),
+		FVector::Dist2D(GunAnchor, PairEscort->GetActorLocation()) < 650. &&
+		FVector::Dist2D(GunAnchor, DistantEscort->GetActorLocation()) < 650.);
+	Cross(Receiver, Source);
+	TestTrue(TEXT("A single return suppresses both wings"), IsSuppressed(PairEscort) && IsSuppressed(DistantEscort));
+	const FVector StunnedSpot = PairEscort->GetActorLocation();
+	Advance(20);
+	TestTrue(TEXT("Formation cannot drag a stunned escort"), StunnedSpot.Equals(PairEscort->GetActorLocation(), 1.));
+	TestEqual(TEXT("Interrupted barrage never starts"), CountPairShots(Source, 1035.f), 0);
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartWings(ECrossGroup::Standard)) { return false; }
+	Advance(32);
+	Cross(Source, Receiver);
+	for (int32 Step = 0; Step < 65 && !CountPairShots(Source, 1035.f); ++Step) { Advance(1); }
+	TestEqual(TEXT("Chipping the runner cannot stop the gunner's committed burst"), CountPairShots(Source, 1035.f), 1);
+	Advance(5);
+	TestTrue(TEXT("Barrage follows with live rounds"), CountPairShots(Source, 1035.f) >= 2);
+	Cross(Receiver, Source);
+	Advance(26);
+	TestEqual(TEXT("Interrupted barrage has no escort follow-up"), CountPairShots(PairEscort, 900.f), 0);
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartWings(ECrossGroup::RelayOpening)) { return false; }
+	const FVector RunnerStart = Receiver->GetActorLocation();
+	for (int32 Step = 0; Step < 45 && !CountPairShots(Source, 945.f); ++Step) { Advance(1); }
+	TestTrue(TEXT("Opening runner moves laterally before the orange shot"),
+		FMath::Abs(Receiver->GetActorLocation().X - RunnerStart.X) > 350. && CountPairShots(Source, 945.f) == 1);
+	TestEqual(TEXT("The two bearings do not fire simultaneously"), CountPairShots(Receiver, 792.f), 0);
+	Advance(14);
+	TestEqual(TEXT("Cyan follows the sidestep"), CountPairShots(Receiver, 792.f), 1);
+	TestEqual(TEXT("Guards warn before firing"), CountPairShots(PairEscort, 900.f), 0);
+	Advance(15);
+	TestEqual(TEXT("First guard covers one retreat lane"), CountPairShots(PairEscort, 900.f), 1);
+	TestEqual(TEXT("Second guard covers the other lane"), CountPairShots(DistantEscort, 900.f), 1);
+	TestTrue(TEXT("Normal cadence resumes after formation fire"), EscortAttack4->IsExperimentAttackAllowed());
+	Dash = Receiver->FindComponentByClass<URLBossChargeComponent>();
+	for (int32 Step = 0; Step < 95 && !Dash->IsPreparingCharge(); ++Step) { Advance(1); }
+	TestTrue(TEXT("The original charge follows flanking fire"), Dash->IsPreparingCharge());
+	Cross(Source, Receiver);
+	TestFalse(TEXT("Orange still stops a charge after the new tactics"), Dash->IsActive());
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartWings(ECrossGroup::RelayOpening)) { return false; }
+	for (int32 Step = 0; Step < 60 && !CountPairShots(Receiver, 792.f); ++Step) { Advance(1); }
+	TestFalse(TEXT("Wing aim has suspended ordinary fire"), EscortAttack4->IsExperimentAttackAllowed());
+	Cross(Receiver, Source);
+	Advance(16);
+	TestTrue(TEXT("Cyan cancels both telegraphed lanes before launch"),
+		IsSuppressed(PairEscort) && IsSuppressed(DistantEscort) &&
+		CountPairShots(PairEscort, 900.f) == 0 && CountPairShots(DistantEscort, 900.f) == 0);
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
 	return true;
 }
 

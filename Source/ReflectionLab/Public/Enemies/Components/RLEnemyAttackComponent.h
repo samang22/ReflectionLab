@@ -68,8 +68,11 @@ public:
 	TSubclassOf<ARLProjectile> GetProjectileClass() const { return ProjectileClass; }
 	float GetCleanupAttackRate() const { return CleanupAttackRate; }
 	void SetExperimentAttackAllowed(bool bAllowed, bool bResume = true);
-	bool IsExperimentAttackAllowed() const { return bExperimentAttackAllowed; }
+	void PauseAutoFire(float Seconds);
+	bool IsExperimentAttackAllowed() const { return bExperimentAttackAllowed && !AutoFirePause.IsValid(); }
 	void Fire();
+	float GetDefaultReturnSpeed() const;
+	bool FireFormationShot(const FVector& Target, float Speed);
 	bool FireControlledShot(float SpeedOverride = 0.f, URLProjectileDefinitionDataAsset* Definition = nullptr,
 		float FanDegrees = 0.f);
 	bool IsBatCounterPending() const { return bBatCounterPending; }
@@ -108,7 +111,8 @@ private:
 	ARLExpandingRingAttack* SpawnRingAttack(bool bAutoStart = true);
 	bool SpawnProjectile(URLProjectileDefinitionDataAsset* ProjectileDefinition,
 		ERLShotPattern ShotPattern = ERLShotPattern::Single,
-		float CrossLateralOffset = 90.0f, float CrossTargetOffset = 110.0f, float SpeedOverride = 0.f, float FanDegrees = 0.f);
+		float CrossLateralOffset = 90.0f, float CrossTargetOffset = 110.0f, float SpeedOverride = 0.f, float FanDegrees = 0.f,
+		TOptional<FVector> FixedTarget = {});
 
 	UPROPERTY(Transient)
 	TSubclassOf<ARLProjectile> ProjectileClass;
@@ -145,6 +149,7 @@ private:
 	int32 TransferOrder = INDEX_NONE;
 	TSharedPtr<FEscortCounters> EscortCounters;
 	FTimerHandle CounterTimer;
+	FTimerHandle AutoFirePause;
 	TWeakObjectPtr<ARLProjectile> HeldCounter;
 	uint64 HeldSerial = 0;
 	ARLProjectile* ResolveCounter() const;

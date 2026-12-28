@@ -22,10 +22,12 @@ public:
 	static bool StartRally(ARLEnemyCharacter& Enemy, URLProjectileDefinitionDataAsset* Definition, bool bAdvanced = false);
 	static bool StartRallyGroup(TArrayView<ARLEnemyCharacter*> Enemies, URLProjectileDefinitionDataAsset* Definition,
 		bool bAdvanced, bool bChain = false, bool bDischarge = false);
+	enum class ECrossGroup : uint8 { Standard, RelayOpening, RelayReserve, Asymmetric, Synchronized };
 	static bool StartCrossReturn(ARLEnemyCharacter& Receiver, ARLEnemyCharacter& Source,
 		bool bAdvanced = false, class UMaterialInterface* ChargeMaterial = nullptr,
-		TConstArrayView<ARLEnemyCharacter*> Squad = {});
+		TConstArrayView<ARLEnemyCharacter*> Squad = {}, ECrossGroup Group = ECrossGroup::Standard);
 	bool CanProvokePair() const;
+	void OnExposedBatHit();
 
 	bool HandleProjectile(ARLProjectile& Projectile);
 	void OnDefeated();
@@ -97,27 +99,72 @@ private:
 	TWeakObjectPtr<ARLEnemyCharacter> Partner;
 	URLChamberPracticeComponent* GetPartner() const;
 	void UpdatePair(ARLEnemyCharacter& Enemy, APawn& Player, float Dt, double Now);
-	void BreakLinkShield(const FVector& Direction);
+	static constexpr float PairHitStun = .45f;
+	void InterruptPairAttack(float StunSeconds);
+	void BreakLinkShield(const FVector& Direction, float StunSeconds = PairHitStun);
+	void OnPartnerImpact();
 	void BeginPairStagger(double Until);
+	void QueueProtection(double Now);
+	void CancelProtection();
+	enum class EDischarge : uint8 { GunnerOverload, QuickBreak };
+	void DischargePair(EDischarge Kind);
+	double NextOverloadAt = 0.;
 	void Enrage();
-	void UpdateLink(const ARLEnemyCharacter& Other, double Now);
+	void UpdateLink(FVector Endpoint, bool bOtherShield, double Now);
 	void PauseEscorts(bool bPause);
 	void CleanupPair();
 	void ResetPairShield();
 	void SetPairColor(FLinearColor Color);
+	void RestorePairMarker();
 	void StartVolley(int32 Count, double Now);
+	void UpdateJointAttack(URLChamberPracticeComponent& Runner, const APawn& Player, float Dt, double Now);
+	void EndJointAttack(URLChamberPracticeComponent& Runner, double Now);
+	static constexpr float OverloadRadius = 650.f;
+	struct FWing
+	{
+		int32 EscortIndex = INDEX_NONE;
+		bool bAiming = false;
+		FVector Target = FVector::ZeroVector;
+		TWeakObjectPtr<class UStaticMeshComponent> Guide;
+	};
+	FWing Wings[2];
+	ARLEnemyCharacter* ResolveEscort(int32 Index) const;
+	void MoveWings(const APawn& Player, float Dt);
+	bool AimWings(const APawn& Player);
+	void ClearWingAim(bool bFire);
+	class UStaticMeshComponent* MakeSegment(UMaterialInterface* Material);
 	UPROPERTY(Transient) TObjectPtr<class URLBossChargeComponent> PairCharge;
 	UPROPERTY(Transient) TObjectPtr<class UDecalComponent> ChargeLine;
 	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Link;
 	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Pulse;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> LinkMaterial;
 	bool bEnraged = false;
+	double RetreatRemaining = 0.;
+	double ReloadUntil = 0.;
+	enum class EJointAttack : uint8 { Charge, Barrage, Flank, Reserve };
+	enum class EJointPhase : uint8 { None, Deploying, Lead, FollowUp, Burst, Sidestep, Crossfire, WingAim };
+	EJointAttack JointAttack = EJointAttack::Charge;
+	EJointPhase JointPhase = EJointPhase::None;
+	ECrossGroup CrossGroup = ECrossGroup::Standard;
+	FVector FlankGoal = FVector::ZeroVector;
+	double RelayShotAt = 0.;
+	double RelayLeadAt = 0.;
+	FVector TransferOrigin = FVector::ZeroVector;
+	double TransferUntil = 0.;
 	bool bEscortsPaused = false;
 	bool bAdvancedPair = false;
+	bool bCanProtect = false;
+	bool bDashFanPending = false;
+	double ProtectAt = 0.;
+	int32 ProtectionShots = 0;
+	double ExposedAt = 0.;
 	int32 ShieldHits = 0;
 	int32 VolleyLeft = 0;
 	double RecoverAt = 0.;
 	double StaggerUntil = 0.;
+	double InterruptedUntil = 0.;
+	double BackflowUntil = 0.;
+	bool bBackflowFromGun = false;
 	double NextCombo = 0.;
 	double NextDash = 0.;
 	TWeakObjectPtr<ARLProjectile> RallyShot;

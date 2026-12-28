@@ -65,6 +65,7 @@ void URLEnemyAttackComponent::ClearOvercharge()
 
 void URLEnemyAttackComponent::ResetPoolState()
 {
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(AutoFirePause); }
 	bBatCounterEnabled = false;
 	BatCounterShot.Reset();
 	NextBatCounterTime = 0.;
@@ -98,6 +99,7 @@ void URLEnemyAttackComponent::DeactivateForPool()
 
 void URLEnemyAttackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(AutoFirePause); }
 	StopFiring();
 	OnFireShot.Unbind();
 	OnShotSpawned.Unbind();
@@ -203,7 +205,7 @@ void URLEnemyAttackComponent::StartFiring()
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy) { return; }
 
-	if (!GetWorld() || !bExperimentAttackAllowed || Cadence.IsFiring() || !Enemy->IsPoolActive() || Enemy->IsSpawning() || bTutorialCombatControlled)
+	if (!GetWorld() || !IsExperimentAttackAllowed() || Cadence.IsFiring() || !Enemy->IsPoolActive() || Enemy->IsSpawning() || bTutorialCombatControlled)
 	{
 		return;
 	}
@@ -388,6 +390,18 @@ void URLEnemyAttackComponent::StopFiring()
 		Movement->CancelReposition();
 	}
 	Cadence.Stop(GetWorld());
+}
+
+void URLEnemyAttackComponent::PauseAutoFire(float Seconds)
+{
+	if (!GetWorld() || Seconds <= 0.f) { return; }
+	// The escort owns this pause so killing the gunner early cannot cut it short.
+	StopFiring();
+	GetWorld()->GetTimerManager().SetTimer(AutoFirePause, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		AutoFirePause.Invalidate();
+		if (bAutoStartFiring) { StartFiring(); }
+	}), Seconds, false);
 }
 
 void URLEnemyAttackComponent::SetExperimentAttackAllowed(bool bAllowed, bool bResume)
@@ -701,7 +715,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	URLProjectileDefinitionDataAsset* ProjectileDefinition,
 	ERLShotPattern ShotPattern,
 	float CrossLateralOffset,
-	float CrossTargetOffset, float SpeedOverride, float FanDegrees)
+	float CrossTargetOffset, float SpeedOverride, float FanDegrees, TOptional<FVector> FixedTarget)
 {
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy) { return false; }
@@ -725,12 +739,12 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		{
 			const TWeakObjectPtr<URLProjectileDefinitionDataAsset> Definition = ProjectileDefinition;
 			FSimpleDelegate Shot;
-			Shot.BindWeakLambda(this, [this, Definition, ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride]()
+			Shot.BindWeakLambda(this, [this, Definition, ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride, FanDegrees, FixedTarget]()
 			{
 				const auto* OwnerEnemy = Cast<ARLEnemyCharacter>(GetOwner());
 				if (!Definition.IsValid() || !OwnerEnemy || !OwnerEnemy->IsPoolActive() || OwnerEnemy->IsSpawning()) { return; }
 				TGuardValue<bool> AlignedGuard(bExecutingAlignedShot, true);
-				SpawnProjectile(Definition.Get(), ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride);
+				SpawnProjectile(Definition.Get(), ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride, FanDegrees, FixedTarget);
 			});
 			return Aim->RequestShot(MoveTemp(Shot));
 		}
@@ -754,6 +768,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		? MuzzlePoint->GetForwardVector().GetSafeNormal2D()
 		: (AimTarget - SpawnLocation).GetSafeNormal();
 	if (AimMirror.IsValid() || bOvercharged) { ShotDirection = (AimTarget - SpawnLocation).GetSafeNormal2D(); }
+	if (FixedTarget) { ShotDirection = (*FixedTarget - SpawnLocation).GetSafeNormal2D(); }
 	if (ShotDirection.IsNearlyZero()) { ShotDirection = Enemy->GetActorForwardVector().GetSafeNormal2D(); }
 	FTransform ShotTransform(ShotDirection.Rotation(), SpawnLocation);
 	if (const auto* ShieldBoss = Cast<ARLDirectionalShieldBoss>(Enemy))
@@ -779,6 +794,8 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		ShotTransform = FTransform(Direction.Rotation(), Origin);
 		const float Travel = Offset.Size2D() - TargetPawn->GetSimpleCollisionRadius() - 16.f;
 		SpeedOverride = FMath::Clamp(Travel / .2f, 100.f, 900.f);
+		// Only the linked R04 pair can provoke a counter during controlled combat.
+		if (bTutorialCombatControlled) { SpeedOverride *= .9f; }
 	}
 	const FRotator SpawnRotation = ShotTransform.Rotator();
 	// Socket-mounted guns fire from the barrel, not synthetic cross offsets.
@@ -887,6 +904,22 @@ void URLEnemyAttackComponent::SetTutorialCombatControlled(bool bControlled)
 	{
 		StartFiring();
 	}
+}
+
+float URLEnemyAttackComponent::GetDefaultReturnSpeed() const
+{
+	if (!DefaultProjectileDefinition) { return 0.f; }
+	return FMath::Max(1.f, DefaultProjectileDefinition->ProjectileSpeed) *
+		FMath::Max(1.f, DefaultProjectileDefinition->ReflectedSpeedMultiplier);
+}
+
+bool URLEnemyAttackComponent::FireFormationShot(const FVector& Target, float Speed)
+{
+	// The pair suspends normal cadence while coordinating. Never override a stun or a separate fire pause.
+	const auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
+	return Enemy->IsPoolActive() && !Enemy->IsSpawning() && !bTutorialCombatControlled &&
+		!bExperimentAttackAllowed && !AutoFirePause.IsValid() && !bBatCounterPending &&
+		SpawnProjectile(DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, Speed, 0.f, Target);
 }
 
 bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride, URLProjectileDefinitionDataAsset* Definition, float FanDegrees)

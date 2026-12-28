@@ -1,4 +1,5 @@
 #include "Enemies/Components/RLChamberPracticeComponent.h"
+#include "Framework/PlayerController/RLPlayerController.h"
 #include "Framework/RLPlaytest.h"
 #include "Framework/RLCampaignVera.h"
 
@@ -310,23 +311,49 @@ void URLChamberPracticeComponent::BeginDuel(ARLProjectile& Shot, APawn& Player)
 bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 {
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
-	if (!bBarrierLocked || !Projectile.IsReflected() || !Enemy->IsPoolActive() || Enemy->IsSpawning()) { return false; }
+	if (!Projectile.IsReflected() || !Enemy->IsPoolActive() || Enemy->IsSpawning()) { return false; }
 
 	if (Role != ERole::Rally)
 	{
 		auto* Source = Partner.Get();
 		const auto* Definition = Projectile.GetProjectileDefinition();
-		if (!GetPartner() || !Projectile.WasLaunchedBy(Source) ||
+		auto* Other = GetPartner();
+		if (!Other || !Projectile.WasLaunchedBy(Source) ||
 			!Definition || Definition->Behavior != ERLProjectileBehavior::Normal || Projectile.IsGuardProjectile())
 		{
 			return false;
 		}
-		BreakLinkShield(Projectile.GetVelocity());
+		const bool bGunner = Role == ERole::CrossSource;
+		if (StaggerUntil > 0.) { return false; }
+		FRLPlaytest::Event(this, bGunner ? TEXT("twin_cyan_return") : TEXT("twin_orange_return"));
+		if (!bBarrierLocked && !bGunner) { return false; }
+		const bool bShieldHit = bBarrierLocked;
+		if (bShieldHit && CrossGroup == ECrossGroup::Synchronized && Other->bBarrierLocked)
+		{
+			// One cross return interrupts both wind-ups and removes one pip at each end.
+			// The second can be either colour, including the other shot already in flight.
+			auto* Gun = bGunner ? this : Other;
+			Gun->BackflowUntil = GetWorld()->GetTimeSeconds() + .24;
+			Gun->bBackflowFromGun = bGunner;
+			BreakLinkShield(Projectile.GetVelocity(), .9f);
+			Other->BreakLinkShield((Source->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D(), .9f);
+			FRLPlaytest::Event(this, TEXT("twin_sync_interrupt"));
+		}
+		else if (bShieldHit) { BreakLinkShield(Projectile.GetVelocity()); }
+		else { InterruptPairAttack(PairHitStun); }
+
+		// A quick double break already pulses at both ends. Group simultaneous fan hits
+		// into one overload without dropping shield hits or exposed-body damage.
+		if (bGunner && GetWorld()->GetTimeSeconds() >= NextOverloadAt)
+		{
+			DischargePair(EDischarge::GunnerOverload);
+		}
+		if (!bShieldHit) { return false; }
 		Projectile.ReturnToPool();
 		return true;
 	}
 
-	if (&Projectile != GetLiveShot()) { return false; }
+	if (!bBarrierLocked || &Projectile != GetLiveShot()) { return false; }
 	if (RallyPhase != ERallyPhase::Incoming) { return true; }
 	if (!bInDuel)
 	{
@@ -503,6 +530,14 @@ void URLChamberPracticeComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	if (Role != ERole::Rally)
 	{
 		UpdatePair(*Enemy, *Player, DeltaTime, Now);
+		if (IsValid(Marker))
+		{
+			// Recompute from the enemy after movement and icon changes, never from last frame's correction.
+			const FVector Anchor = Enemy->GetActorLocation() + FVector(0, 0, 68.) + Marker->GetUpVector() * 108.;
+			const auto* PC = Cast<ARLPlayerController>(Player->GetController());
+			const bool bPinWarning = JointPhase == EJointPhase::FollowUp || JointPhase == EJointPhase::Burst;
+			Marker->SetWorldLocation(PC ? PC->PlaceCombatMarker(Anchor, *Marker, bPinWarning) : Anchor);
+		}
 		return;
 	}
 	if (RallyPhase == ERallyPhase::Overloading)
