@@ -67,3 +67,21 @@ BP_RLOverloadRallyBoss의 Rally > Gravity에서 GravityMaterial(M_PP_GravityDist
 - Warmup과 Pressure 사이 150cm 단차는 `SM_LabServiceStep150`이 벽 사이의 106cm 틈을 덮는다. 이미 닫힌 벽에는 `SM_LabServicePier`를 덧댄다. R02 보스 방 남쪽 출입구는 문틀 여유가 좁아 기둥을 생략한다. 장식에는 충돌을 사용하지 않는다.
 - [배치 스크립트](../Scripts/Editor/ConnectLabServices.py)의 RUNS와 ENTRY_SHIFT는 현재 로컬 배치와 문 연결 기준이다. 맵 구조 변경 시 수치를 확인하고 에디터에서 해당 레벨을 열어 스크립트를 실행한 후 검토하고 저장한다. 이름으로 기존 액터를 찾아 갱신한다. 게임 실행 중 자동 생성하지 않는다. 최초 R01 하단 샘플은 [전용 스크립트](../Scripts/Editor/ConnectR01Services.py)로 관리한다.
 - [원본과 생성기](../SourceArt/Environment/Service)는 별도 bpy 4.3 프로세스에서 프로젝트 루트를 기준으로 실행한다. 최초 샘플은 BuildServiceOffset.py, 나머지는 BuildServiceKit.py로 생성한다. 링크 이름의 두 숫자는 길이와 단차(cm)다. FBX 정점색을 유지하고 M_LabAssembly를 사용한다.
+
+### R01~R03 일반전 실험실
+
+| 라운드 | 방과 형태 | 시각적 구분 |
+| --- | --- | --- |
+| R01 폭발 | Ignition은 입구에서 넓어지고 Compression은 앞뒤에 대피 공간이 있다. Fracture는 가벽에서 좁아지고 후방 증원 구역으로 펼쳐진다. | 주황색 배기구와 폭발 반경을 연상시키는 끊긴 원, 압력 눈금 |
+| R02 반사 | Facet과 Prism은 네 모서리를 45도로 깎는다. 반사면은 벽의 전투 구역 쪽에 둔다. | 유리와 평행한 청록색 레일과 각도 눈금 |
+| R03 과부하 | Duel은 모서리를 둥글게 처리한 결투장이고 Relay는 좌우에 사격 공간이 한 쌍씩 있다. 중앙은 비워 둔다. | 보라색 표시등과 랠리 축을 따라 이어지는 바닥 눈금 |
+
+[BuildTrialRooms.py](../SourceArt/Environment/TrialRooms/BuildTrialRooms.py)의 `LAYOUT`에 각 방의 중심과 X 위치별 Y 반폭(cm)이 있다. 프로젝트 루트에서 bpy 4.3으로 실행하면 방마다 `SM_LabDeck*`과 `SM_LabPlant*` FBX가 생성된다. R04와 같은 타일 및 스텐실 생성 함수를 사용한다. UE에서 정점색과 UV 두 채널을 유지하고 Nanite를 끈다. 바닥에는 M_R02Porcelain과 구간별 UCX 충돌체를 사용하고 외곽 설비에는 M_LabAssembly를 연결해 충돌을 끈다. 레벨의 `Trial_*` 벽 패널과 반사벽은 별도 액터다. 외곽선을 바꾸면 에디터에서 이 액터들과 출입구, 스폰 위치도 함께 확인한다.
+
+### R04 일반전 실험실
+
+첫 방은 두 개의 계측 원을 세로로 잇고, 둘째 방과 셋째 방은 하나의 원을 네 방향에서 둘러싼다. 셋째 방에서는 비대칭 조의 대각선 조명에서 동시 포격 조의 상하 조명으로 바뀐다. 전투 중인 조의 격납 장치와 원의 일부만 켠다. 주황색 +와 청록색 X는 대각선 외벽에서도 화면 기준으로 읽혀야 한다. 조명 전환 시점은 [게임플레이 규칙](GAMEPLAY_SYSTEMS.md)을 따른다.
+
+청록탄을 +로 돌려보내면 포격병 중심에서 청록색 파편과 바닥 빛이 퍼진다. 경직된 지원 사수는 머리 위 고리와 어두워진 배리어로 표시한다. 두 배리어를 빠르게 파괴했을 때는 기존 양쪽 방전 연출만 재생한다.
+
+[BuildTwinCores.py](../SourceArt/Environment/TwinCores/BuildTwinCores.py)는 위와 같은 bpy 환경에서 전용 바닥과 장치를 생성한다. 바닥 FBX는 정점색과 두 UV 채널, 구간별 UCX 충돌체를 유지해서 가져오고 M_R02Porcelain을 연결한다. 첫 방의 볼록 충돌체는 7개, 둘째 방은 9개다. 격납 장치와 표시부는 M_LabAssembly를 사용하고 충돌을 끈다. 외벽은 레벨의 개별 패널이 담당하며, 바닥 형상을 바꾸면 패널과 카메라 영역, 외부 설비 위치도 맞춘다.

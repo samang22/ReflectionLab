@@ -12,7 +12,8 @@ RUNS = [
     [(-9763,-6031,-770,1495,'Gallery'),(-5071,-2160,-770,1495,'CrossfireRoomFloor'),
      (-1650,1710,0,1450,'Floor_1')],
     [(-6860,-1660,0,1000,'ApproachFloor'),(-1150,1150,0,760,'Floor_1')],
-    [(-7360,-2860,0,1800,'ApproachFloor'),(-2350,2180,0,1750,'Floor_1')],
+    # R04 uses the door planes and a straight service trunk outside both shaped decks.
+    [(-8410,-2860,0,1800,'ApproachFloor'),(-2350,2180,0,1750,'Floor_1')],
     [(-7660,-2860,0,1950,'ApproachFloor'),(-2350,2180,0,1750,'Floor_1')],
 ]
 # Local Y of the corridor's last door relative to the next room's entrance.
@@ -81,6 +82,21 @@ def plan(name):
         return
     n=ROOMS.index(name)
     prefix=name[:3]+'_Services_'
+    if n==4:
+        # Recess the support grid under the cutaway corners and the transfer corridor.
+        lo,hi,_,h,_=RUNS[n][0]
+        for side in (-1,1):
+            for i in range(8):
+                for j in range(3):
+                    if (j==0 and i in (1,4,5,6)) or (j==1 and i in (1,5)):
+                        continue  # completely covered by the paired deck or the central cross
+                    # Tuck the lowered outer truss behind the pipe rack even under perspective.
+                    depth=h/3+(430 if j==2 else 0)
+                    yield module('TwinDeck%d_%d_%d'%(side,i,j),'ServiceUnderframe',
+                                 lo+(i+.5)*(hi-lo)/8,side*(j*h/3+depth/2),-172,
+                                 scale=((hi-lo)/4000,depth/500,1))
+            for x,h,label,direction in [(-6810,1400,'Pair',1),(-4860,1500,'Cross',-1)]:
+                yield module('TwinPier'+label+str(side),'ServicePier',x,side*h,0,scale=(direction,-side,1))
     for i,(a,b) in enumerate(zip(RUNS[n],RUNS[n][1:])):
         width=b[0]-a[1]
         if width<50:continue
@@ -111,6 +127,8 @@ def plan(name):
             for direction,x in ((-1,lo),(1,hi)):
                 if n==1 and ((i==0 and direction>0) or (i==1 and direction<0)):continue
                 wall=h
+                if n==4 and i==0:
+                    x,wall=(-8110,1400) if direction<0 else (-3860,1500)
                 if key=='Floor_1' and n>=2:
                     wall={2:(1040,1040),3:(380,380),4:(1050,1280),5:(1050,1280)}[n][direction>0]
                 if key in ('Gallery','CrossfireRoomFloor'):
