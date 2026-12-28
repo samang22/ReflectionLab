@@ -45,6 +45,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy|Pool")
 	bool IsPoolActive() const { return bIsPoolActive; }
 	bool IsSpawning() const;
+	virtual bool IsPreparingShot() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Enemy|Pool")
 	void ReturnToPool();

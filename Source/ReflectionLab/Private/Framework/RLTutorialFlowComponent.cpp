@@ -6,6 +6,7 @@
 #include "Data/RLVeraDialogue.h"
 #include "Combat/RLBreakableWall.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Enemies/RLFixedTurret.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
@@ -82,6 +83,7 @@ void URLTutorialFlowComponent::EnterRoom(ARLGameModeBase& Mode)
 	}
 	Entry.Reset();
 	NextTutorialProjectileRequestTimeSeconds = 0.f;
+	bPreparingTutorialShot = false;
 	switch (Room)
 	{
 	case 1: TutorialStage = ERLTutorialStage::WaitingForRollExplanation; break;
@@ -196,6 +198,7 @@ void URLTutorialFlowComponent::UpdateTutorial()
 	{
 		if (GetWorld()->GetTimeSeconds() < TutorialPromptReadyTimeSeconds) { return; }
 		TutorialStage = PendingTutorialStage;
+		bPreparingTutorialShot = false;
 		NextTutorialProjectileRequestTimeSeconds = 0.0f;
 	}
 	if (GameMode->IsChoosingReward() && TutorialStage != ERLTutorialStage::WaitingForRewardChoice)
@@ -470,25 +473,30 @@ void URLTutorialFlowComponent::UpdateTutorialProjectileRequest(ARLGameModeBase& 
 
 	if (HasActiveTutorialProjectile(RequestedBehavior))
 	{
+		bPreparingTutorialShot = false;
 		return;
 	}
 
 	const float CurrentTimeSeconds = GetWorld()->GetTimeSeconds();
-	if (CurrentTimeSeconds < NextTutorialProjectileRequestTimeSeconds)
+	if (Room != 4 && !bPreparingTutorialShot)
 	{
-		return;
-	}
-
-	if (Room == 3)
-	{
-		if (auto* Shooter = GameMode.GetTutorialEnemy())
+		auto* Shooter = GameMode.GetTutorialEnemy();
+		if (!Shooter || Shooter->IsSpawning() ||
+			CurrentTimeSeconds + URLEnemyAttackComponent::ShotWindup < NextTutorialProjectileRequestTimeSeconds) { return; }
+		if (Room == 3)
 		{
 			const TCHAR* Tag = TutorialBoundPlayer && TutorialBoundPlayer->GetParryComboCount() > TutorialComboBaseline
 				? TEXT("TrainAlternate") : TEXT("TrainShooter3");
 			if (auto* Point = TrainingMarker(GetWorld(), Tag)) { Shooter->SetActorLocation(Point->GetActorLocation()); }
 		}
+		bPreparingTutorialShot = true;
+		NextTutorialProjectileRequestTimeSeconds = CurrentTimeSeconds + URLEnemyAttackComponent::ShotWindup;
+		Shooter->FindComponentByClass<URLEnemyAttackComponent>()->PrepareShot(URLEnemyAttackComponent::ShotWindup);
+		return;
 	}
+	if (CurrentTimeSeconds < NextTutorialProjectileRequestTimeSeconds) { return; }
 	if (Room == 4 && !BlastTurret.IsValid()) { return; }
+	bPreparingTutorialShot = false;
 	if (Room == 4 ? GameMode.FireTutorialBomb(*BlastTurret.Get()) : GameMode.RequestTutorialProjectile(RequestedBehavior))
 	{
 		NextTutorialProjectileRequestTimeSeconds = CurrentTimeSeconds + 0.75f;
@@ -611,6 +619,7 @@ void URLTutorialFlowComponent::DismissTutorialPrompt()
 
 void URLTutorialFlowComponent::BeginLesson(ERLTutorialStage Stage)
 {
+	bPreparingTutorialShot = false;
 	TutorialStage = Stage;
 	if (TutorialStage == ERLTutorialStage::WaitingForMovement)
 	{

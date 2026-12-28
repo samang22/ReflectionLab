@@ -69,6 +69,11 @@ void ARLRobotMinionCharacter::BeginPlay()
 	LaserComponent->Initialize(GetMesh(), LaserBeam, LaserDecal);
 }
 
+bool ARLRobotMinionCharacter::IsPreparingShot() const
+{
+	return Super::IsPreparingShot() || (IsPoolActive() && AimComponent && AimComponent->HasPendingShot());
+}
+
 void ARLRobotMinionCharacter::StartWithPracticeLaser()
 {
 	if (IsPoolActive()) { LaserComponent->QueueOpeningPreparation(); }

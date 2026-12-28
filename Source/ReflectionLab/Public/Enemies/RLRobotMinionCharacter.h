@@ -16,6 +16,7 @@ class REFLECTIONLAB_API ARLRobotMinionCharacter : public ARLEnemyCharacter
 	GENERATED_BODY()
 public:
 	ARLRobotMinionCharacter();
+	virtual bool IsPreparingShot() const override;
 	void StartWithPracticeLaser();
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Minion") TObjectPtr<URLRobotMinionDataAsset> Settings;
 protected:

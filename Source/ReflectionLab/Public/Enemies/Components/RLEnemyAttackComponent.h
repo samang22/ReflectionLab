@@ -29,6 +29,12 @@ public:
 	void ApplyDifficultyPhase(const FRLDifficultyPhase& DifficultyPhase);
 	void ApplyWaveDefinition(const FRLWaveDefinition& WaveDefinition);
 	void StartFiring();
+	// A visual deadline only. The existing attack or pattern still owns the release.
+	static constexpr float ShotWindup = .30f;
+	void PrepareShot(float SecondsUntilFire);
+	void CancelShotPose();
+	double GetShotPoseRemaining() const;
+	bool IsPreparingShot() const;
 	void EnableBatCounter() { bBatCounterEnabled = true; }
 	bool CanProvokeBatCounter() const;
 	bool CanShowBatBlock() const { return bBatCounterEnabled && !bBatCounterPending; }
@@ -46,7 +52,7 @@ public:
 		int32 Shooters = 0;
 		static constexpr float ShotGap = .15f;
 	};
-	void EnableOvercharge(int32 Order, const TSharedRef<FEscortCounters>& Group);
+	void EnableOvercharge(int32 Order, const TSharedRef<FEscortCounters>& Group, float ChargeDuration = 0.f);
 	bool TryCounterShot(ARLProjectile& Shot);
 	bool IsOvercharged() const { return bOvercharged; }
 	void ShowOvercharge();
@@ -75,6 +81,7 @@ public:
 
 	FSimpleDelegate OnFireShot;
 	FSimpleDelegate OnShotSpawned;
+	FSimpleDelegate OnShotPoseChanged;
 	TDelegate<bool()> OnAlternateAttack;
 
 protected:
@@ -115,6 +122,7 @@ private:
 	FRLRingAttackSpawnRule RingAttackRule;
 
 	FRLEnemyAttackSchedule Cadence;
+	double ShotPoseDeadline = -1.;
 	FRLEnemyAttackVariation AttackVariation;
 	float AttackInterval = 3.0f;
 	float SupportAttackRate = 1.0f;

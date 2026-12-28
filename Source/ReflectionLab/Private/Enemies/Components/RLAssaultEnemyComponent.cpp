@@ -129,7 +129,12 @@ void URLAssaultEnemyComponent::Act()
 	bWarning = !bWarning;
 	if (Paint) { Paint->SetScalarParameterValue(TEXT("EmissiveIntensity"), bWarning ? 6.f : 1.25f); }
 	Light->SetIntensity(bWarning ? 6500.f : 650.f);
-	if (bWarning) { Schedule(0.6f); return; }
+	if (bWarning)
+	{
+		Enemy->AttackComponent->PrepareShot(.6f);
+		Schedule(.6f);
+		return;
+	}
 	// Bombers launch at the definition speed, bypassing the shared explosive slowdown.
 	auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>();
 	if (Bomb && Attack->FireControlledShot(Bomb->ProjectileSpeed, Bomb))

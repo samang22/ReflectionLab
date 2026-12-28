@@ -269,6 +269,7 @@ void URLMirrorEnemyComponent::Advance()
 		bAiming = Aim(Target + FVector(Lead.X, Lead.Y, 0)) || Aim(Target);
 		if (bAiming)
 		{
+			Enemy->AttackComponent->PrepareShot(SniperWarningDuration);
 			bBright = false;
 			PulseWarning();
 			GetWorld()->GetTimerManager().SetTimer(PulseTimer, this, &ThisClass::PulseWarning, 0.15f, true);

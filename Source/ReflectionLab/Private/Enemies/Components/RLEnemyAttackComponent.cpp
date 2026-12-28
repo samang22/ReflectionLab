@@ -101,6 +101,7 @@ void URLEnemyAttackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	StopFiring();
 	OnFireShot.Unbind();
 	OnShotSpawned.Unbind();
+	OnShotPoseChanged.Unbind();
 	OnAlternateAttack.Unbind();
 	Super::EndPlay(EndPlayReason);
 }
@@ -171,6 +172,32 @@ void URLEnemyAttackComponent::ApplyWaveDefinition(const FRLWaveDefinition& WaveD
 	}
 }
 
+void URLEnemyAttackComponent::PrepareShot(float SecondsUntilFire)
+{
+	ShotPoseDeadline = GetWorld()->GetTimeSeconds() + SecondsUntilFire;
+	OnShotPoseChanged.ExecuteIfBound();
+}
+
+void URLEnemyAttackComponent::CancelShotPose()
+{
+	ShotPoseDeadline = -1.;
+	OnShotPoseChanged.ExecuteIfBound();
+}
+
+double URLEnemyAttackComponent::GetShotPoseRemaining() const
+{
+	if (ResolveCounter()) { return GetWorld()->GetTimerManager().GetTimerRemaining(CounterTimer); }
+	return ShotPoseDeadline < 0. ? -1. : ShotPoseDeadline - GetWorld()->GetTimeSeconds();
+}
+
+bool URLEnemyAttackComponent::IsPreparingShot() const
+{
+	if (ShotPoseDeadline < 0. && !HeldCounter.IsValid()) { return false; }
+	const double Remaining = ShotPoseDeadline - GetWorld()->GetTimeSeconds();
+	// Meshes can update before the timer manager on the release frame, even after a hitch.
+	return (Remaining >= -GetWorld()->GetDeltaSeconds() && Remaining <= ShotWindup + UE_KINDA_SMALL_NUMBER) || ResolveCounter();
+}
+
 void URLEnemyAttackComponent::StartFiring()
 {
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
@@ -201,14 +228,16 @@ void URLEnemyAttackComponent::SetChamberBurst(int32 ShotCount, float ShotGap)
 	Cadence.SetChamberBurst(ShotCount, ShotGap);
 }
 
-void URLEnemyAttackComponent::EnableOvercharge(int32 Order, const TSharedRef<FEscortCounters>& Group)
+void URLEnemyAttackComponent::EnableOvercharge(int32 Order, const TSharedRef<FEscortCounters>& Group, float ChargeDuration)
 {
 	if (bOvercharged) { return; }
 	bOvercharged = true;
 	EscortCounters = Group;
 	Cadence.SetChamberBurst(2, .32f);
 	TransferOrder = Order;
-	Cadence.SetOpeningDelay(FEscortCounters::ShotGap * Order);
+	const float Delay = FEscortCounters::ShotGap * Order;
+	Cadence.SetOpeningDelay(Delay);
+	if (ChargeDuration > 0.f) { PrepareShot(ChargeDuration + Delay); }
 }
 
 void URLEnemyAttackComponent::ShowOvercharge()
@@ -256,6 +285,7 @@ bool URLEnemyAttackComponent::TryCounterShot(ARLProjectile& Shot)
 	Shot.HoldEscortCounter(*Enemy);
 	GetWorld()->GetTimerManager().SetTimer(CounterTimer,
 		FTimerDelegate::CreateUObject(this, &ThisClass::ReleaseCounter, Speed), .32f, false);
+	OnShotPoseChanged.ExecuteIfBound();
 	return true;
 }
 
@@ -263,6 +293,7 @@ void URLEnemyAttackComponent::ReleaseCounter(float Speed)
 {
 	auto* Shot = ResolveCounter();
 	HeldCounter.Reset();
+	OnShotPoseChanged.ExecuteIfBound();
 	if (!Shot) { return; }
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
 	const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -277,6 +308,7 @@ void URLEnemyAttackComponent::ReleaseCounter(float Speed)
 	Shot->SetActorLocation(From);
 	PlayLaunchSound(Shot->GetProjectileDefinition(), From);
 	Shot->LaunchEscortCounter(Direction, Speed);
+	OnShotSpawned.ExecuteIfBound();
 }
 
 bool URLEnemyAttackComponent::CanProvokeBatCounter() const
@@ -316,6 +348,7 @@ bool URLEnemyAttackComponent::ProvokeBatCounter()
 	Cadence.Stop(GetWorld());
 	Cadence.Start(0.f, 0.f);
 	bBatCounterPending = true;
+	PrepareShot(.32f);
 	NextBatCounterTime = GetWorld()->GetTimeSeconds() + 2.;
 	GetOwner()->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(1.f);
 	Cadence.QueueBurst(GetWorld()->GetTimerManager(), FTimerDelegate::CreateUObject(this, &ThisClass::ReleaseBatCounter), .32f);
@@ -347,6 +380,7 @@ void URLEnemyAttackComponent::StopFiring()
 	if (GetWorld()) { GetWorld()->GetTimerManager().ClearTimer(CounterTimer); }
 	if (auto* Shot = ResolveCounter()) { Shot->ReturnToPool(); }
 	HeldCounter.Reset();
+	CancelShotPose();
 	if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(52.f); }
 	if (auto* Aim = GetOwner()->FindComponentByClass<URLBossAimComponent>()) { Aim->CancelShot(); }
 	if (URLEnemyMovementComponent* Movement = GetOwner()->FindComponentByClass<URLEnemyMovementComponent>())
@@ -399,6 +433,8 @@ bool URLEnemyAttackComponent::TryStartCrossfireAttack(bool bSniper)
 
 void URLEnemyAttackComponent::QueueBurst(float Delay)
 {
+	// A burst shares one tell. Charged pairs already have their own marker wind-up.
+	if (!bOvercharged || TransferOrder != INDEX_NONE) { PrepareShot(Delay); }
 	Cadence.QueueBurst(GetWorld()->GetTimerManager(), FTimerDelegate::CreateUObject(this, &ThisClass::BeginBurst), Delay);
 }
 
@@ -458,6 +494,7 @@ void URLEnemyAttackComponent::BeginBurst()
 	if (bOvercharged)
 	{
 		if (auto* Marker = ChargeMarker.Get()) { Marker->SetWorldSize(105.f); }
+		PrepareShot(.35f);
 		Cadence.QueueShot(GetWorld()->GetTimerManager(), FTimerDelegate::CreateUObject(this, &ThisClass::FireNextShot), 0.35f);
 		return;
 	}

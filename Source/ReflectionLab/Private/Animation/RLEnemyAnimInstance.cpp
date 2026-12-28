@@ -9,6 +9,7 @@
 #include "AnimNodes/AnimNode_TwoWayBlend.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLRobotMinionCharacter.h"
 #include "Engine/SkeletalMesh.h"
 #include "KismetAnimationLibrary.h"
 #include "UObject/ConstructorHelpers.h"
@@ -16,6 +17,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
@@ -94,6 +96,7 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		while (EnemyType && !EnemyType->HasAnyClassFlags(CLASS_Native)) { EnemyType = EnemyType->GetSuperClass(); }
 		bUseShootLayer = EnemyType == ARLEnemyCharacter::StaticClass() && EnemyInstance->MovementBlendSpace
 			&& Mesh->GetBoneIndex(TEXT("spine_01")) != INDEX_NONE;
+		bRobotMinion = EnemyType == ARLRobotMinionCharacter::StaticClass();
 		FAnimInstanceProxy::Initialize(Instance);
 		IdlePlayer.SetSequence(EnemyInstance->IdleAnimation);
 		IdlePlayer.SetLoopAnimation(true);
@@ -142,19 +145,27 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 			MovementSequencePlayer.SetAccumulatedTime(0.0f);
 			ShootPlayer.SetAccumulatedTime(0.0f);
 			ShootLayer.ShotBlend.Reinitialize();
+			bSpinningUp = false;
 			LastResetSerial = EnemyInstance->ResetSerial;
 		}
-		if (LastShotSerial != EnemyInstance->ShotSerial)
+		// Dummies hold the first arms-up frame. Minions spin up the barrel and continue into the shot.
+		const auto* Enemy = (bUseShootLayer || bRobotMinion) ? Cast<ARLEnemyCharacter>(EnemyInstance->TryGetPawnOwner()) : nullptr;
+		const bool bAiming = Enemy && Enemy->IsPreparingShot();
+		const bool bSpinUp = bRobotMinion && bAiming;
+		const bool bNewShot = LastShotSerial != EnemyInstance->ShotSerial;
+		const bool bHoldAim = bUseShootLayer && bAiming && !bNewShot;
+		if (bHoldAim || (!bSpinningUp && (bSpinUp || bNewShot)))
 		{
 			ShootPlayer.SetAccumulatedTime(0.0f);
-			LastShotSerial = EnemyInstance->ShotSerial;
 		}
-		Blend.bAlphaBoolEnabled = EnemyInstance->bIsShooting;
-		ShootLayer.bShooting = EnemyInstance->bIsShooting;
+		LastShotSerial = EnemyInstance->ShotSerial;
+		bSpinningUp = bSpinUp;
+		Blend.bAlphaBoolEnabled = bSpinUp || EnemyInstance->bIsShooting;
+		ShootLayer.bShooting = bHoldAim || EnemyInstance->bIsShooting;
 		LocomotionBlend.bAlphaBoolEnabled = (EnemyInstance->MovementBlendSpace || EnemyInstance->MovementAnimation)
 			&& EnemyInstance->IsMoving();
 		MovementPlayer.SetPosition(FVector(EnemyInstance->Direction, EnemyInstance->GroundSpeed, 0.0f));
-		ShootPlayer.SetPlayRate(EnemyInstance->ShootPlayRate);
+		ShootPlayer.SetPlayRate(bHoldAim ? 0.f : EnemyInstance->ShootPlayRate);
 	}
 
 	FAnimNode_SequencePlayer_Standalone IdlePlayer;
@@ -164,6 +175,8 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 	FRLEnemyBlendNode LocomotionBlend;
 	FRLEnemyShootLayer ShootLayer{LocomotionBlend};
 	bool bUseShootLayer = false;
+	bool bRobotMinion = false;
+	bool bSpinningUp = false;
 	FRLEnemyBlendNode Blend;
 	uint32 LastShotSerial = 0;
 	uint32 LastResetSerial = 0;
@@ -324,6 +337,22 @@ bool FRLEnemyAnimationTest::RunTest(const FString& Parameters)
 		Enemy->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 		Instance->NativeUpdateAnimation(0.1f);
 		TestFalse(TEXT("Stopped enemy returns to Idle"), Instance->IsMoving());
+		auto* Attack = Enemy->FindComponentByClass<URLEnemyAttackComponent>();
+		Instance->ResetCombatAnimation();
+		Attack->PrepareShot(.8f);
+		TestFalse(TEXT("Keep walking until the final wind-up"), Enemy->IsPreparingShot());
+		Attack->PrepareShot(.3f);
+		Mesh->TickAnimation(.18f, false);
+		Mesh->RefreshBoneTransforms();
+		const auto AimHand = Mesh->GetBoneTransform(HandIndex);
+		TestTrue(TEXT("The hand rises before any release"), Enemy->IsPreparingShot() &&
+			!Instance->IsShooting() && AimHand.GetLocation().Z > IdleHand.GetLocation().Z + 15.);
+		Mesh->TickAnimation(.08f, false);
+		Mesh->RefreshBoneTransforms();
+		TestTrue(TEXT("No recoil while aiming"), AimHand.Equals(Mesh->GetBoneTransform(HandIndex), .05f));
+		Attack->StopFiring();
+		TestFalse(TEXT("Interrupt drops the aim pose"), Enemy->IsPreparingShot());
+		Attack->PrepareShot(.25f);
 		Instance->PlayShootAnimation();
 		Enemy->ReturnToPool();
 		TestFalse(TEXT("Returned enemy is inactive"), Enemy->IsPoolActive());
@@ -332,6 +361,7 @@ bool FRLEnemyAnimationTest::RunTest(const FString& Parameters)
 		ARLEnemyCharacter* ReusedEnemy = World->GetSubsystem<URLEnemyPoolSubsystem>()
 			->AcquireEnemy(EnemyClass, FTransform::Identity);
 		TestTrue(TEXT("Pool reuses the same enemy"), ReusedEnemy == Enemy);
+		TestFalse(TEXT("Pool reuse clears shot preparation"), Enemy->IsPreparingShot());
 		TestFalse(TEXT("Reused enemy starts in Idle"), Instance->IsShooting());
 		Enemy->Destroy();
 	}

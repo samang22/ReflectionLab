@@ -344,6 +344,11 @@ void ARLEnemyCharacter::StopFiring()
 	AttackComponent->StopFiring();
 }
 
+bool ARLEnemyCharacter::IsPreparingShot() const
+{
+	return bIsPoolActive && AttackComponent && AttackComponent->IsPreparingShot();
+}
+
 void ARLEnemyCharacter::Fire()
 {
 	AttackComponent->Fire();

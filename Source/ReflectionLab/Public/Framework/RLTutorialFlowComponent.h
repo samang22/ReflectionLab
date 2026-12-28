@@ -116,6 +116,7 @@ private:
 	ERLTutorialStage TutorialStageAfterDismiss = ERLTutorialStage::WaitingForTutorial;
 	bool bTutorialPromptVisible = false;
 	float NextTutorialProjectileRequestTimeSeconds = 0.0f;
+	bool bPreparingTutorialShot = false;
 	float TutorialPromptReadyTimeSeconds = 0.0f;
 	ERLTutorialStage PendingTutorialStage = ERLTutorialStage::WaitingForTutorial;
 	bool bTutorialMovementObserved = false;

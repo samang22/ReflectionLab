@@ -640,6 +640,7 @@ void URLChamberPracticeComponent::PrepareRallyShot(ARLEnemyCharacter& Enemy, APa
 	RallyShotSerial = Shot->GetLaunchSerial();
 	RallyPhase = ERallyPhase::Charging;
 	NextActionTime = Now + FMath::FRandRange(.30f, .48f);
+	Enemy.AttackComponent->PrepareShot(NextActionTime - Now);
 }
 
 void URLChamberPracticeComponent::EndPlay(const EEndPlayReason::Type Reason)

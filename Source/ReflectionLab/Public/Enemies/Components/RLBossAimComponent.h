@@ -19,6 +19,7 @@ public:
 	void AimAtPlayer(FName SocketName);
 	bool IsAligned(FName SocketName) const;
 	bool RequestShot(FSimpleDelegate OnAligned);
+	bool HasPendingShot() const { return PendingShot.IsBound(); }
 	void CancelShot();
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Aim", meta = (ClampMin = "0.1"))
 	float RotationInterpSpeed = 8.0f;

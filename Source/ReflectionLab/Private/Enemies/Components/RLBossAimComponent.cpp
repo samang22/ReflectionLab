@@ -6,6 +6,7 @@
 #include "Enemies/Components/RLBossOverloadComponent.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/RLRobotMinionCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
@@ -114,10 +115,11 @@ void URLBossAimComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		// Laser preview advances its own interpolated aim once per frame.
 		return;
 	}
-	if (PendingShot.IsBound())
+	// Minions turn the weapon into position during the tell. Only a real request may fire.
+	if (PendingShot.IsBound() || (Enemy->IsA<ARLRobotMinionCharacter>() && Enemy->IsPreparingShot()))
 	{
 		AimAtPlayer(TEXT("muzzle"));
-		if (IsAligned(TEXT("muzzle")))
+		if (PendingShot.IsBound() && IsAligned(TEXT("muzzle")))
 		{
 			FSimpleDelegate Shot = MoveTemp(PendingShot);
 			PendingShot.Unbind();
