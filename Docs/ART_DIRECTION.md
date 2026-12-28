@@ -69,6 +69,8 @@ BP_RLOverloadRallyBoss의 Rally > Gravity에서 GravityMaterial(M_PP_GravityDist
 
 포격 전에는 세 발광창이 순차 점등되고 발사 시 포신이 뒤로 밀린다. 돌진 준비 중에는 무릎과 어깨 날개를 접는다. 에너지 공급과 방망이 역류는 기존 연결선 화살표와 같은 시계를 사용한다. 두 배리어가 무너지면 상체를 낮추고 어깨를 열며, 사망 시에는 판정이 없는 부품만 중앙으로 모였다가 분해된다.
 
+일반 추격병과 보스 X 모두 [돌진 컴포넌트](../Source/ReflectionLab/Private/Enemies/Components/RLBossChargeComponent.cpp)에서 같은 바닥 표시를 사용한다. 조준 중에는 청록색 화살표가 보이고 플레이어가 비켰을 때 +와 충돌하는 경로면 초록색으로 바뀐다. 방향이 고정되면 화살표가 빨갛게 변하며 보스는 몸을 더 낮춘다. 양쪽 경계선과 HUD 게이지가 0.9초 동안 차오르고 출발하거나 돌진이 취소되면 사라진다. 구르기 안내는 일반전에서는 좌측 상단 상태창에, 보스전에서는 보스 체력창에 표시한다.
+
 - `BP_RLCrossReturnBoss`의 **TwinReactor → Meshes**에서 부품을 연결하고 **Preview Runner**로 미리 볼 역할을 바꾼다. 실제 역할은 `LinkTwin`에서 결정한다. 위치와 자세는 `RLTwinReactorComponent.cpp`에서 계산하며 공격 판정과 이동은 기존 보스가 맡는다.
 - 두 역할 모두 **TwinReactor → Transform → Scale**에 균일 배율 1.5를 사용한다. **Enemy → Shield → Shield Visual Radius**는 148.5cm로 배리어와 투사체 충돌 구에 함께 적용된다. 이동·돌진용 캡슐 크기는 유지한다.
 - [BuildR04Twins.py](../Scripts/Editor/BuildR04Twins.py)는 Geometry Script로 `Art/Enemies/Twin04`에 없는 부품만 만들고 해당 BP만 저장한다. `-VerifyTwinReactor`로 실행하면 저장 없이 연결을 확인한다. 기존 메시를 덮어쓰지 않으므로 모델을 수정할 때는 새 이름으로 검토한 뒤 해당 키를 교체한다.

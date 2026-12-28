@@ -1253,12 +1253,26 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	for (int32 Step = 0; Step < 160 && !Dash->IsPreparingCharge(); ++Step) { Advance(1); }
 	TestTrue(TEXT("Cooperative charge telegraphed"), Dash->IsPreparingCharge());
 	TestFalse(TEXT("PairEscort holds fire during charge"), EscortAttack4->IsExperimentAttackAllowed());
+	TestTrue(TEXT("Cooperative rush includes tracking and hold"), Dash->GetWarningDuration() >= 2.5f);
+	const FVector StartOfRush = Receiver->GetActorLocation();
+	Player->SetActorLocation((Source->GetActorLocation() + StartOfRush) * .5);
+	for (int32 Step = 0; Step < 75 && !Dash->IsDirectionLocked(); ++Step) { Advance(1); }
+	TestTrue(TEXT("Steering during the warning finds the gunner"), Dash->IsDirectionLocked() && Dash->IsPartnerInPath());
+	const FRotator FixedAim = Receiver->GetActorRotation();
+	Player->SetActorLocation(Hero);
+	Advance(15);
+	TestTrue(TEXT("The runner holds the same lane after a sidestep"), Dash->IsDirectionLocked() &&
+		Receiver->GetActorLocation().Equals(StartOfRush,1.) && Receiver->GetActorRotation().Equals(FixedAim,.1));
+	TestFalse(TEXT("Escorts still hold during the fixed warning"), EscortAttack4->IsExperimentAttackAllowed());
 	Cross(Source, Receiver);
 	TestFalse(TEXT("Cross return interrupts charge"), Dash->IsActive());
 	TestTrue(TEXT("PairEscort resumes"), EscortAttack4->IsExperimentAttackAllowed());
 	Source->FindComponentByClass<URLHealthComponent>()->ApplyDamage(100.f);
 	Advance(15);
 	TestTrue(TEXT("Surviving runner charges without barrier"), Dash->IsActive() && !Receiver->IsShieldEmitterActive());
+	TestTrue(TEXT("Solo charge still tracks before locking"), Dash->IsPreparingCharge() && !Dash->IsDirectionLocked());
+	for (int32 Step = 0; Step < 40 && !Dash->IsDirectionLocked(); ++Step) { Advance(1); }
+	TestTrue(TEXT("Solo lock cannot signal a partner impact"), Dash->IsDirectionLocked() && !Dash->IsPartnerInPath());
 	Receiver->TakeBatHit(4.f, Player);
 	TestFalse(TEXT("Bat interrupts the unshielded survivor's dash"), Dash->IsActive());
 	EnemyPool->ReleaseEnemy(Receiver);
@@ -1285,6 +1299,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Partial damage cannot trigger protection"), Dash->IsActive());
 	Cross(Receiver, Source);
 	TestTrue(TEXT("Exposed gun triggers rescue telegraph"), Dash->IsPreparingCharge());
+	TestEqual(TEXT("Rescue uses full twin warning"), Dash->GetWarningDuration(), 2.5f);
 	TestFalse(TEXT("Escorts wait for rescue"), EscortAttack4->IsExperimentAttackAllowed());
 	Source->TakeBatHit(1.f, Player);
 	TestFalse(TEXT("First backflow cancels rescue"), Dash->IsActive());
@@ -1523,6 +1538,24 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Cyan cancels both telegraphed lanes before launch"),
 		IsSuppressed(PairEscort) && IsSuppressed(DistantEscort) &&
 		CountPairShots(PairEscort, 900.f) == 0 && CountPairShots(DistantEscort, 900.f) == 0);
+	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
+
+	if (!StartWings(ECrossGroup::Standard)) { return false; }
+	Dash = Receiver->FindComponentByClass<URLBossChargeComponent>();
+	if (!TestNotNull(TEXT("Rescue charge after pool reuse"), Dash)) { return false; }
+	Cross(Receiver, Source);
+	Cross(Receiver, Source);
+	Advance(34);
+	TestTrue(TEXT("Rescue locks on the exposed gunner"), Dash->IsDirectionLocked() && Dash->IsPartnerInPath());
+	Player->SetActorLocation(Hero + FVector(350, 0, 0));
+	Advance(14);
+	TestTrue(TEXT("Rescue still holds after sidestep"), Dash->IsDirectionLocked());
+	Advance(6);
+	TestTrue(TEXT("Rescue launches after the fixed hold"), Dash->IsCharging());
+	Advance(14);
+	TestTrue(TEXT("Rescue ends on partner contact"), !Dash->IsActive() &&
+		FVector::Dist2D(Receiver->GetActorLocation(), Source->GetActorLocation()) < 110.);
+	TestTrue(TEXT("Rescue releases the escorts"), EscortAttack4->IsExperimentAttackAllowed());
 	for (auto* Unit : PairGroup) { EnemyPool->ReleaseEnemy(Unit); }
 	return true;
 }

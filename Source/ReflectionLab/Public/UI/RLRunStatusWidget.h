@@ -84,6 +84,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> NextPhaseText;
+	UPROPERTY(Transient) TObjectPtr<class UProgressBar> RushTimer;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> StatusContainer;

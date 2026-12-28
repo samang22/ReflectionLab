@@ -89,11 +89,10 @@ bool URLChamberPracticeComponent::StartCrossReturn(ARLEnemyCharacter& Receiver, 
 		Settings->BrakingDuration = .1f;
 		Settings->RecoveryDuration = .55f;
 		Charge->Settings = Settings;
-		Charge->bGuardCharge = true;
 		Charge->ChargePartner = &Source;
 		Charge->OnPartnerImpact.BindUObject(Runner, &URLChamberPracticeComponent::OnPartnerImpact);
 		Charge->RegisterComponent();
-		Charge->InitializeShieldCharge(Runner->ChargeLine);
+		Charge->InitializeTwinCharge(Runner->ChargeLine, Receiver.ShieldVisual->GetStaticMesh(), Receiver.DeathEffectShardMaterial);
 	}
 	return true;
 }
@@ -237,18 +236,21 @@ void URLChamberPracticeComponent::QueueProtection(double Now)
 	const bool bGun = Role == ERole::CrossSource;
 	auto* Gun = bGun ? this : GetPartner();
 	Gun->PauseEscorts(true);
-	ProtectAt = FMath::Max(Now, InterruptedUntil) + (bGun ? .85 : .95);
-	if (bGun) { CastChecked<ARLEnemyCharacter>(GetOwner())->AttackComponent->PrepareShot(ProtectAt - Now); }
-	UpdateMarker(FText::FromString(bGun ? TEXT("+ !") : TEXT("X !")), FLinearColor(1.f, .68f, .06f));
-	if (!bGun)
+	if (bGun)
 	{
-		if (PairCharge)
-		{
-			PairCharge->Settings->PreparationDuration = float(ProtectAt - Now);
-			if (PairCharge->StartShieldCharge()) { return; }
-		}
-		CancelProtection();
+		ProtectAt = FMath::Max(Now, InterruptedUntil) + .85;
+		CastChecked<ARLEnemyCharacter>(GetOwner())->AttackComponent->PrepareShot(ProtectAt - Now);
 	}
+	else if (PairCharge && PairCharge->StartTwinCharge())
+	{
+		ProtectAt = Now + PairCharge->GetWarningDuration();
+	}
+	else
+	{
+		Gun->PauseEscorts(false);
+		return;
+	}
+	UpdateMarker(FText::FromString(bGun ? TEXT("+ !") : TEXT("X !")), FLinearColor(1.f, .68f, .06f));
 }
 
 void URLChamberPracticeComponent::CancelProtection()
@@ -578,16 +580,15 @@ void URLChamberPracticeComponent::UpdatePair(ARLEnemyCharacter& Enemy, APawn& Pl
 			}
 			if (Other->PairCharge && Distance < 1450. && ReturnDistance < 1250. && ReturnDistance > 210.)
 			{
-				auto* Settings = Other->PairCharge->Settings.Get();
-				Settings->PreparationDuration = .65f + float(Distance + ReturnDistance) / 1050.f;
-				if (Other->PairCharge->StartShieldCharge())
+				if (Other->PairCharge->StartTwinCharge(Distance + ReturnDistance))
 				{
 					Other->VolleyLeft = 0;
 					Runner->AttackComponent->CancelShotPose();
 					PauseEscorts(true);
 					if (bAdvancedPair) { JointAttack = EJointAttack::Barrage; }
-					NextCombo = Now + Settings->PreparationDuration + 4.;
-					Other->NextActionTime = Now + Settings->PreparationDuration + 1.5;
+					const double LaunchAt = Now + Other->PairCharge->GetWarningDuration();
+					NextCombo = LaunchAt + 4.;
+					Other->NextActionTime = LaunchAt + 1.5;
 					StartVolley(3, Now);
 				}
 			}
@@ -609,17 +610,16 @@ void URLChamberPracticeComponent::UpdatePair(ARLEnemyCharacter& Enemy, APawn& Pl
 	}
 	if (bEnraged && PairCharge && Now >= NextDash && Distance > 180.)
 	{
-		// A short second wind-up follows the first dash. Give the player a longer gap after both.
+		// Both solo rushes retain the full cue, with the existing fan between them.
 		const bool bFollowUp = Now < NextCombo;
-		PairCharge->Settings->PreparationDuration = bFollowUp ? .5f : .72f;
 		PairCharge->Settings->RecoveryDuration = bFollowUp ? .55f : .18f;
 		PairCharge->Settings->Distance = FMath::Min(1400., Distance + 210.);
-		if (PairCharge->StartShieldCharge())
+		if (PairCharge->StartTwinCharge())
 		{
 			VolleyLeft = 0;
 			Attack->CancelShotPose();
 			bDashFanPending = true;
-			if (!bFollowUp) { NextCombo = Now + 4.4; }
+			if (!bFollowUp) { NextCombo = Now + 2. * PairCharge->GetWarningDuration() + 3.2; }
 			NextDash = bFollowUp ? NextCombo : Now + 1.1;
 			NextActionTime = Now + 1.1;
 			return;
@@ -645,6 +645,10 @@ void URLChamberPracticeComponent::UpdatePair(ARLEnemyCharacter& Enemy, APawn& Pl
 			Enemy.GetCharacterMovement()->StopMovementImmediately();
 			ReloadUntil = NextActionTime = Now + ReloadSeconds;
 			UpdateMarker(FText::FromString(TEXT("...")), FLinearColor(.05f,.86f,1.f));
+		}
+		else if (Other && Other->PairCharge && Other->PairCharge->IsPreparingCharge())
+		{
+			NextActionTime = Now + Other->PairCharge->GetWarningDuration() + .6;
 		}
 		else { NextActionTime = Now + (bEscortsPaused ? 2.8 : 2.1 * Interval); }
 	}

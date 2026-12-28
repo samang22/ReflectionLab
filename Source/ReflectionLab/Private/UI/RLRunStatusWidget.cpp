@@ -2,6 +2,9 @@
 #include "UI/RLHudStyle.h"
 #include "UI/RLRewardSelectionWidget.h"
 #include "Data/RLRunRewardDataAsset.h"
+#include "Enemies/Components/RLBossChargeComponent.h"
+#include "Enemies/RLEnemyCharacter.h"
+#include "Framework/RLLinearChamberComponent.h"
 
 #include "Kismet/KismetSystemLibrary.h"
 
@@ -17,6 +20,9 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/ProgressBar.h"
 #include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
@@ -232,19 +238,34 @@ void URLRunStatusWidget::BuildWidgetTree()
 	FSlateFontInfo PhaseFont = PhaseText->GetFont();
 	PhaseFont.Size = 14;
 	PhaseText->SetFont(PhaseFont);
-	UVerticalBoxSlot* PhaseSlot = StatusContainer->AddChildToVerticalBox(PhaseText);
-	PhaseSlot->SetHorizontalAlignment(HAlign_Left);
+	// The briefing still determines the card width while the short dodge cue covers it.
+	auto* PhaseLayer = WidgetTree->ConstructWidget<UOverlay>();
+	StatusContainer->AddChildToVerticalBox(PhaseLayer);
+	PhaseLayer->AddChildToOverlay(PhaseText)->SetHorizontalAlignment(HAlign_Left);
+	auto* RushCue = WidgetTree->ConstructWidget<UVerticalBox>();
+	RushCue->SetVisibility(ESlateVisibility::Collapsed);
+	auto* CueSlot = PhaseLayer->AddChildToOverlay(RushCue);
+	CueSlot->SetHorizontalAlignment(HAlign_Fill);
+	CueSlot->SetVerticalAlignment(VAlign_Center);
 
 	NextPhaseText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
 		TEXT("NextPhaseText"));
 	NextPhaseText->SetJustification(ETextJustify::Left);
-	NextPhaseText->SetColorAndOpacity(FLinearColor(0.5f, 0.65f, 0.8f));
+	NextPhaseText->SetColorAndOpacity(RLHud::Danger);
+	NextPhaseText->SetText(NSLOCTEXT("ReflectionLabTutorial", "RollTitle", "DODGE ROLL"));
 	FSlateFontInfo NextPhaseFont = NextPhaseText->GetFont();
-	NextPhaseFont.Size = 12;
+	NextPhaseFont.Size = 14;
 	NextPhaseText->SetFont(NextPhaseFont);
-	UVerticalBoxSlot* NextPhaseSlot = StatusContainer->AddChildToVerticalBox(NextPhaseText);
+	UVerticalBoxSlot* NextPhaseSlot = RushCue->AddChildToVerticalBox(NextPhaseText);
 	NextPhaseSlot->SetHorizontalAlignment(HAlign_Left);
+	auto* RushSize = WidgetTree->ConstructWidget<USizeBox>();
+	RushSize->SetHeightOverride(6.f);
+	RushTimer = WidgetTree->ConstructWidget<UProgressBar>();
+	RushTimer->SetBorderPadding(FVector2D::ZeroVector);
+	RushTimer->SetFillColorAndOpacity(RLHud::Danger);
+	RushSize->SetContent(RushTimer);
+	RushCue->AddChildToVerticalBox(RushSize);
 
 	StateText = WidgetTree->ConstructWidget<UTextBlock>(
 		UTextBlock::StaticClass(),
@@ -588,32 +609,40 @@ void URLRunStatusWidget::UpdateWaveText()
 	{
 		return;
 	}
-	if (bTutorial || BoundGameMode->GetRunState() != ERLRunState::PlayingRound)
+	const bool bPlaying = !bTutorial && BoundGameMode->GetRunState() == ERLRunState::PlayingRound;
+	const URLBossChargeComponent* Dash = nullptr;
+	// Both initial and relay spawns register the pursuer first in the approach squad.
+	if (bPlaying && BoundGameMode->IsLinearCampaign() && BoundGameMode->GetCurrentRoundNumber() == 4)
+	{
+		const auto* Room = BoundGameMode->FindComponentByClass<URLLinearChamberComponent>();
+		const auto* Runner = Room && !Room->GetApproachEnemies().IsEmpty() ? Room->GetApproachEnemies()[0].Get() : nullptr;
+		if (Runner && Runner->IsPoolActive()) { Dash = Runner->FindComponentByClass<URLBossChargeComponent>(); }
+	}
+	const bool bLocked = Dash && Dash->IsDirectionLocked();
+	PhaseText->SetVisibility(bLocked ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+	NextPhaseText->GetParent()->SetVisibility(bLocked ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (bLocked) { RushTimer->SetPercent(Dash->GetLockProgress()); }
+	if (!bPlaying)
 	{
 		PhaseText->SetText(FText::GetEmpty());
-		NextPhaseText->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
-
 	const int32 WaveIndex = BoundGameMode->GetCurrentWaveIndex();
 	const int32 WaveCount = BoundGameMode->GetCurrentWaveCount();
 	const FText ExperimentStatus = BoundGameMode->GetArenaExperimentStatus();
 	if (!ExperimentStatus.IsEmpty())
 	{
 		PhaseText->SetText(ExperimentStatus);
-		NextPhaseText->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 	if (WaveIndex == INDEX_NONE || WaveCount <= 0)
 	{
 		PhaseText->SetText(FText::GetEmpty());
-		NextPhaseText->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 
 	PhaseText->SetText(FText::Format(LOCTEXT("WaveCounter", "WAVE {0} / {1}  {2}"),
 		WaveIndex + 1, WaveCount, BoundGameMode->GetCurrentWaveDisplayName()));
-	NextPhaseText->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void URLRunStatusWidget::UpdateStateText()
