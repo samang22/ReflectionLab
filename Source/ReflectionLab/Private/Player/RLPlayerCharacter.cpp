@@ -6,6 +6,7 @@
 #include "Enemies/RLExplosiveLaserLanes.h"
 #include "Framework/RLPlaytest.h"
 #include "Framework/PlayerController/RLLabTuning.h"
+#include "Framework/PlayerController/RLPlayerController.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -97,6 +98,7 @@ void ARLPlayerCharacter::BeginPlay()
 	HealthComponent->OnHealthChanged.AddUniqueDynamic(this, &ThisClass::HandleHealthChanged);
 	HealthComponent->OnDeath.AddUniqueDynamic(this, &ThisClass::HandleDeath);
 	HitRecoveryComponent->OnRecoveryStarted.AddUObject(this, &ThisClass::HandleHitRecoveryStarted);
+	HitRecoveryComponent->OnStunExpired.AddUObject(this, &ThisClass::HandleStunExpired);
 	HitRecoveryComponent->OnRecoveryEnded.AddUObject(this, &ThisClass::HandleHitRecoveryEnded);
 	ParryProgressionComponent->OnParryChainChanged.AddUObject(this, &ThisClass::HandleParryChainChanged);
 	ParryProgressionComponent->OnParryComboChanged.AddUObject(this, &ThisClass::HandleParryComboChanged);
@@ -112,6 +114,7 @@ void ARLPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	HealthComponent->OnHealthChanged.RemoveAll(this);
 	HealthComponent->OnDeath.RemoveAll(this);
 	HitRecoveryComponent->OnRecoveryStarted.RemoveAll(this);
+	HitRecoveryComponent->OnStunExpired.RemoveAll(this);
 	HitRecoveryComponent->OnRecoveryEnded.RemoveAll(this);
 	ParryProgressionComponent->OnParryChainChanged.RemoveAll(this);
 	ParryProgressionComponent->OnParryComboChanged.RemoveAll(this);
@@ -326,21 +329,52 @@ bool ARLPlayerCharacter::ReviveAtCheckpoint(const FTransform& Entry, float Healt
 
 void ARLPlayerCharacter::StartRoll(const FVector& Direction)
 {
-	if (IsDead() || IsInHitRecovery() || ParryComponent->IsAttemptInProgress() || IsParryActive())
+	if (IsDead() || ParryComponent->IsAttemptInProgress() || IsParryActive()) { return; }
+	if (HitRecoveryComponent->IsStunned())
 	{
+		if (HitRecoveryComponent->CanBufferInput())
+		{
+			RecoveryInput = ERecoveryInput::Roll;
+			RecoveryRollDirection = Direction;
+		}
 		return;
 	}
-	DodgeRollComponent->TryStartRoll(Direction);
+	if (DodgeRollComponent->TryStartRoll(Direction))
+	{
+		if (auto* PC = Cast<ARLPlayerController>(GetController())) { PC->NotifyRollStarted(); }
+	}
 }
 
 bool ARLPlayerCharacter::CanPerformParry() const
 {
-	return !IsDead() && !IsInHitRecovery() && !IsRolling();
+	return !IsDead() && !HitRecoveryComponent->IsStunned() && !IsRolling();
 }
 
 void ARLPlayerCharacter::StartParry()
 {
-	if (CanPerformParry()) { ParryComponent->TryStartParry(); }
+	PressParryInput(false);
+}
+
+void ARLPlayerCharacter::PressParryInput(bool bAllowAim)
+{
+	if (IsDead() || IsRolling()) { return; }
+	if (HitRecoveryComponent->IsStunned())
+	{
+		if (HitRecoveryComponent->CanBufferInput())
+		{
+			RecoveryInput = bAllowAim ? ERecoveryInput::AimParry : ERecoveryInput::Parry;
+		}
+		return;
+	}
+	ParryComponent->TryStartParry();
+	if (bAllowAim) { ParryComponent->BeginAimInput(); }
+}
+
+bool ARLPlayerCharacter::ReleaseParryInput()
+{
+	// A tap still swings on recovery, but cannot leave a returned shot held.
+	if (RecoveryInput == ERecoveryInput::AimParry) { RecoveryInput = ERecoveryInput::Parry; }
+	return ParryComponent->ReleaseAimInput();
 }
 
 void ARLPlayerCharacter::BeginParryWindow()
@@ -395,18 +429,33 @@ void ARLPlayerCharacter::RefreshParryFeedback()
 {
 	FRLParryViewState State = ParryComponent->GetViewState();
 	State.ComboCount = GetParryChainCount();
-	State.bInHitRecovery = IsInHitRecovery();
+	State.bInHitRecovery = HitRecoveryComponent->IsStunned();
 	ParryFeedbackComponent->UpdateView(State);
 }
 
 void ARLPlayerCharacter::HandleHitRecoveryStarted()
 {
+	RecoveryInput = ERecoveryInput::None;
 	ParryFeedbackComponent->ClearParrySuccessIndicator();
 	ParryComponent->CancelParry(true);
 	RefreshParryFeedback();
 }
 
+void ARLPlayerCharacter::HandleStunExpired()
+{
+	const ERecoveryInput Input = RecoveryInput;
+	RecoveryInput = ERecoveryInput::None;
+	RefreshParryFeedback();
+	if (Input == ERecoveryInput::None || IsDead()) { return; }
+	const auto* PC = Cast<ARLPlayerController>(GetController());
+	if (PC && !PC->IsGameplayInputAllowed()) { return; }
+	// Re-enter the normal input paths so neither cooldown can be bypassed.
+	if (Input == ERecoveryInput::Roll) { StartRoll(RecoveryRollDirection); }
+	else { PressParryInput(Input == ERecoveryInput::AimParry); }
+}
+
 void ARLPlayerCharacter::HandleHitRecoveryEnded()
 {
+	RecoveryInput = ERecoveryInput::None;
 	RefreshParryFeedback();
 }

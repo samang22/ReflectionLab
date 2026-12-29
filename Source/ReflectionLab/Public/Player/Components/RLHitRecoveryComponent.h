@@ -47,15 +47,20 @@ public:
 	bool BeginRecovery();
 	void EndRecovery();
 	bool IsRecovering() const { return bRecovering; }
+	bool IsStunned() const { return bStunned; }
+	bool CanBufferInput() const;
 
 	// The owner coordinates other actions; this component does not depend on parry or health.
 	FRLHitRecoverySignature OnRecoveryStarted;
+	FRLHitRecoverySignature OnStunExpired;
 	FRLHitRecoverySignature OnRecoveryEnded;
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	void FinishStun();
+	void RestoreMovement();
 	void StartFlash();
 	void ToggleFlash();
 	void StopFlash();
@@ -64,9 +69,11 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> PreviousOverlayMaterial;
 	FTimerHandle RecoveryTimerHandle;
+	FTimerHandle StunTimerHandle;
 	FTimerHandle FlashTimerHandle;
 	float PreviousMaxWalkSpeed = 0.0f;
 	bool bRecovering = false;
+	bool bStunned = false;
 	bool bRestoreWalkSpeed = false;
 	bool bFlashActive = false;
 	bool bFlashVisible = false;

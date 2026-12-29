@@ -82,6 +82,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Parry")
 	void StartParry();
+	void PressParryInput(bool bAllowAim);
+	bool ReleaseParryInput();
 	void StartRoll(const FVector& Direction);
 	bool IsRolling() const;
 	bool TryRewardPerfectDodge(float IncomingDamage);
@@ -179,5 +181,9 @@ private:
 	void HandleParryComboChanged(int32 ComboCount, int32 MultiParryCount,
 		int32 EnhancementLevel, bool bPerfectParry, bool bCloseRangeParry);
 	void HandleHitRecoveryStarted();
+	void HandleStunExpired();
 	void HandleHitRecoveryEnded();
+	enum class ERecoveryInput : uint8 { None, Parry, AimParry, Roll };
+	ERecoveryInput RecoveryInput = ERecoveryInput::None;
+	FVector RecoveryRollDirection = FVector::ZeroVector;
 };

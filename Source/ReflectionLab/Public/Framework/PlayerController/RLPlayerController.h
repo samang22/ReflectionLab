@@ -42,6 +42,8 @@ public:
 	bool IsTutorialRewardChoiceAllowed() const;
 	FText GetTutorialObjectiveText(const ARLGameModeBase& GameMode) const;
 	bool IsPauseMenuVisible() const { return bPauseMenuVisible; }
+	bool IsGameplayInputAllowed() const;
+	void NotifyRollStarted();
 
 protected:
 	virtual void BeginPlay() override;
@@ -83,7 +85,6 @@ private:
 	void UpdateCursorSpeed();
 	TOptional<FVector2D> PreviousCursor;
 	FVector2D CursorRemainder = FVector2D::ZeroVector;
-	bool IsGameplayInputAllowed() const;
 	void CreateOrBindParryComboWidget();
 	void CreateOrBindPlayerHealthWidget();
 	void CreateOrBindRunStatusWidget();

@@ -63,6 +63,7 @@ bool URLHitRecoveryComponent::BeginRecovery()
 		return false;
 	}
 	bRecovering = true;
+	bStunned = true;
 	StartFlash();
 	OnRecoveryStarted.Broadcast();
 	// A listener may cancel recovery (for example, when the owner dies).
@@ -83,21 +84,32 @@ bool URLHitRecoveryComponent::BeginRecovery()
 	}
 	else
 	{
+		// The authored recovery duration still governs damage immunity and flashing.
+		World->GetTimerManager().SetTimer(StunTimerHandle, this,
+			&ThisClass::FinishStun, FMath::Min(.3f, Settings.Duration), false);
 		World->GetTimerManager().SetTimer(RecoveryTimerHandle, this,
 			&ThisClass::EndRecovery, Settings.Duration, false);
 	}
 	return true;
 }
 
-void URLHitRecoveryComponent::EndRecovery()
+bool URLHitRecoveryComponent::CanBufferInput() const
 {
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(RecoveryTimerHandle);
-	}
-	const bool bWasRecovering = bRecovering;
-	bRecovering = false;
-	StopFlash();
+	if (!bStunned || !GetWorld()) { return false; }
+	const float Remaining = GetWorld()->GetTimerManager().GetTimerRemaining(StunTimerHandle);
+	return Remaining >= 0.f && Remaining <= .15f + KINDA_SMALL_NUMBER;
+}
+
+void URLHitRecoveryComponent::FinishStun()
+{
+	if (!bStunned) { return; }
+	RestoreMovement();
+	OnStunExpired.Broadcast();
+}
+
+void URLHitRecoveryComponent::RestoreMovement()
+{
+	bStunned = false;
 	if (ACharacter* Character = Cast<ACharacter>(GetOwner()))
 	{
 		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement(); Movement && bRestoreWalkSpeed)
@@ -107,6 +119,20 @@ void URLHitRecoveryComponent::EndRecovery()
 	}
 	bRestoreWalkSpeed = false;
 	PreviousMaxWalkSpeed = 0.0f;
+}
+
+void URLHitRecoveryComponent::EndRecovery()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(RecoveryTimerHandle);
+		World->GetTimerManager().ClearTimer(StunTimerHandle);
+	}
+	const bool bWasRecovering = bRecovering;
+	bRecovering = false;
+	StopFlash();
+	// Forced cancellation (death or teardown) must never dispatch a pending input.
+	RestoreMovement();
 	if (bWasRecovering)
 	{
 		OnRecoveryEnded.Broadcast();

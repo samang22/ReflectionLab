@@ -682,11 +682,14 @@ void ARLPlayerController::ActivateRoll()
 		const FRotator YawRotation(0.0, ViewRotation.Yaw, 0.0);
 		const FVector RollDirection = (FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X) * ForwardInput +
 			FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y) * RightInput).GetSafeNormal2D();
-		const bool bWasRolling = RollingCharacter->IsRolling();
 		RollingCharacter->StartRoll(RollDirection.IsNearlyZero()
 			? RollingCharacter->GetActorForwardVector() : RollDirection);
-		TutorialFlow->ObserveRoll(!bWasRolling && RollingCharacter->IsRolling());
 	}
+}
+
+void ARLPlayerController::NotifyRollStarted()
+{
+	TutorialFlow->ObserveRoll(true);
 }
 
 void ARLPlayerController::ActivateParry()
@@ -698,8 +701,7 @@ void ARLPlayerController::ActivateParry()
 
 	if (ARLPlayerCharacter* PlayerCharacter = Cast<ARLPlayerCharacter>(GetPawn()))
 	{
-		PlayerCharacter->StartParry();
-		if (!TutorialFlow->IsBasicParryLesson()) { PlayerCharacter->GetParryComponent()->BeginAimInput(); }
+		PlayerCharacter->PressParryInput(!TutorialFlow->IsBasicParryLesson());
 	}
 }
 
@@ -707,7 +709,7 @@ void ARLPlayerController::ReleaseParry()
 {
 	if (auto* CharacterOwner = Cast<ARLPlayerCharacter>(GetPawn()))
 	{
-		if (CharacterOwner->GetParryComponent()->ReleaseAimInput()) { TutorialFlow->ObserveAimedReturn(); }
+		if (CharacterOwner->ReleaseParryInput()) { TutorialFlow->ObserveAimedReturn(); }
 	}
 }
 
