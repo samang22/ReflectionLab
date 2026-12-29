@@ -136,7 +136,9 @@ def deck(n,key,profile):
                             pipe(x,y,.15,3,.31,dark,n=8)
     markings(n,key,profile)
     cx,cy={'Fracture':(-678,0),'Duel':(0,0),'Relay':(0,0)}.get(key,(0,0))
-    labels=[('0'+str(n),cx,cy+24,178,96),(' '.join(TEXT[key]),cx,cy-62,180,15)]
+    # Layout IDs follow the room packages. Stencils follow DA_LinearRun.
+    number = {1:'01', 2:'04', 3:'02'}[n]
+    labels=[(number,cx,cy+24,178,96),(' '.join(TEXT[key]),cx,cy-62,180,15)]
     finish_deck('SM_LabDeck'+key,w*2,h*2,hulls,INK,labels)
 
 def plant(n,key,profile):

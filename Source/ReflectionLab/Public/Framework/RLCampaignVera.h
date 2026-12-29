@@ -5,6 +5,7 @@
 #include "RLCampaignVera.generated.h"
 
 class ARLGameModeBase;
+enum class ERLChamberEncounter : uint8;
 
 // One director for the current run. Combat actors report outcomes, never control the audio queue.
 UCLASS()
@@ -14,7 +15,7 @@ class REFLECTIONLAB_API URLCampaignVera : public UActorComponent
 
 public:
 	static void Cue(const UObject* Context, FName Row);
-	void EnterRound(int32 Number, bool bBossStart);
+	void EnterRound(int32 Number, ERLChamberEncounter Encounter, bool bBossStart);
 	void BeginWave(int32 Index, bool bBoss);
 	void Update(ARLGameModeBase& Mode);
 	void OpenRoute(int32 Index, bool bNextIsBoss);
@@ -49,6 +50,7 @@ private:
 	double LastLine = -100.;
 	double FinalFail = -100.;
 	int32 Round = 0;
+	int32 ScriptId = 0;
 	int32 BossDeaths = 0;
 	int32 RoundDeaths = 0;
 	double WaveStart = 0.;

@@ -388,13 +388,13 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		TEXT("/Game/ReflectionLab/Data/Difficulty/DA_LinearRun.DA_LinearRun"));
 	if (!TestNotNull(TEXT("Campaign definition"), Run)) { return false; }
 	const ERLChamberEncounter ExpectedEncounters[] = {
-		ERLChamberEncounter::Explosion, ERLChamberEncounter::Mirror,
-		ERLChamberEncounter::OverloadRally, ERLChamberEncounter::CrossReturnTwins,
+		ERLChamberEncounter::Explosion, ERLChamberEncounter::OverloadRally,
+		ERLChamberEncounter::CrossReturnTwins, ERLChamberEncounter::Mirror,
 		ERLChamberEncounter::FinalBoss
 	};
 	const ERLChamberApproachRule ExpectedApproaches[] = {
-		ERLChamberApproachRule::Standard, ERLChamberApproachRule::Standard, ERLChamberApproachRule::Rally,
-		ERLChamberApproachRule::CrossReturn, ERLChamberApproachRule::Standard
+		ERLChamberApproachRule::Standard, ERLChamberApproachRule::Rally, ERLChamberApproachRule::CrossReturn,
+		ERLChamberApproachRule::Standard, ERLChamberApproachRule::Standard
 	};
 	if (!TestEqual(TEXT("Campaign length"), Run->Rounds.Num(), static_cast<int32>(UE_ARRAY_COUNT(ExpectedEncounters)))) { return false; }
 
@@ -557,6 +557,11 @@ bool FRLCampaignBlockoutTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Cannot enter the connector before clearing the room"), Campaign->BeginConnector(Index + 1));
 		const auto Encounter = Run->Rounds[Index].ChamberEncounter;
 		TestEqual(TEXT("Encounter follows the campaign order"), Encounter, ExpectedEncounters[Index]);
+		const int32 ExpectedTiers[] = {1, 3, 4, 2, 5};
+		TestEqual(TEXT("Moving an encounter preserves its firing cadence"),
+			Round.AttackFrequencyRound > 0 ? Round.AttackFrequencyRound : Index + 1, ExpectedTiers[Index]);
+		TestEqual(TEXT("Reward stays with Explosion and Overload"), Round.bOfferChamberReward,
+			Encounter == ERLChamberEncounter::Explosion || Encounter == ERLChamberEncounter::OverloadRally);
 		TestFalse(TEXT("Tutorial is separate from the campaign"), Run->Rounds[Index].bIsTutorial);
 		if (Encounter == ERLChamberEncounter::Cover)
 		{

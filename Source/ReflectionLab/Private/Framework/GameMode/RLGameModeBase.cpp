@@ -604,7 +604,9 @@ float ARLGameModeBase::GetRoundAttackFrequencyMultiplier() const
 	const float Maximum = FMath::IsFinite(RunDefinition->MaxAttackFrequencyMultiplier)
 		? FMath::Clamp(RunDefinition->MaxAttackFrequencyMultiplier, 1.0f, 100.0f) : 1.0f;
 	// Clamp in logarithmic space before exponentiation to avoid overflow in long runs.
-	const double Steps = FMath::Max(0, GetCurrentRoundNumber() - 1);
+	const auto* Round = GetCurrentRoundDefinition();
+	const int32 Tier = Round && Round->AttackFrequencyRound > 0 ? Round->AttackFrequencyRound : GetCurrentRoundNumber();
+	const double Steps = FMath::Max(0, Tier - 1);
 	return static_cast<float>(FMath::Exp(FMath::Min(
 		Steps * FMath::Loge(static_cast<double>(Growth)),
 		FMath::Loge(static_cast<double>(Maximum)))));
@@ -626,6 +628,12 @@ int32 ARLGameModeBase::GetCurrentRoundNumber() const
 		}
 	}
 	return RoundNumber + RepeatedRoundCount;
+}
+
+ERLChamberEncounter ARLGameModeBase::GetCurrentChamberEncounter() const
+{
+	const auto* Round = GetCurrentRoundDefinition();
+	return Round ? Round->ChamberEncounter : ERLChamberEncounter::Legacy;
 }
 
 bool ARLGameModeBase::IsCurrentRoundTutorial() const
@@ -803,7 +811,7 @@ void ARLGameModeBase::BeginRoundCountdown(int32 RoundIndex, int32 FirstWaveIndex
 	if (bCheckpointRetry) { CampaignVera->ResumeCheckpoint(); }
 	else if (IsLinearCampaign() && (FirstWaveIndex == 0 || FirstWaveIndex == RunDefinition->Rounds[RoundIndex].GetChamberApproachCount()))
 	{
-		CampaignVera->EnterRound(GetCurrentRoundNumber(), FirstWaveIndex > 0);
+		CampaignVera->EnterRound(GetCurrentRoundNumber(), GetCurrentChamberEncounter(), FirstWaveIndex > 0);
 	}
 
 	if (CountdownDuration <= KINDA_SMALL_NUMBER)

@@ -6,6 +6,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "RLGameModeBase.generated.h"
 
+enum class ERLChamberEncounter : uint8;
 class URLWaveComponent;
 class ARLEnemyCharacter;
 class ARLExpandingRingAttack;
@@ -148,6 +149,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Run")
 	int32 GetCurrentRoundNumber() const;
+	ERLChamberEncounter GetCurrentChamberEncounter() const;
 
 	UFUNCTION(BlueprintPure, Category = "Run")
 	bool IsCurrentRoundTutorial() const;

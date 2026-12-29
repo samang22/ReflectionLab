@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
-$room = @('R01_Explosion','R02_Reflection','R03_OverloadRally','R04_TwinCores','R05_RobotBoss')[$Round-1]
+$room = @('R01_Explosion','R03_OverloadRally','R04_TwinCores','R02_Reflection','R05_RobotBoss')[$Round-1]
 $editor = (Resolve-Path "$EngineRoot/Engine/Binaries/Win64/UnrealEditor-Cmd.exe").Path
 $run = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-$PID"
 $folder = (New-Item -ItemType Directory -Path "$root/Saved/Lab/Runs/$run").FullName

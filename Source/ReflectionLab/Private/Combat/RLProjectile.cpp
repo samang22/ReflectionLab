@@ -804,7 +804,8 @@ void ARLProjectile::ReportBankAttempt(APawn* Target, APawn* BlockingGuard) const
 {
 	if (!LastPlayerParryAttempt.IsValid()) { return; }
 	auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
-	if (!Mode || Mode->GetRunState() != ERLRunState::PlayingRound || Mode->GetCurrentRoundNumber() != 2) { return; }
+	if (!Mode || Mode->GetRunState() != ERLRunState::PlayingRound ||
+		Mode->GetCurrentChamberEncounter() != ERLChamberEncounter::Mirror) { return; }
 	if (auto* Chamber = Mode->FindComponentByClass<URLLinearChamberComponent>())
 	{
 		Chamber->ObserveBankAttempt(LastPlayerParryAttempt, *this, Target, BlockingGuard);

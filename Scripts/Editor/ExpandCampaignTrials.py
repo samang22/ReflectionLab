@@ -234,7 +234,7 @@ def main():
     modified = False
     for n, route in enumerate(ROUTES,1):
         level, prev, new, width, end, y, count, names = route
-        row = rounds[n-1]
+        row = next(r for r in rounds if r.get_editor_property('room_level').get_name() == level)
         extra = list(row.get_editor_property('additional_chamber_approaches'))
         assert len(extra)+1 in (count,count+len(names))
         if len(extra)+1 == count:

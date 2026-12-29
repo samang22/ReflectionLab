@@ -197,6 +197,10 @@ struct REFLECTIONLAB_API FRLRoundDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Combat", meta=(ClampMin="0.1"))
 	float BaseAttackTimingMultiplier = 2;
 
+	// Zero follows campaign progression. Set a tier to preserve authored timings when moving a chamber.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Round|Combat", meta=(ClampMin="0"))
+	int32 AttackFrequencyRound = 0;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Round|Cleanup")
 	bool bClearEnemiesOnComplete = true;
 

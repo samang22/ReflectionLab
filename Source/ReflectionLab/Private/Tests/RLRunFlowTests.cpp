@@ -471,7 +471,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 		auto* Campaign = LoadObject<URLRunDefinitionDataAsset>(nullptr,
 			TEXT("/Game/ReflectionLab/Data/Difficulty/DA_LinearRun.DA_LinearRun"));
 		if (TestNotNull(TEXT("Campaign for round retry"), Campaign) &&
-			TestTrue(TEXT("R02 has two approaches"), Campaign->Rounds.IsValidIndex(1) && Campaign->Rounds[1].GetChamberApproachCount() >= 2))
+			TestTrue(TEXT("Reflection has at least two approaches"), Campaign->Rounds.IsValidIndex(3) && Campaign->Rounds[3].GetChamberApproachCount() >= 2))
 		{
 			Mode->RunDefinition = Campaign;
 			auto* Chamber = Mode->LinearChamber.Get();
@@ -576,7 +576,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Breach opens storage route"), Mode->bWaitingForChamberEntry);
 				}
 				Mode->CleanupRoundActors(Explosion, true);
-				const auto& RallyRound = Campaign->Rounds[2];
+				const auto& RallyRound = Campaign->Rounds[1];
 				if (!TestEqual(TEXT("R03 has four waves before the boss"), RallyRound.GetChamberApproachCount(), 4)) { return false; }
 				// This editor world skips BeginPlay. Configure the pooled shooters before
 				// deployment, because the rally validates its projectile class immediately.
@@ -592,7 +592,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						Attack->Configure(FRLEnemyCombatRow{}, ARLProjectile::StaticClass(), It->GetRootComponent(), false);
 					}
 				}
-				Mode->BeginRoundCountdown(2);
+				Mode->BeginRoundCountdown(1);
 				Mode->CleanupRoundActors(RallyRound, true);
 				Chamber->PrepareApproachRoom(RallyRound, 1);
 				Mode->BeginWave(1);
@@ -613,9 +613,9 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 				Mode->UpdateRound();
 				TestTrue(TEXT("Succession clear opens reactor"), Mode->bWaitingForChamberEntry && !RallyGate->GetActorEnableCollision());
 				Mode->CleanupRoundActors(RallyRound, true);
-				const auto& Twins = Campaign->Rounds[3];
+				const auto& Twins = Campaign->Rounds[2];
 				if (!TestEqual(TEXT("Five twin approaches"), Twins.GetChamberApproachCount(), 5)) { return false; }
-				Mode->BeginRoundCountdown(3);
+				Mode->BeginRoundCountdown(2);
 				TestEqual(TEXT("Twin training pair plus four"), Mode->GetRemainingEnemyCount(), 6);
 				Mode->CleanupRoundActors(Twins, true);
 				Chamber->PrepareApproachRoom(Twins, 1);
@@ -660,8 +660,8 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 				Mode->CleanupRoundActors(Twins, true);
 				// Exercise the actual authored formations, including a death on the last wave.
 				struct FFinalRoom { int32 RoundIndex, First, Opening, FollowUp, Reserve; };
-				for (const auto& Case : { FFinalRoom{0,3,8,8,4}, FFinalRoom{1,2,8,8,4},
-					FFinalRoom{2,3,11,0,0}, FFinalRoom{3,3,6,8,0} })
+				for (const auto& Case : { FFinalRoom{0,3,8,8,4}, FFinalRoom{1,3,11,0,0},
+					FFinalRoom{2,3,6,8,0}, FFinalRoom{3,2,8,8,4} })
 				{
 					const auto& Route = Campaign->Rounds[Case.RoundIndex];
 					const auto& TrialRoom = Route.GetChamberApproach(Case.First);
@@ -670,7 +670,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					const auto* TrialGate = Chamber->FindRoomMarker(TrialRoom.GetRoomTag(TEXT("ExitDoor")));
 					if (!TestNotNull(TEXT("Trial checkpoint"), TrialSpawn) || !TestNotNull(TEXT("Trial gate"), TrialGate)) { return false; }
 					TestEqual(TEXT("Opening formation"), Mode->GetRemainingEnemyCount(), Case.Opening);
-					if (Case.RoundIndex == 3) { TestEqual(TEXT("One support pair"), GetPair().Num(), 2); }
+					if (Route.ChamberEncounter == ERLChamberEncounter::CrossReturnTwins) { TestEqual(TEXT("One support pair"), GetPair().Num(), 2); }
 					if (Case.FollowUp)
 					{
 						Player->GetHealthComponent()->ApplyDamage(2.f);
@@ -682,7 +682,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 						TestEqual(TEXT("Follow-up formation"), Mode->GetRemainingEnemyCount(), Case.FollowUp);
 						TestEqual(TEXT("Follow-up reserves"), Chamber->ReserveGroup.Num(), Case.Reserve);
 						TestEqual(TEXT("New wave restores health"), Player->GetCurrentHealth(), Player->GetMaxHealth());
-						if (Case.RoundIndex == 3) { TestEqual(TEXT("One synchronized pair"), GetPair().Num(), 2); }
+						if (Route.ChamberEncounter == ERLChamberEncounter::CrossReturnTwins) { TestEqual(TEXT("One synchronized pair"), GetPair().Num(), 2); }
 					}
 					TestEqual(TEXT("Last normal wave"), Mode->GetCurrentWaveIndex(), Route.GetChamberApproachCount()-1);
 					Player->GetHealthComponent()->ClearHealth();
@@ -696,10 +696,10 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Restart closes gate"), TrialGate->GetActorEnableCollision());
 					Mode->CleanupRoundActors(Route, true);
 				}
-				const auto& Round = Campaign->Rounds[1];
+				const auto& Round = Campaign->Rounds[3];
 				Mode->RoundCountdownDuration = 0.f;
 				Player->GetHealthComponent()->ApplyDamage(4.f);
-				Mode->BeginRoundCountdown(1);
+				Mode->BeginRoundCountdown(3);
 				TestEqual(TEXT("Campaign round restores max HP"), Player->GetCurrentHealth(), Player->GetMaxHealth());
 				const FVector RoomSpawn = Chamber->GetSpawnTransform(Round.ChamberApproach.GetRoomTag(TEXT("PlayerSpawn"))).GetLocation();
 				const int32 FirstCount = Mode->GetRemainingEnemyCount();
@@ -1126,7 +1126,7 @@ bool FRLTutorialRewardTest::RunTest(const FString& Parameters)
 					Mode->NotifyPlayerDied();
 					TestTrue(TEXT("Approach death shows retry"), Mode->RunState == ERLRunState::GameOver);
 					Mode->RestartRun();
-					TestEqual(TEXT("Retry stays in R02"), Mode->CurrentRoundIndex, 1);
+					TestEqual(TEXT("Retry stays in Reflection"), Mode->CurrentRoundIndex, 3);
 					TestEqual(TEXT("Retry begins at current room"), Mode->GetCurrentWaveIndex(), Wave);
 					TestEqual(TEXT("R02 enemies reset"), Mode->GetRemainingEnemyCount(), Wave ? 8 : FirstCount);
 					const auto Checkpoint = Chamber->GetSpawnTransform(Round.GetChamberApproach(Wave).GetRoomTag(TEXT("PlayerSpawn")));

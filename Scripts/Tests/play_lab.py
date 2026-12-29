@@ -64,7 +64,8 @@ def tick(_):
             return
         now = game.get_time_seconds(world)
         if started is None:
-            if mode.get_current_round_number() != number or not room.startswith(f"R{number:02d}_"):
+            expected = run.get_editor_property("rounds")[number - 1].get_editor_property("room_level")
+            if mode.get_current_round_number() != number or not expected or room != expected.get_name():
                 return finish("FAIL unexpected room or round")
             wave = mode.get_current_wave_index()
             if (wave > 0) != boss or wave < 0:

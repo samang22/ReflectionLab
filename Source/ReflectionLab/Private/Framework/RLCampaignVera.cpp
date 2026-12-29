@@ -1,6 +1,7 @@
 #include "Framework/RLCampaignVera.h"
 #include "RLVeraDeath.h"
 #include "RLVeraVictory.h"
+#include "Data/RLRunDefinitionDataAsset.h"
 #include "Data/RLVeraDialogue.h"
 #include "Enemies/Components/RLRallyFocusComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
@@ -23,7 +24,7 @@ void URLCampaignVera::Cue(const UObject* Context, FName Row)
 	}
 }
 
-void URLCampaignVera::EnterRound(int32 Number, bool bBossStart)
+void URLCampaignVera::EnterRound(int32 Number, ERLChamberEncounter Encounter, bool bBossStart)
 {
 	ClearPending();
 	if (Number <= Round)
@@ -44,6 +45,16 @@ void URLCampaignVera::EnterRound(int32 Number, bool bBossStart)
 	// Only the first entry in this campaign gets a greeting, never a checkpoint or room transition.
 	const bool bFirstEntry = Round == 0;
 	Round = Number;
+	// VERA row prefixes identify authored encounters, independent of their position in the run.
+	switch (Encounter)
+	{
+	case ERLChamberEncounter::Explosion: ScriptId = 1; break;
+	case ERLChamberEncounter::Mirror: ScriptId = 2; break;
+	case ERLChamberEncounter::OverloadRally: ScriptId = 3; break;
+	case ERLChamberEncounter::CrossReturnTwins: ScriptId = 4; break;
+	case ERLChamberEncounter::FinalBoss: ScriptId = 5; break;
+	default: ScriptId = 0; break;
+	}
 	if (bBossStart) { return; }
 	float EntryWait = 2.f;
 	if (bFirstEntry)
@@ -58,7 +69,7 @@ void URLCampaignVera::EnterRound(int32 Number, bool bBossStart)
 			UE_LOG(LogTemp, Display, TEXT("VERA subject: %04d"), Record->GetSubjectNumber());
 		}
 	}
-	switch (Round)
+	switch (ScriptId)
 	{
 	case 1: Say(TEXT("R01Intake"), EntryWait); break;
 	case 2: Say(TEXT("R02Entry"), EntryWait); break;
@@ -85,17 +96,17 @@ void URLCampaignVera::BeginWave(int32 Index, bool bBoss)
 		{
 			// Use a one-time boss hint as the comment, not a second broadcast.
 			FName Hint;
-			if (Round == 1 && BlastDeaths >= 2 && bBlastDeath) { Hint = TEXT("R01Retry"); }
-			if (Round == 2 && bMirrorDeath) { Hint = TEXT("R02Retry"); }
-			if (Round == 3 && bLateDeath) { Hint = TEXT("R03RetryLate"); }
-			else if (Round == 3 && bImproving) { Hint = TEXT("R03Retry"); }
+			if (ScriptId == 1 && BlastDeaths >= 2 && bBlastDeath) { Hint = TEXT("R01Retry"); }
+			if (ScriptId == 2 && bMirrorDeath) { Hint = TEXT("R02Retry"); }
+			if (ScriptId == 3 && bLateDeath) { Hint = TEXT("R03RetryLate"); }
+			else if (ScriptId == 3 && bImproving) { Hint = TEXT("R03Retry"); }
 			if (!Hint.IsNone() && !Heard.Contains(Hint)) { NextTrial = Hint; }
 			ResumeCheckpoint();
 		}
 		bBlastDeath = bMirrorDeath = bLateDeath = false;
 		FinalFail = -100.;
 	}
-	else if (Round == 3 && Index == 2) { Say(TEXT("R03Succession")); }
+	else if (ScriptId == 3 && Index == 2) { Say(TEXT("R03Succession")); }
 }
 
 bool URLCampaignVera::IsDueling() const
@@ -115,7 +126,7 @@ void URLCampaignVera::TrackBossHealth(float Health, float MaxHealth)
 void URLCampaignVera::Update(ARLGameModeBase& Mode)
 {
 	if (!bFighting || !Mode.CampaignDialogue) { return; }
-	if (Round == 1 && !bBossFight && !Heard.Contains(TEXT("R01Knock")) && !Heard.Contains(TEXT("R01Reply")))
+	if (ScriptId == 1 && !bBossFight && !Heard.Contains(TEXT("R01Knock")) && !Heard.Contains(TEXT("R01Reply")))
 	{
 		CheckKnock(Mode);
 	}
@@ -124,17 +135,17 @@ void URLCampaignVera::Update(ARLGameModeBase& Mode)
 void URLCampaignVera::OpenRoute(int32 Index, bool bNextIsBoss)
 {
 	bFighting = false;
-	if (Round == 1)
+	if (ScriptId == 1)
 	{
 		if (bNextIsBoss) { Say(TEXT("R01Boss"), 4.f); }
 		else if (!Index) { Say(TEXT("R01Contact"), 5.f); }
 		else if (bFloor && !bReaction) { Say(TEXT("R01Floor")); }
 	}
-	if (Round == 2 && bNextIsBoss)
+	if (ScriptId == 2 && bNextIsBoss)
 	{
 		Say(Heard.Contains(TEXT("R01Contact")) ? TEXT("R02Notice") : TEXT("R02NoticeAlt"), 4.f);
 	}
-	if (Round == 3)
+	if (ScriptId == 3)
 	{
 		if (bNextIsBoss) { Say(TEXT("R03Boss"), 4.f); }
 		else if (!Index) { Say(TEXT("R03Ring"), 4.f); }
@@ -264,7 +275,7 @@ void URLCampaignVera::BossDefeated()
 	// FinishRound restores health immediately after this callback.
 	const auto* Player = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const bool bClose = Player && Player->GetCurrentHealth() <= .1f * Player->GetMaxHealth();
-	const FName Row = RLVeraVictory::Select(Round, BossDeaths, bHit, bClose, LastBossDeathLine);
+	const FName Row = RLVeraVictory::Select(Round, BossDeaths, bHit, bClose, LastBossDeathLine, ScriptId);
 	bExitWaiting = false;
 	GetWorld()->GetTimerManager().SetTimer(VictoryTimer,
 		FTimerDelegate::CreateUObject(this, &ThisClass::PlayVictory, Row), 1.2f, false);
@@ -288,7 +299,7 @@ void URLCampaignVera::PlayVictory(FName Row)
 
 void URLCampaignVera::ExitOpened()
 {
-	if (Round == 3)
+	if (ScriptId == 3)
 	{
 		if (GetWorld()->GetTimerManager().TimerExists(VictoryTimer))
 		{
@@ -301,7 +312,7 @@ void URLCampaignVera::ExitOpened()
 
 void URLCampaignVera::Receive(FName Row)
 {
-	if (Round < 1 || Round > 3 || !Row.ToString().StartsWith(FString::Printf(TEXT("R%02d"), Round))) { return; }
+	if (ScriptId < 1 || ScriptId > 3 || !Row.ToString().StartsWith(FString::Printf(TEXT("R%02d"), ScriptId))) { return; }
 	// Death may arrive inside TakeDamage, before the projectile callback returns.
 	if (Row == TEXT("R02Retry")) { bMirrorDeath = bBossFight; return; }
 	if (Row == TEXT("R01Retry"))
@@ -341,7 +352,7 @@ void URLCampaignVera::Say(FName Row, float WaitSeconds)
 	const bool bReactionLine = Line->Priority == 10;
 	const bool bUrgent = Row == TEXT("R03Punish") || Row == TEXT("R03Stagger") || Row == TEXT("R01Stagger");
 	if (bReactionLine && (bReaction || !Pending.IsNone() || Now - LastLine < 6.)) { return; }
-	const bool bWaitForFocus = Round == 3 && !bUrgent && IsDueling();
+	const bool bWaitForFocus = ScriptId == 3 && !bUrgent && IsDueling();
 	auto* Game = GetWorld()->GetGameInstance<URLGameInstance>();
 	if (!Game) { return; }
 	if (!bUrgent && (bWaitForFocus || Game->VeraCaption.IsValid() || Now - LastLine < 2.))

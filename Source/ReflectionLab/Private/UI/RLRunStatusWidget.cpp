@@ -612,7 +612,8 @@ void URLRunStatusWidget::UpdateWaveText()
 	const bool bPlaying = !bTutorial && BoundGameMode->GetRunState() == ERLRunState::PlayingRound;
 	const URLBossChargeComponent* Dash = nullptr;
 	// Both initial and relay spawns register the pursuer first in the approach squad.
-	if (bPlaying && BoundGameMode->IsLinearCampaign() && BoundGameMode->GetCurrentRoundNumber() == 4)
+	if (bPlaying && BoundGameMode->IsLinearCampaign() &&
+		BoundGameMode->GetCurrentChamberEncounter() == ERLChamberEncounter::CrossReturnTwins)
 	{
 		const auto* Room = BoundGameMode->FindComponentByClass<URLLinearChamberComponent>();
 		const auto* Runner = Room && !Room->GetApproachEnemies().IsEmpty() ? Room->GetApproachEnemies()[0].Get() : nullptr;

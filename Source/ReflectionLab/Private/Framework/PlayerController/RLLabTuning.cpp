@@ -24,7 +24,7 @@ const FRLLabTuning::FSpec FRLLabTuning::Specs[] = {
 	{TEXT("Walk speed"), 50, 180}, {TEXT("Acceleration"), 25, 250}, {TEXT("Camera FOV"), 70, 140},
 	{TEXT("Damage taken"), 10, 300}, {TEXT("Parry range"), 50, 200}, {TEXT("Bat vs enemies"), 25, 400},
 	{TEXT("Parry cooldown"), 10, 200}, {TEXT("Roll cooldown"), 10, 250}, {TEXT("Roll play rate"), 50, 150},
-	{TEXT("Shooter interval"), 40, 300}, {TEXT("Normal shot speed"), 25, 250}, {TEXT("R03 boss stagger"), 50, 200}
+	{TEXT("Shooter interval"), 40, 300}, {TEXT("Normal shot speed"), 25, 250}, {TEXT("Rally boss stagger"), 50, 200}
 };
 
 bool FRLLabTuning::Allowed(const ARLPlayerController& Controller)

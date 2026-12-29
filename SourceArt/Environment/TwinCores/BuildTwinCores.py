@@ -67,7 +67,7 @@ def build_deck(name, profile, dials):
                 box((radius-16)*cos(a),cy+(radius-16)*sin(a),.55,l,4 if l>20 else 2,.14,ink,0,a)
         for sign in [-1,1]:
             box(0,cy+sign*(radius+12),.56,86,4,.16,ink)
-    finish_deck(name, W, H, hulls, ink, [('04',-535,0,166,88),('T W I N   C O R E S',-535,-66,176,14)])
+    finish_deck(name, W, H, hulls, ink, [('03',-535,0,166,88),('T W I N   C O R E S',-535,-66,176,14)])
 
 def finish_deck(name, W, H, hulls, ink, labels):
     """Shared tiled chamber FBX, stencil, surface UVs and one UCX hull per straight strip."""

@@ -74,7 +74,7 @@ void URLBossHealthWidget::NativeOnInitialized()
 
 void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinearChamberComponent* Room)
 {
-	FText Name, Action, State;
+	FText Action, State;
 	FLinearColor Tint = RLHud::Cyan;
 	TArray<float,TInlineAllocator<4>> Progress;
 	float Stagger = 0;
@@ -85,7 +85,6 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 	};
 	if (Room && Room->GetEncounter() == ERLChamberEncounter::Explosion)
 	{
-		Name = LOCTEXT("Explosion","01    /    EXPLOSION");
 		Action = LOCTEXT("Bomb","Return bombs to break the parts");
 		Tint = RLHud::Amber;
 		int32 Alive = 0;
@@ -102,7 +101,6 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 	}
 	else if (const auto* Mirror = Cast<ARLDirectionalShieldBoss>(&Boss); Mirror && Room)
 	{
-		Name = LOCTEXT("Mirror","02    /    REFLECTION");
 		const bool bFirst = Room->HasReclaimedMirror();
 		Stagger = Mirror->GetStaggerSecondsLeft();
 		if (Mirror->IsReformingBarrier()) { Action = Recovery; }
@@ -119,7 +117,6 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 	}
 	else if (const auto* Rally = Cast<ARLOverloadRallyBoss>(&Boss))
 	{
-		Name = LOCTEXT("Overload","03    /    OVERLOAD");
 		Tint = RLHud::Violet;
 		if (Rally->IsExposed()) { Stagger = FMath::Max(.01f,Rally->GetExposureEndTime()-float(GetWorld()->GetTimeSeconds())); }
 		else if (Rally->IsRecovering()) { Action = Recovery; }
@@ -137,7 +134,6 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 	}
 	else if (const auto* Twin = Cast<ARLCrossReturnBoss>(&Boss); Twin && Twin->GetLinkedTwin())
 	{
-		Name = LOCTEXT("Twins","04    /    TWIN CORES");
 		const auto* Other = Twin->GetLinkedTwin();
 		const auto* Runner = Twin->IsRunner() ? Twin : Other;
 		const auto* Gun = Runner == Twin ? Other : Twin;
@@ -170,7 +166,6 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 	}
 	else
 	{
-		Name = LOCTEXT("Robot","05    /    FINAL TEST");
 		const auto* Overload = Boss.FindComponentByClass<URLBossOverloadComponent>();
 		const auto* Laser = Boss.FindComponentByClass<URLBossLaserComponent>();
 		const auto* Dash = Boss.FindComponentByClass<URLBossChargeComponent>();
@@ -195,7 +190,6 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 		State = FText::Format(LOCTEXT("Seconds","{0} s"),FText::AsNumber(FMath::CeilToFloat(Stagger*10.f)/10.f));
 		Progress.Reset();
 	}
-	Title->SetText(Name);
 	Cue->SetText(Action);
 	Cue->SetColorAndOpacity(Tint);
 	Detail->SetText(State);
@@ -244,6 +238,15 @@ void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	if (RefreshDelay <= 0 || Panel->GetVisibility() == ESlateVisibility::Collapsed)
 	{
 		RefreshDelay = .05f;
+		if (Mode && Mode->IsLinearCampaign())
+		{
+			const FText Number = FText::AsCultureInvariant(FString::Printf(TEXT("%02d"), Mode->GetCurrentRoundNumber()));
+			Title->SetText(FText::Format(INVTEXT("{0}    /    {1}"), Number, Mode->GetCurrentWaveDisplayName()));
+		}
+		else
+		{
+			Title->SetText(LOCTEXT("Robot","05    /    FINAL TEST"));
+		}
 		Vital->SetText(FText::Format(INVTEXT("{0}  /  {1}"), FMath::CeilToInt(Health->GetCurrentHealth()), FMath::CeilToInt(Health->GetMaxHealth())));
 		UpdateMechanic(*Boss, Mode ? Mode->FindComponentByClass<URLLinearChamberComponent>() : nullptr);
 	}

@@ -59,7 +59,8 @@ bool FRLExplosionCoreTest::RunTest(const FString& Parameters)
 	if (!Run || Run->Rounds.Num() < 3 || !TestEqual(TEXT("R01 fixed offer"), Run->Rounds[0].FixedRewards.Num(), 3)) { return false; }
 	const auto& Cards = Run->Rounds[0].FixedRewards;
 	TestTrue(TEXT("R01 offers rewards"), Run->Rounds[0].bOfferChamberReward);
-	TestTrue(TEXT("R03 still draws from the regular pool"), Run->Rounds[2].FixedRewards.IsEmpty());
+	TestTrue(TEXT("Overload offers the regular pool"), Run->Rounds[1].ChamberEncounter == ERLChamberEncounter::OverloadRally &&
+		Run->Rounds[1].bOfferChamberReward && Run->Rounds[1].FixedRewards.IsEmpty());
 	for (const auto& Card : Cards)
 	{
 		if (!TestTrue(TEXT("Card is ready"), Card && Card->bEnabled && Card->HasValidEffect() &&

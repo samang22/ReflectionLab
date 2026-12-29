@@ -32,10 +32,10 @@ public:
 		if (!Mode || !Game || Mode->GetRunState() != ERLRunState::PlayingRound) { return false; }
 		if (!Test->TestNotNull(TEXT("Campaign table on game mode"), Mode->CampaignDialogue.Get())) { return true; }
 		const int32 Round = Mode->GetCurrentRoundNumber();
-		if (!Test->TestTrue(TEXT("R01..03"), Round >= 1 && Round <= 3)) { return true; }
+		if (!Test->TestTrue(TEXT("Voiced campaign chambers"), Round == 1 || Round == 2 || Round == 4)) { return true; }
 		const FString Prefix = Mode->CampaignDialogue->GetPathName() + TEXT(":");
-		const TCHAR* Intro = Round == 1 ? TEXT("R01Intake") : Round == 2 ? TEXT("R02Entry") : TEXT("R03Entry");
-		const TCHAR* Route = Round == 1 ? TEXT("R01Contact") : Round == 2 ? TEXT("R02Sniper") : TEXT("R03Ring");
+		const TCHAR* Intro = Round == 1 ? TEXT("R01Intake") : Round == 4 ? TEXT("R02Entry") : TEXT("R03Entry");
+		const TCHAR* Route = Round == 1 ? TEXT("R01Contact") : Round == 4 ? TEXT("R02Sniper") : TEXT("R03Ring");
 		if (!bCleared)
 		{
 			// Long subject numbers can still be playing when the countdown ends.
@@ -286,6 +286,9 @@ bool FRLVictorySelectionTest::RunTest(const FString&)
 	TestEqual(TEXT("Distinct lines"), Lines.Num(), 27);
 	TestFalse(TEXT("Valid names"), Lines.Contains(NAME_None));
 	TestTrue(TEXT("First no hit"), Select(5,0,false,false,NAME_None) == TEXT("Victory05Perfect"));
+	TestTrue(TEXT("Overload victory in slot two"), Select(2,0,true,false,NAME_None,3) == TEXT("Victory03First"));
+	TestTrue(TEXT("Reflection victory in slot four"), Select(4,1,true,false,NAME_None,2) == TEXT("Victory02Standard"));
+	TestTrue(TEXT("Close calls follow progress"), Select(4,1,true,true,NAME_None,2) == TEXT("VictoryCloseLate"));
 	TestTrue(TEXT("Close call"), Select(2,0,true,true,NAME_None) == TEXT("VictoryCloseMid"));
 	TestTrue(TEXT("Support after repeated attempts"), Select(1,11,true,true,NAME_None) == TEXT("VictoryRetryStay"));
 	return true;

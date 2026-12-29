@@ -26,9 +26,9 @@ pwsh -File Scripts/Tests/RunLab.ps1
 # 현재 빌드로 전이 회귀만 재검사
 pwsh -File Scripts/Tests/RunLab.ps1 -Mode Test -Filter ReflectionLab.Campaign.ChamberPractice
 
-# R03 일반전 또는 보스전 한 장면
-pwsh -File Scripts/Tests/PlayLab.ps1 -Round 3 -Probe -Panel
-pwsh -File Scripts/Tests/PlayLab.ps1 -Round 3 -Boss -Seconds 2 -UI
+# 과부하 일반전 또는 보스전 한 장면 (진행 2, R03 맵)
+pwsh -File Scripts/Tests/PlayLab.ps1 -Round 2 -Probe -Panel
+pwsh -File Scripts/Tests/PlayLab.ps1 -Round 2 -Boss -Seconds 2 -UI
 ```
 
 [RunLab](../Scripts/Tests/RunLab.ps1)의 -Mode Build는 ReflectionLabEditor Win64 Development만 빌드한다. Test는 소스 변경을 반영하지 않는다. All은 빌드 성공 후 테스트한다. 필터는 실제 테스트 이름 또는 공통 접두사를 사용한다. 프로젝트 전체가 아니면 보고에 필터를 명시한다.
@@ -50,7 +50,7 @@ pwsh -File Scripts/Tests/PlayLab.ps1 -Round 3 -Boss -Seconds 2 -UI
 
 | 옵션 | 의미 |
 | --- | --- |
-| -Round 1~5 | 폭발탄, 반사, 과부하, 쌍둥이, 로봇 중 해당 방의 첫 일반전. 생략하면 3 |
+| -Round 1~5 | 진행 순서대로 폭발탄, 과부하, 쌍둥이, 반사벽, 로봇 중 해당 방의 첫 일반전. 생략하면 3 (쌍둥이) |
 | -Boss | 같은 방의 보스전으로 진입. 실제 보스 참조와 웨이브를 점검 |
 | -Seconds 2 | PlayingRound 진입 이후 게임 시간 2초를 기준으로 캡처. 1~60초 |
 | -UI / -Panel | -UI는 HUD가 포함된 에디터 창, -Panel은 F2 패널까지 포함. 기본은 게임 화면만 캡처 |
@@ -83,7 +83,7 @@ R01_Explosion, R02_Reflection, R03_OverloadRally 맵을 각각 독립 에디터�
 
 - 각 행의 − / +로 10%p씩 바꾸고 하단에서 허용 범위를 본다. 기준 100%는 현재 캐릭터·보상·전투 설정이다. Defaults로 전체 복원한다. 기존 방 입장 또는 보상 로직이 값을 다시 설정하면 프리셋을 다시 불러와 확인한다.
 - 이동 속도, 가속도, 카메라 FOV, 패리 거리는 즉시 반영한다. FOV는 렌즈 시야각이므로 방의 카메라 경계와 별개다. 게임의 조준 방향은 그대로 유지한다.
-- 받는 피해, 일반 근접 피해, 패리 및 구르기 쿨다운, 구르기 재생률, 일반 사수의 연사 묶음 간격·일반탄 속도, R03 보스 그로기 시간은 다음 해당 이벤트부터 적용한다. 전용 피해 경로, 이미 예약된 타이머, 특수탄, 그로기 피해 상한은 변경하지 않는다. 구르기는 루트 모션도 함께 관찰한다.
+- 받는 피해, 일반 근접 피해, 패리 및 구르기 쿨다운, 구르기 재생률, 일반 사수의 연사 묶음 간격·일반탄 속도, 과부하 보스 그로기 시간은 다음 해당 이벤트부터 적용한다. 전용 피해 경로, 이미 예약된 타이머, 특수탄, 그로기 피해 상한은 변경하지 않는다. 구르기는 루트 모션도 함께 관찰한다.
 - Save A/B는 해당 슬롯을 Saved/Lab/A.txt 또는 B.txt에 덮어쓴다. Load A/B로 전환한다. 새 실행에서 자동 적용하지 않는다. 버전, 값 개수, 형식, 범위가 맞지 않으면 전체를 거부한다. 스키마 순서를 바꾸면 버전도 올린다.
 - Heal은 생존 중 체력을 복구한다. Arc는 패리 부채꼴과 시험탄의 충돌 반경을 그린다. Fire at me는 정면 650 유닛에서 플레이어를 향해 실제 일반탄을 발사한다. Clear shot은 그 탄의 현재 대여분만 회수한다. 실전 판정과 진행에 영향을 주므로 기록용 플레이와 분리한다.
 - 콘솔에서는 `rl.Lab status`, `rl.Lab panel`, `rl.Lab A`, `rl.Lab B`, `rl.Lab fire`, `rl.Lab clear`, `rl.Lab reset`을 사용할 수 있다.
@@ -96,6 +96,8 @@ R01_Explosion, R02_Reflection, R03_OverloadRally 맵을 각각 독립 에디터�
 [레퍼런스 양식](References/README.md)에 가설, 고정 조건, 변경 변수, 플레이어의 실제 행동과 의견을 적는다. 예를 들어 R03에서는 랠리 중 탄을 놓친 횟수와 실패 원인이 보였는지를 비교한다. 후보를 선택한 뒤 소유 데이터에 따로 반영하고 기본 배율로 회귀 검사를 다시 한다. 개발 패널의 Save는 정식 밸런스를 바꾸지 않는다.
 
 ## 캠페인 플레이테스트 통계
+
+CSV의 `round`는 플레이 당시의 진행 번호다. 순서 변경 전 기록과 비교할 때는 과부하 3→2, 쌍둥이 4→3, 반사벽 2→4로 대응시킨다.
 
 별도 명령 없이 싱글플레이 PIE와 Development 게임에서 캠페인을 플레이한다. 튜토리얼과 Shipping은 제외한다. [기록기](../Source/ReflectionLab/Private/Framework/RLPlaytest.cpp)는 RunStats에 속하며 플레이어 세이브와 독립적이다. 외부 전송은 없다.
 

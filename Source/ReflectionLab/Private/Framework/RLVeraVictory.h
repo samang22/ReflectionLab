@@ -4,7 +4,7 @@
 
 namespace RLVeraVictory
 {
-	inline FName Select(int32 Round, int32 Losses, bool bHit, bool bClose, FName LastDeathLine)
+	inline FName Select(int32 Round, int32 Losses, bool bHit, bool bClose, FName LastDeathLine, int32 ScriptId = 0)
 	{
 		if (Round < 1 || Round > 5) { return NAME_None; }
 		if (Losses >= 10)
@@ -26,6 +26,6 @@ namespace RLVeraVictory
 		if (Losses >= 3) { return TEXT("VictoryRetryGood"); }
 		if (Losses == 2) { return TEXT("VictoryRetryEarly"); }
 		const TCHAR* Kind = Losses ? TEXT("Standard") : (bHit ? TEXT("First") : TEXT("Perfect"));
-		return FName(*FString::Printf(TEXT("Victory%02d%s"), Round, Kind));
+		return FName(*FString::Printf(TEXT("Victory%02d%s"), ScriptId > 0 ? ScriptId : Round, Kind));
 	}
 }
