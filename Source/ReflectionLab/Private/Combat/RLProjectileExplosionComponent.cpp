@@ -1,4 +1,5 @@
 #include "Combat/RLProjectileExplosionComponent.h"
+#include "Combat/RLExplosionAudio.h"
 #include "Framework/RLPlaytest.h"
 #include "Framework/RLLinearChamberComponent.h"
 #include "Framework/GameMode/RLGameModeBase.h"
@@ -23,7 +24,6 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
-#include "Sound/SoundConcurrency.h"
 
 namespace
 {
@@ -67,27 +67,6 @@ void URLProjectileExplosionComponent::ApplyDefinitionSettings(const URLProjectil
 	Settings.DelayedExplosiveTriggerDistance = FMath::Max(1.0f, Definition.DelayedExplosiveTriggerDistance);
 	Settings.DelayedExplosivePauseDuration = FMath::Max(0.0f, Definition.DelayedExplosivePauseDuration);
 	Settings.DelayedExplosiveResumeSpeedMultiplier = FMath::Max(0.1f, Definition.DelayedExplosiveResumeSpeedMultiplier);
-}
-
-void URLProjectileExplosionComponent::InitializeFeedback()
-{
-	static USoundConcurrency* SharedExplosionSoundConcurrency = nullptr;
-	if (!SharedExplosionSoundConcurrency)
-	{
-		SharedExplosionSoundConcurrency = NewObject<USoundConcurrency>(
-			GetTransientPackage(), TEXT("RLExplosionSoundConcurrency"));
-		if (!SharedExplosionSoundConcurrency)
-		{
-			return;
-		}
-		SharedExplosionSoundConcurrency->AddToRoot();
-		SharedExplosionSoundConcurrency->Concurrency.MaxCount = 3;
-		SharedExplosionSoundConcurrency->Concurrency.bLimitToOwner = false;
-		SharedExplosionSoundConcurrency->Concurrency.ResolutionRule =
-			EMaxConcurrentResolutionRule::StopQuietest;
-		SharedExplosionSoundConcurrency->Concurrency.RetriggerTime = 0.06f;
-	}
-	ExplosionSoundConcurrency = SharedExplosionSoundConcurrency;
 }
 
 void URLProjectileExplosionComponent::ConfigureAsExplosive()
@@ -338,22 +317,9 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 		}
 	}
 	if (IsValid(Objective)) { Objective->RecordBombResult(); }
-	if (Settings.ExplosionSound)
-	{
-		// Leave room for the shield rupture cue on the blast that exposes the core.
-		const float VolumeScale = bBossShieldRuptured ? 0.20f : 1.0f;
-		UGameplayStatics::PlaySoundAtLocation(
-			Projectile,
-			Settings.ExplosionSound,
-			ExplosionLocation,
-			FRotator::ZeroRotator,
-			FMath::Max(0.0f, Settings.ExplosionSoundVolume) * VolumeScale,
-			1.0f,
-			0.0f,
-			nullptr,
-			ExplosionSoundConcurrency,
-			Projectile);
-	}
+	// Leave room for the shield rupture cue on the blast that exposes the core.
+	FRLExplosionAudio::Play(GetWorld(), Settings.ExplosionSound, ExplosionLocation,
+		Settings.ExplosionSoundVolume * (bBossShieldRuptured ? .20f : 1.f));
 	ApplyExplosionDamage(ExplosionLocation, BlastRadius, bDamagePlayer, bDamageEnemies);
 
 	UE_LOG(

@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLVFXPoolSubsystem.h"
+#include "Combat/RLExplosionAudio.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLCrossReturnBoss.h"
@@ -228,11 +229,8 @@ void URLRunRewardComponent::PlayCoreBurst(const FVector& Point, float Scale) con
 		VFX->PlaySystemAtLocation(BlastFeedback->ExplosionVFX, Point, FRotator::ZeroRotator,
 			FVector(BlastFeedback->ExplosionVFXScale * Scale));
 	}
-	if (BlastFeedback->ExplosionSound)
-	{
-		UGameplayStatics::PlaySoundAtLocation(this, BlastFeedback->ExplosionSound, Point,
-			BlastFeedback->ExplosionSoundVolume * Scale, Scale < .4f ? 1.55f : 1.1f);
-	}
+	FRLExplosionAudio::Play(GetWorld(), BlastFeedback->ExplosionSound, Point,
+		BlastFeedback->ExplosionSoundVolume * Scale);
 }
 
 namespace

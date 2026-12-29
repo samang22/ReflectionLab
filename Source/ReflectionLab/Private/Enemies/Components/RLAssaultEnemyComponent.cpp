@@ -2,6 +2,7 @@
 #include "Enemies/Components/RLEnemyKitComponent.h"
 
 #include "Combat/RLVFXPoolSubsystem.h"
+#include "Combat/RLExplosionAudio.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -190,7 +191,7 @@ void URLAssaultEnemyComponent::OnKilled()
 	bDead = true;
 	if (!Bomb) { return; }
 	const FVector Center = GetOwner()->GetActorLocation();
-	if (Bomb->ExplosionSound) { UGameplayStatics::PlaySoundAtLocation(this, Bomb->ExplosionSound, Center, Bomb->ExplosionSoundVolume); }
+	FRLExplosionAudio::Play(GetWorld(), Bomb->ExplosionSound, Center, Bomb->ExplosionSoundVolume);
 	if (auto* Pool = GetWorld()->GetSubsystem<URLVFXPoolSubsystem>(); Pool && Bomb->ExplosionVFX)
 	{
 		Pool->PlaySystemAtLocation(Bomb->ExplosionVFX, Center, FRotator::ZeroRotator, FVector(Bomb->ExplosionVFXScale));

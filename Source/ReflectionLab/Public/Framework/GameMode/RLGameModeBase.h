@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/RLExplosionAudio.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Data/RLRunRewardTypes.h"
 #include "GameFramework/GameModeBase.h"
@@ -84,6 +85,9 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
 	TObjectPtr<class USoundBase> RallyPulseSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
+	FRLExplosionAudio ExplosionAudio;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
 	TObjectPtr<class UMaterialInterface> RallyFocusMaterial;

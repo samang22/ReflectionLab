@@ -47,6 +47,16 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 - 1~5라운드 보스의 Bat Hit Sounds에는 SFX_BossBat 3종을 연결한다. 타격 순간의 날카로운 소리에 짧은 저음과 금속이 맞물리는 소리를 겹친다. 연타가 구분되도록 원음은 0.235초 안에 끝난다.
 - 투사체 피격과 Bat Hit Sounds가 비어 있는 경우에는 Body Hit Sounds의 기존 저역 충격과 관절음을 쓴다. 각 개체는 같은 목록에서 직전에 재생한 음원을 피한다. SC_DummyImpact로 동시 재생을 3개로 제한한다. 원음은 Scripts/GenerateBodyHits.py, 연결 확인은 Scripts/Editor/SetupEnemyImpact.py의 -VerifyBodyImpact 옵션을 쓴다.
 
+## 폭발탄과 코어 효과음
+
+폭발탄은 첫 충격 뒤에 화염이 퍼지듯 낮은 굉음이 부풀었다가 잦아든다. 충격음 두 종류와 화염 폭음 두 종류를 교차 조합해 네 가지 단발음을 만들었다. 연속 폭발은 게임에서 개별 폭발 시점에 맞춰 재생한다.
+
+[원본 WAV](../SourceArt/Audio/SFX)의 `SFX_PlasmaBurst_01`~`04`는 잔향을 포함해 각각 1.04초다. `BP_RLGameMode → Combat → Presentation → Explosion Audio`에서 Source에 지정한 `SFX_ExplosiveDetonation`에만 음원 네 개를 연결한다. 별도 음원을 지정한 투사체는 해당 음원을 유지한다.
+
+[FRLExplosionAudio](../Source/ReflectionLab/Private/Combat/RLExplosionAudio.cpp)가 폭발탄·돌격병 사망·코어 보상에 같은 재생 기준을 적용한다. 직전 재생 음원은 후보에서 제외하고 피치 0.94~1.06, 음량 ±5%를 적용한다. 동시 재생은 두 개까지 허용하며 세 번째 소리가 시작되면 가장 오래된 소리를 20ms에 걸쳐 줄인다.
+
+직전 재생 시작 후 80ms 미만은 소리만 생략한다. 80~200ms 미만은 기본 음량의 40%, 200~400ms 미만은 65%, 400ms부터는 100%로 재생한다. 생략된 요청은 시간을 갱신하지 않는다. 보스 배리어 파열 시 20%로 낮추는 처리와 코어 효과별 음량 배율은 그대로 적용한다.
+
 ## 배리어 타격
 
 BP_RLPlayerCharacter의 ParryFeedbackComponent에서 Bat Hit → Barrier 항목으로 M_BarrierResonance와 성공·차단 음원을 연결한다. 일반 사수의 반격이 예약되면 접촉 방향에서 청백색 파동이 퍼지고 배리어 표면이 수축한 뒤 발사 직전 붉은 파동이 되돌아온다. 피격 스파크는 체력 타격에 남겨 둔다. 수축은 시각 메시만 바꾸며 패리 범위와 겹친 상태에서도 동심원이 보이는지 확인한다.

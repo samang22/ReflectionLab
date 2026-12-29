@@ -45,7 +45,6 @@ void URLProjectileSpecialComponent::ApplyDefinitionSettings(const URLProjectileD
 void URLProjectileSpecialComponent::InitializeFeedback()
 {
 	Explosion()->SetDefaults(Settings);
-	Explosion()->InitializeFeedback();
 }
 
 void URLProjectileSpecialComponent::ResetRuntimeState()

@@ -5,7 +5,6 @@
 #include "RLProjectileExplosionComponent.generated.h"
 class URLProjectileDefinitionDataAsset;
 class UMaterialInstanceDynamic;
-class USoundConcurrency;
 class UNiagaraSystem;
 
 // Explosion configuration, fuse, delayed motion and feedback share one reset boundary.
@@ -17,7 +16,6 @@ public:
 	URLProjectileExplosionComponent();
 	void SetDefaults(const FRLProjectileExplosionSettings& Defaults) { Settings = Defaults; }
 	void ApplyDefinitionSettings(const URLProjectileDefinitionDataAsset& Definition);
-	void InitializeFeedback();
 	void ResetRuntimeState();
 	void DisableBehavior();
 	void PrepareForReflection();
@@ -44,9 +42,6 @@ private:
 	UPROPERTY(Transient) FRLProjectileExplosionSettings Settings;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ExplosiveMaterialInstance;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USoundConcurrency> ExplosionSoundConcurrency;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraSystem> ExplosionVFX;
