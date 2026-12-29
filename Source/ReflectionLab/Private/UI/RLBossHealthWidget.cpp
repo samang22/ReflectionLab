@@ -1,6 +1,7 @@
 #include "UI/RLBossHealthWidget.h"
 #include "UI/RLHudStyle.h"
 #include "Components/ProgressBar.h"
+#include "Rendering/DrawElements.h"
 #include "Components/SizeBox.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -74,6 +75,7 @@ void URLBossHealthWidget::NativeOnInitialized()
 
 void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinearChamberComponent* Room)
 {
+	ProtectedPips = 0;
 	FText Action, State;
 	FLinearColor Tint = RLHud::Cyan;
 	TArray<float,TInlineAllocator<4>> Progress;
@@ -139,12 +141,40 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 		const auto* Gun = Runner == Twin ? Other : Twin;
 		Stagger = Twin->GetStaggerSeconds();
 		const float Repair = FMath::Max(Twin->GetRepairSeconds(), Other->GetRepairSeconds());
-		State = FText::Format(INVTEXT("+  {0}/3      X  {1}/3"), Gun->GetBarrierHits(), Runner->GetBarrierHits());
+		const auto* Guarded = Gun->HasTwinGuard() ? Gun : Runner->HasTwinGuard() ? Runner : nullptr;
+		const auto* Donor = Guarded == Gun ? Runner : Gun;
+		if (Guarded)
+		{
+			ProtectedPips = Guarded->GetBarrierHits();
+			ProtectedTint = Guarded->IsRunner() ? RLHud::Cyan : RLHud::Amber;
+		}
+		const auto Pips = [Guarded](const ARLCrossReturnBoss* Unit)
+		{
+			if (Guarded != Unit) { return FText::Format(INVTEXT("{0}/3"), Unit->GetBarrierHits()); }
+			return FText::Format(LOCTEXT("TwinLock","{0}/3 [LOCK]"), Unit->GetBarrierHits());
+		};
+		State = FText::Format(INVTEXT("+  {0}      X  {1}"), Pips(Gun), Pips(Runner));
 		if (Twin->GetRecoverySeconds() > 0.f) { Action = Recovery; }
 		else if (Repair > 0.f)
 		{
-			Action = FText::Format(LOCTEXT("TwinRepair","Bat {0} to reverse the link  /  {1} s"),
-				Gun->GetBarrierHits() ? INVTEXT("X") : INVTEXT("+"), FText::AsNumber(FMath::CeilToInt(Repair*10.f)/10.f));
+			const FText Time = FText::AsNumber(FMath::CeilToInt(Repair*10.f)/10.f);
+			if (Runner->IsCoveringRunner()) { Action = FText::Format(LOCTEXT("TwinCover","Cover fire on X  /  {0} s"), Time); }
+			else if (Runner->IsRescueDash()) { Action = FText::Format(LOCTEXT("TwinRescue","Lure X into +  /  {0} s"), Time); }
+			else if (!(Gun->GetBarrierHits() ? Runner : Gun)->CanBackflow())
+			{
+				Action = FText::Format(LOCTEXT("TwinRefill","Cross-return to restore backflow  /  {0} s"), Time);
+			}
+			else
+			{
+				Action = FText::Format(LOCTEXT("TwinRepair","Bat {0} to reverse the link  /  {1} s"),
+					Gun->GetBarrierHits() ? INVTEXT("X") : INVTEXT("+"), Time);
+			}
+			Tint = RLHud::Danger;
+		}
+		else if (Runner->IsCrossfireWarning())
+		{
+			Action = Runner->IsReverseVolley() ? LOCTEXT("TwinReverseVolley","Crossfire  /  Parry X then +") :
+				LOCTEXT("TwinCrossfire","Crossfire  /  Parry + then X");
 			Tint = RLHud::Danger;
 		}
 		else if (Runner->IsWindingUp())
@@ -161,6 +191,12 @@ void URLBossHealthWidget::UpdateMechanic(ARLEnemyCharacter& Boss, const URLLinea
 				Action = LOCTEXT("TwinDash","Parry + at X or bait X into +");
 				Tint = RLHud::Amber;
 			}
+		}
+		else if (Guarded)
+		{
+			Action = FText::Format(LOCTEXT("TwinGuard","Bat {0} to draw fire  /  Break {1} first"),
+				Guarded->GetProjectileOriginIcon(), Donor->GetProjectileOriginIcon());
+			Tint = Donor->IsRunner() ? RLHud::Cyan : RLHud::Amber;
 		}
 		else { Action = LOCTEXT("TwinBreak","Cross-return shots to break both barriers"); }
 	}
@@ -255,6 +291,32 @@ void URLBossHealthWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	HealthBar->SetPercent(FMath::Clamp(Health->GetCurrentHealth() / FMath::Max(1.0f, Health->GetMaxHealth()), 0.0f, 1.0f));
 	HealthBar->SetFillColorAndOpacity(bAbsorbing ? FLinearColor(0.7f, 0.04f, 1.0f) : FLinearColor(1.0f, 0.12f, 0.04f));
 	Panel->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+int32 URLBossHealthWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip,
+	FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const
+{
+	Layer = Super::NativePaint(Args, Geometry, Clip, Elements, Layer, Style, bParentEnabled);
+	if (!ProtectedPips || !Panel || !Panel->IsVisible() || !Detail) { return Layer; }
+	const FGeometry& Text = Detail->GetCachedGeometry();
+	if (Text.GetLocalSize().Y <= 0.) { return Layer; }
+	// Three cells beside the localized readout. The padlock stays on the last cell to break.
+	const FVector2f Anchor(Geometry.AbsoluteToLocal(Text.LocalToAbsolute(FVector2D(0, Text.GetLocalSize().Y * .5))));
+	const auto Paint = Geometry.ToPaintGeometry();
+	for (int32 I = 0; I < 3; ++I)
+	{
+		const FVector2f Start = Anchor + FVector2f(-59.f + 16.f * I, 2.f);
+		const FLinearColor Fill = I < ProtectedPips ? ProtectedTint : FLinearColor(.06f,.12f,.16f);
+		FSlateDrawElement::MakeLines(Elements, Layer+1, Paint, TArray<FVector2f>{Start, Start + FVector2f(12,0)},
+			ESlateDrawEffect::None, Fill, false, 9.f);
+	}
+	const FVector2f P = Anchor + FVector2f(-53,0);
+	FSlateDrawElement::MakeLines(Elements, Layer+2, Paint, TArray<FVector2f>{P+FVector2f(-4,-2), P+FVector2f(-4,-6),
+		P+FVector2f(-2,-8), P+FVector2f(2,-8), P+FVector2f(4,-6), P+FVector2f(4,-2)},
+		ESlateDrawEffect::None, ProtectedTint, true, 2.f);
+	FSlateDrawElement::MakeLines(Elements, Layer+2, Paint, TArray<FVector2f>{P, P+FVector2f(0,4)},
+		ESlateDrawEffect::None, FLinearColor::Black, false, 2.f);
+	return Layer+2;
 }
 
 #undef LOCTEXT_NAMESPACE

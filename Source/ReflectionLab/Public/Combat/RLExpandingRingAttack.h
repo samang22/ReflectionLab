@@ -24,6 +24,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ring Attack")
 	bool StartAttack();
 	bool StartAttackAtSpeed(float SpeedMultiplier);
+	bool StartRescuePulse();
 	void ShowWarning(float Progress, bool bRally = false);
 	bool StartRallyPulse(float Distance, bool bPink = false);
 	void ActivateFromPool(const FTransform& Transform, AActor* NewOwner, APawn* NewInstigator,
@@ -56,7 +57,7 @@ private:
 	static bool IntersectsSweptRing(const FVector2D& Start, const FVector2D& End,
 		float PreviousRadius, float NextRadius, float Padding);
 	bool IsCombatActive() const;
-	bool StartConfigured(float SpeedMultiplier, float RallyDistance, bool bPink = false);
+	bool StartConfigured(float SpeedMultiplier, float RallyDistance, bool bPink = false, bool bInResolveOnDodge = false);
 	void PrepareVisual();
 	void UpdateVisual();
 	void CheckPlayerHit(float PreviousRadius);
@@ -72,6 +73,7 @@ private:
 	bool bActive = false;
 	bool bPlayerHit = false;
 	bool bPlayerDodged = false;
+	bool bResolveOnDodge = false;
 	FVector PreviousPlayerLocation = FVector::ZeroVector;
 	TWeakObjectPtr<ARLPlayerCharacter> TrackedPlayer;
 	bool bRadialSurface = false;

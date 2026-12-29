@@ -2702,25 +2702,74 @@ msgid "{0} s"
 msgstr "{0} s"
 
 #. Key:	TwinRepair
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(150)
-#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(150)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(169)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(169)
 msgctxt "RLBossHUD,TwinRepair"
 msgid "Bat {0} to reverse the link  /  {1} s"
 msgstr "Bat {0} to reverse the link  /  {1} s"
 
 #. Key:	TwinDash
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(156)
-#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(156)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(191)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(191)
 msgctxt "RLBossHUD,TwinDash"
 msgid "Parry + at X or bait X into +"
 msgstr "Parry + at X or bait X into +"
 
 #. Key:	TwinBreak
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(159)
-#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(159)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(201)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(201)
 msgctxt "RLBossHUD,TwinBreak"
 msgid "Cross-return shots to break both barriers"
 msgstr "Cross-return shots to break both barriers"
+
+#. Key:	TwinRefill
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(165)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(165)
+msgctxt "RLBossHUD,TwinRefill"
+msgid "Cross-return to restore backflow  /  {0} s"
+msgstr "Cross-return to restore backflow  /  {0} s"
+
+#. Key:	TwinReverseVolley
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(176)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(176)
+msgctxt "RLBossHUD,TwinReverseVolley"
+msgid "Crossfire  /  Parry X then +"
+msgstr "Crossfire  /  Parry X then +"
+
+#. Key:	TwinLock
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(154)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(154)
+msgctxt "RLBossHUD,TwinLock"
+msgid "{0}/3 [LOCK]"
+msgstr "{0}/3 [LOCK]"
+
+#. Key:	TwinCover
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(161)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(161)
+msgctxt "RLBossHUD,TwinCover"
+msgid "Cover fire on X  /  {0} s"
+msgstr "Cover fire on X  /  {0} s"
+
+#. Key:	TwinRescue
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(162)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(162)
+msgctxt "RLBossHUD,TwinRescue"
+msgid "Lure X into +  /  {0} s"
+msgstr "Lure X into +  /  {0} s"
+
+#. Key:	TwinCrossfire
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(177)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(177)
+msgctxt "RLBossHUD,TwinCrossfire"
+msgid "Crossfire  /  Parry + then X"
+msgstr "Crossfire  /  Parry + then X"
+
+#. Key:	TwinGuard
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(197)
+#: Source/ReflectionLab/Private/UI/RLBossHealthWidget.cpp(197)
+msgctxt "RLBossHUD,TwinGuard"
+msgid "Bat {0} to draw fire  /  Break {1} first"
+msgstr "Bat {0} to draw fire  /  Break {1} first"
 
 #. Key:	DA_Reward_ExplosiveReturn.title
 #. SourceLocation:	LocalizationSource/ReflectionLabContent.csv

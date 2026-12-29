@@ -23,7 +23,7 @@ public:
 	void Initialize(USkeletalMeshComponent* InMesh, UDecalComponent* InDecal, TSubclassOf<ARLProjectile> InProjectileClass);
 	void InitializeShieldCharge(UDecalComponent* InDecal);
 	void InitializeTwinCharge(UDecalComponent* InDecal, UStaticMesh* Shape, UMaterialInterface* GuideMaterial);
-	bool StartTwinCharge(double ShotPath = 0.);
+	bool StartTwinCharge(double ShotPath = 0., bool bRescue = false);
 	float GetWarningDuration() const;
 	bool StartShieldCharge();
 	FSimpleDelegate OnChargerStagger;

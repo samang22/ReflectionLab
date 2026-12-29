@@ -3,6 +3,7 @@
 #include "Components/DecalComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Data/RLBossChargeDataAsset.h"
+#include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/Components/RLBossChargeComponent.h"
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
@@ -11,6 +12,7 @@
 #include "Enemies/Components/RLExplosiveBossPresentationComponent.h"
 #include "Enemies/Components/RLTwinReactorComponent.h"
 #include "EngineUtils.h"
+#include "Framework/RLPlaytest.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -98,10 +100,15 @@ FText ARLCrossReturnBoss::GetProjectileOriginIcon() const
 void ARLCrossReturnBoss::RestoreBarrier()
 {
 	BarrierHits = MaxHits;
+	bBackflowSpent = false;
+	FlankLeft = 0.f;
+	FlankCooldown = .55f;
 	RepairLeft = RecoveryLeft = InterruptedLeft = BackflowLeft = 0.f;
 	VolleyLeft = 0;
 	ShotDelay = bPrimaryTwin ? 1.5f : .65f;
 	ComboDelay = 3.8f;
+	// Reserve the last phase opening before the default .65 s artillery burst.
+	CrossfireDelay = .5f;
 	FLinearColor Color;
 	GetProjectileOriginTint(Color);
 	ShieldComponent->SetPersonalColor(Color);
@@ -121,15 +128,20 @@ void ARLCrossReturnBoss::HideTransfer()
 	for (const auto& Segment : TransferSegments) { Segment->SetVisibility(false); }
 }
 
-// The primary owns one reusable strand. Chevrons travel below projectile height.
-void ARLCrossReturnBoss::UpdateTransfer(const ARLCrossReturnBoss& Receiver)
+// Both transfer modes share one set of chevrons below projectile height.
+void ARLCrossReturnBoss::UpdateTransfer(const ARLCrossReturnBoss& Receiver, bool bGuard)
 {
 	const auto* Donor = Receiver.GetLinkedTwin();
 	const bool bReverse = Receiver.BackflowLeft > 0.f;
-	if (!Donor || (!bReverse && (!Donor->BarrierHits || Receiver.RepairLeft <= 0.f)))
+	if (!Donor || (!bGuard && !bReverse && (!Donor->BarrierHits || Receiver.RepairLeft <= 0.f)))
 	{
 		HideTransfer();
 		return;
+	}
+	if (bGuardLink != bGuard)
+	{
+		HideTransfer();
+		bGuardLink = bGuard;
 	}
 	constexpr int32 Arrows = 3;
 	if (TransferSegments.IsEmpty())
@@ -137,16 +149,7 @@ void ARLCrossReturnBoss::UpdateTransfer(const ARLCrossReturnBoss& Receiver)
 		if (!ShieldVisual->GetStaticMesh() || !DeathEffectShardMaterial) { return; }
 		for (int32 I = 0; I < 1 + 2 * Arrows; ++I)
 		{
-			auto* Segment = NewObject<UStaticMeshComponent>(this);
-			Segment->SetStaticMesh(ShieldVisual->GetStaticMesh());
-			Segment->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Segment->SetGenerateOverlapEvents(false);
-			Segment->SetCanEverAffectNavigation(false);
-			Segment->SetCastShadow(false);
-			Segment->SetReceivesDecals(false);
-			Segment->SetVisibility(false);
-			Segment->RegisterComponent();
-			TransferSegments.Add(Segment);
+			TransferSegments.Add(MakeGuide());
 		}
 	}
 	if (!TransferSegments[0]->IsVisible())
@@ -182,23 +185,27 @@ void ARLCrossReturnBoss::UpdateTransfer(const ARLCrossReturnBoss& Receiver)
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Forward);
 	const double Length = FVector::Dist2D(Start, End);
 	const double Arm = FMath::Min(42., Length * .085);
-	Place(0, Start, End, bReverse ? 18. : 9.);
-	const double Progress = bReverse ? 1. - Receiver.BackflowLeft / .24f : (RepairDuration - Receiver.RepairLeft) * .85;
+	const FVector Gap = bGuard ? Side * (IsCrossfireWarning() ? 28. : 14.) : FVector::ZeroVector;
+	Place(0, Start + Gap, End + Gap, bReverse || GuardFlash > 0.f ? 18. : IsCrossfireWarning() ? 4. : 9.);
+	const double Progress = bGuard ? GetWorld()->GetTimeSeconds() * .65 :
+		bReverse ? 1. - Receiver.BackflowLeft / .24f : (RepairDuration - Receiver.RepairLeft) * .85;
 	for (int32 I = 0; I < Arrows; ++I)
 	{
 		const double Phase = FMath::Frac(Progress + double(I)/Arrows);
-		const FVector Tip = FMath::Lerp(Start, End, Phase);
+		const FVector Tip = FMath::Lerp(Start, End, Phase) + (IsCrossfireWarning() ? Gap : FVector::ZeroVector);
 		const FVector Tail = Tip - Forward * Arm;
-		Place(1 + I*2, Tail + Side * Arm * .68, Tip, 14.);
-		Place(2 + I*2, Tail - Side * Arm * .68, Tip, 14.);
+		const double Thickness = IsCrossfireWarning() ? 6. : 14.;
+		Place(1 + I*2, Tail + Side * Arm * .68, Tip, Thickness);
+		Place(2 + I*2, Tail - Side * Arm * .68, Tip, Thickness);
 	}
 }
 
 void ARLCrossReturnBoss::UpdateTwins(float Dt, URLProjectileDefinitionDataAsset* Shot)
 {
 	auto* Gun = GetLinkedTwin();
-	if (!Gun) { HideTransfer(); return; }
+	if (!Gun) { HideTransfer(); HideTwinGuides(); return; }
 	if (!bPrimaryTwin || Gun->IsSpawning() || Dt <= 0.f) { return; }
+	TwinShot = Shot;
 	for (auto* Unit : {this, Gun})
 	{
 		if (Unit->BackflowLeft <= 0.f) { continue; }
@@ -221,6 +228,7 @@ void ARLCrossReturnBoss::UpdateTwins(float Dt, URLProjectileDefinitionDataAsset*
 			if (RecoveryLeft <= 0.f) { Unit->RestoreBarrier(); }
 			else { Unit->ShieldComponent->ShowFormingShield(1.f - RecoveryLeft / .8f); }
 		}
+		if (RecoveryLeft <= 0.f) { UpdateTwinGuides(*Gun); }
 		return;
 	}
 	auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -237,18 +245,26 @@ void ARLCrossReturnBoss::UpdateTwins(float Dt, URLProjectileDefinitionDataAsset*
 		if (Unit->RepairLeft > 0.f && (Unit->RepairLeft -= Dt) <= 0.f)
 		{
 			HideTransfer();
+			ClearPatterns();
 			Unit->RestoreBarrier();
 			ComboDelay = 2.f;
 		}
 	}
-	const FVector ToPlayer = Player->GetActorLocation() - GetActorLocation();
-	const double Range = ToPlayer.Size2D();
+	const double Range = FVector::Dist2D(Player->GetActorLocation(), GetActorLocation());
 	const bool bPaired = BarrierHits && Gun->BarrierHits;
 	if (!bPaired) { UpdateTransfer(BarrierHits ? *Gun : *this); }
-	if (bPaired && InterruptedLeft <= 0.f && Dash && !Dash->IsActive())
+	GuardFlash = FMath::Max(0.f, GuardFlash - Dt);
+	UnlockFlash = FMath::Max(0.f, UnlockFlash - Dt);
+	if (bRescueDash && !IsRescueDash()) { bRescueDash = false; }
+	UpdateRescue(Dt, *Gun, Shot);
+	const bool bCoordinating = UpdateCrossfire(Dt, *Gun, *Player, Shot);
+	UpdateTwinGuides(*Gun);
+	if (bCoordinating) { return; }
+	if (bPaired && InterruptedLeft <= 0.f && Dash && !Dash->IsActive() && !AttackComponent->IsBatCounterPending())
 	{
 		const double GunRange = FVector::Dist2D(Gun->GetActorLocation(), Player->GetActorLocation());
-		if ((ComboDelay -= Dt) <= 0.f && Gun->InterruptedLeft <= 0.f && !Gun->VolleyLeft && Range > 210.)
+		if ((ComboDelay -= Dt) <= 0.f && Gun->InterruptedLeft <= 0.f && !Gun->VolleyLeft &&
+			!Gun->AttackComponent->IsBatCounterPending() && Range > 210.)
 		{
 			if (Dash->StartTwinCharge(GunRange + Range))
 			{
@@ -259,15 +275,15 @@ void ARLCrossReturnBoss::UpdateTwins(float Dt, URLProjectileDefinitionDataAsset*
 		}
 		if (!Dash->IsActive())
 		{
-			const FVector Start = GetActorLocation();
-			AddActorWorldOffset(ToPlayer.GetSafeNormal2D() * FMath::Clamp((Range - 455.) * 2., -335., 335.) * Dt, true);
-			GetCharacterMovement()->Velocity = (GetActorLocation() - Start) / Dt;
+			UpdateFlank(Dt, *Gun, Player->GetActorLocation());
 		}
 	}
 	for (auto* Unit : {this, Gun})
 	{
 		Unit->RoleIcon->SetWorldLocation(Unit->GetActorLocation() + FVector(0,0,80) + Unit->RoleIcon->GetUpVector()*120.);
-		if (Unit->InterruptedLeft > 0.f || Unit->ShotDelay > 0.f || (Unit->Dash && Unit->Dash->IsActive())) { continue; }
+		if (Unit->AttackComponent->IsBatCounterPending()) { Unit->ShotDelay = 1.f; continue; }
+		if ((Unit == Gun && (CoverVolleys || RescueRounds)) || Unit->InterruptedLeft > 0.f || Unit->ShotDelay > 0.f ||
+			(Unit->Dash && Unit->Dash->IsActive())) { continue; }
 		bool bFired = false;
 		if (!Unit->BarrierHits)
 		{
@@ -297,7 +313,24 @@ bool ARLCrossReturnBoss::TryHandleReflectedProjectile(ARLProjectile& Projectile)
 		!Projectile.IsGuardProjectile() && !Projectile.IsExplosive() &&
 		!Projectile.GetSpecialComponent()->ExplodesOnEnemyImpact() && Projectile.GetDamageAmount() > 0.f)
 	{
-		HitBarrier(Projectile.GetVelocity(), IsWindingUp() ? 2 : 1);
+		auto* Primary = bPrimaryTwin ? this : Partner;
+		const uint32 Volley = Projectile.GetPairedVolley();
+		uint8 Bit = 0;
+		if (Volley && Primary->ReturnWindow > 0.f)
+		{
+			if (Volley == Primary->CrossfireId) { Bit = bPrimaryTwin ? 1 : 2; }
+			else if (Primary->bSecondVolley && Volley == Primary->CrossfireId + 1) { Bit = bPrimaryTwin ? 4 : 8; }
+		}
+		if (!(Primary->CrossfireReturns & Bit) && Projectile.TrySpendTwinHit())
+		{
+			if (Partner->RepairLeft > 0.f && Partner->bBackflowSpent)
+			{
+				Partner->bBackflowSpent = false;
+				FRLPlaytest::Event(this, TEXT("twin_reverse_ready"));
+			}
+			HitBarrier(Projectile.GetVelocity(), IsWindingUp() ? 2 : 1);
+			if (Bit) { Primary->AcceptCrossfireReturn(Bit); }
+		}
 	}
 	Projectile.ReturnToPool();
 	return true;
@@ -308,8 +341,11 @@ void ARLCrossReturnBoss::OnPartnerImpact()
 	auto* Gun = GetLinkedTwin();
 	if (!Gun) { return; }
 	const FVector Impact = (Gun->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-	HitBarrier(-Impact, 1, 1.1f);
-	Gun->HitBarrier(Impact, 1, 1.1f);
+	const bool bRescueImpact = bRescueDash && Gun->RepairLeft > 0.f;
+	bRescueDash = false;
+	HitBarrier(-Impact, bRescueImpact ? 2 : 1, 1.1f);
+	if (!bRescueImpact) { Gun->HitBarrier(Impact, 1, 1.1f); }
+	else { FRLPlaytest::Event(this, TEXT("twin_rescue_crash")); }
 }
 
 bool ARLCrossReturnBoss::TryBatBackflow()
@@ -318,8 +354,15 @@ bool ARLCrossReturnBoss::TryBatBackflow()
 	if (!Donor || !Donor->BarrierHits || RepairLeft <= 0.f || BarrierHits || IsSpawning()) { return false; }
 	// Renew the melee opening on each hit without extending the barrier repair timer.
 	InterruptTwinAttack(TwinHitStun);
+	if (bBackflowSpent)
+	{
+		Reactor->OnImpact();
+		return true;
+	}
+	bBackflowSpent = true;
+	FRLPlaytest::Event(this, TEXT("twin_reverse"));
 	BackflowLeft = .24f;
-	Donor->HitBarrier((Donor->GetActorLocation() - GetActorLocation()).GetSafeNormal2D());
+	Donor->HitBarrier((Donor->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), 1, TwinHitStun, true);
 	auto* Primary = bPrimaryTwin ? this : Donor;
 	Primary->UpdateTransfer(*this);
 	return true;
@@ -336,26 +379,49 @@ void ARLCrossReturnBoss::InterruptTwinAttack(float StunSeconds)
 	ShotDelay = FMath::Max(ShotDelay, bInterrupt ? 1.f : InterruptedLeft + .2f);
 }
 
-void ARLCrossReturnBoss::HitBarrier(const FVector& Incoming, int32 Hits, float StunSeconds)
+void ARLCrossReturnBoss::HitBarrier(const FVector& Incoming, int32 Hits, float StunSeconds, bool bBackflow)
 {
 	auto* Partner = GetLinkedTwin();
 	if (!Partner || StaggerLeft > 0.f || RecoveryLeft > 0.f) { return; }
-	InterruptTwinAttack(StunSeconds);
+	auto* Primary = bPrimaryTwin ? this : Partner;
+	const bool bGuarded = HasTwinGuard();
+	const bool bUnlock = Partner->HasTwinGuard();
+	// A reverse pulse cannot cancel the rescue rush. A genuine cross-return can.
+	if (!(bBackflow && IsRescueDash() && BarrierHits > Hits)) { InterruptTwinAttack(StunSeconds); }
 	FeedbackComponent->PlayHitSound();
 	Reactor->OnImpact();
 	RoleIcon->SetTextRenderColor(FColor::White);
 	if (!BarrierHits) { return; }
-	BarrierHits = FMath::Max(0, BarrierHits - Hits);
+	if (bGuarded && Hits >= BarrierHits)
+	{
+		Primary->GuardFlash = .28f;
+		Partner->Reactor->OnDischarge();
+		FRLPlaytest::Event(this, TEXT("twin_guard_block"));
+	}
+	BarrierHits = FMath::Max(bGuarded ? 1 : 0, BarrierHits - Hits);
 	if (BarrierHits) { return; }
 	ShieldComponent->BreakBarrier(Incoming);
 	ShotDelay = FMath::Max(.7f, InterruptedLeft);
 	RepairLeft = RepairDuration;
-	auto* Primary = bPrimaryTwin ? this : Partner;
+	bBackflowSpent = false;
 	if (Partner->BarrierHits)
 	{
+		FRLPlaytest::Event(this, bPrimaryTwin ? TEXT("twin_first_runner") : TEXT("twin_first_gun"));
+		if (bUnlock)
+		{
+			Primary->UnlockFlash = .32f;
+			Primary->GuardFlash = 0.f;
+			Partner->Reactor->OnImpact();
+		}
 		Primary->UpdateTransfer(*this);
+		if (AtOrBelow(.75f)) { Primary->StartRescue(*this); }
 		return;
 	}
+	// Only a completed double break changes the memory. A repair does not.
+	bFirstBrokenLastStagger = false;
+	Partner->bFirstBrokenLastStagger = true;
+	FRLPlaytest::Event(this, TEXT("twin_stagger"));
+	Primary->ClearPatterns();
 	Primary->HideTransfer();
 	SetStaggered(true);
 	Partner->SetStaggered(true);
@@ -420,6 +486,10 @@ void ARLCrossReturnBoss::ApplyCombatDamage(float DamageAmount)
 
 void ARLCrossReturnBoss::ResetCombat()
 {
+	ClearPatterns();
+	bFirstBrokenLastStagger = false;
+	TwinShot.Reset();
+	StopFiring();
 	Reactor->Stow();
 	HideTransfer();
 	if (Dash)

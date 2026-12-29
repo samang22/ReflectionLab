@@ -159,10 +159,13 @@ public:
 	void MarkAimedReturn() { ReflectionState.bAimedReturn = true; }
 	bool WasAimedReturn() const { return ReflectionState.bAimedReturn; }
 	bool WasTakenByBossMirror() const { return bTakenByBossMirror; }
-	void CopyLaunchOrigin(const ARLProjectile& Source);
+	void CopyLaunchOrigin(ARLProjectile& Source);
+	bool TrySpendTwinHit();
 	bool WasLaunchedBy(const AActor* Shooter) const;
 	bool GetLaunchOriginPresentation(FLinearColor& OutTint, FText& OutIcon) const;
 	uint64 GetLaunchSerial() const { return LaunchSerial; }
+	uint32 GetPairedVolley() const { return PairedVolley; }
+	void SetPairedVolley(uint32 Id) { PairedVolley = Id; }
 	bool IsBossRallyShot() const { return bBossRallyShot; }
 	void Overcharge();
 	bool IsEscortCounter() const { return bEscortCounter; }
@@ -258,6 +261,9 @@ private:
 	TWeakObjectPtr<AActor> LaunchOrigin;
 	uint64 LaunchOriginSerial = 0;
 	uint64 LaunchSerial = 0;
+	uint32 PairedVolley = 0;
+	// Shared only by a twin round and its children. The source may return to the pool first.
+	TSharedPtr<bool> TwinHitSpent;
 	TSharedPtr<FFanCounter> FanCounter;
 	bool bOvercharged = false;
 	bool bEscortCounter = false;

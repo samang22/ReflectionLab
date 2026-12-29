@@ -74,7 +74,7 @@ public:
 	float GetDefaultReturnSpeed() const;
 	bool FireFormationShot(const FVector& Target, float Speed);
 	bool FireControlledShot(float SpeedOverride = 0.f, URLProjectileDefinitionDataAsset* Definition = nullptr,
-		float FanDegrees = 0.f);
+		float FanDegrees = 0.f, TOptional<FVector> FixedTarget = {}, int32 FanPairs = 1, uint32 VolleyId = 0);
 	bool IsBatCounterPending() const { return bBatCounterPending; }
 	void SetAimMirror(ARLProjectileMirrorWall* Mirror);
 	void PlayLaunchSound(const URLProjectileDefinitionDataAsset* Definition, const FVector& Location) const;
@@ -112,7 +112,7 @@ private:
 	bool SpawnProjectile(URLProjectileDefinitionDataAsset* ProjectileDefinition,
 		ERLShotPattern ShotPattern = ERLShotPattern::Single,
 		float CrossLateralOffset = 90.0f, float CrossTargetOffset = 110.0f, float SpeedOverride = 0.f, float FanDegrees = 0.f,
-		TOptional<FVector> FixedTarget = {});
+		TOptional<FVector> FixedTarget = {}, int32 FanPairs = 1, uint32 VolleyId = 0);
 
 	UPROPERTY(Transient)
 	TSubclassOf<ARLProjectile> ProjectileClass;

@@ -125,11 +125,12 @@ void URLBossChargeComponent::InitializeTwinCharge(UDecalComponent* InDecal, USta
 	}
 }
 
-bool URLBossChargeComponent::StartTwinCharge(double ShotPath)
+bool URLBossChargeComponent::StartTwinCharge(double ShotPath, bool bRescue)
 {
 	if (!bTwinCharge || !Settings || IsActive()) { return false; }
 	// Both twin encounters own transient settings. Allow for the shot and its return trip.
-	Settings->PreparationDuration = FMath::Max(1.6f, .65f + float(ShotPath) / 1050.f);
+	// A rescue is already signalled at one pip. Retain the same fixed-direction dodge window.
+	Settings->PreparationDuration = bRescue ? .6f : FMath::Max(1.6f, .65f + float(ShotPath) / 1050.f);
 	if (!StartShieldCharge()) { return false; }
 	CastChecked<ARLEnemyCharacter>(GetOwner())->GetCharacterMovement()->StopMovementImmediately();
 	return true;

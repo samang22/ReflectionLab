@@ -471,7 +471,9 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter*
 	{
 		FHitResult Hit;
 		bool bBlocked = false;
-		if (!IsValid(Enemy) || !Enemy->TryGetBatHit(Player, Hit, bAllowCounter && Enemy != ChamberBoss,
+		if (!IsValid(Enemy)) { continue; }
+		auto* Twin = Cast<ARLCrossReturnBoss>(Enemy);
+		if (!Enemy->TryGetBatHit(Player, Hit, bAllowCounter && (Enemy != ChamberBoss || Twin),
 			bPlayedBlock ? nullptr : &bBlocked)) { continue; }
 		if (bBlocked)
 		{
@@ -487,7 +489,6 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter*
 			continue;
 		}
 		// Consume the opening swing so it cannot also damage the newly staggered twin.
-		auto* Twin = Cast<ARLCrossReturnBoss>(Enemy);
 		const bool bBackflow = Twin && Twin->TryBatBackflow();
 		if (bBackflow || Enemy->TakeBatHit(BatStrikeDamage * RewardComponent->GetBatMultiplier(), &Player) > 0.0f)
 		{

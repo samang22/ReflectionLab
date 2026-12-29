@@ -25,6 +25,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Engine/World.h"
+#include "Enemies/RLCrossReturnBoss.h"
 #include "Framework/GameMode/RLGameModeBase.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "NiagaraComponent.h"
@@ -184,6 +185,8 @@ void ARLProjectile::ActivateProjectile(
 	APawn* NewInstigator)
 {
 	++LaunchSerial;
+	TwinHitSpent.Reset();
+	PairedVolley = 0;
 	OnMirrorSeed.Unbind();
 	FanCounter.Reset();
 	LaunchOrigin = NewOwner;
@@ -567,7 +570,9 @@ void ARLProjectile::DeactivateForPool()
 	OnMirrorSeed.Unbind();
 	FanCounter.Reset();
 	LaunchOrigin.Reset();
+	TwinHitSpent.Reset();
 	LaunchOriginSerial = 0;
+	PairedVolley = 0;
 	bOvercharged = false;
 	bEscortCounter = false;
 	bBossRallyShot = false;
@@ -635,10 +640,24 @@ void ARLProjectile::SetProjectileOwnerAndIgnore(AActor* NewOwner)
 	}
 }
 
-void ARLProjectile::CopyLaunchOrigin(const ARLProjectile& Source)
+void ARLProjectile::CopyLaunchOrigin(ARLProjectile& Source)
 {
 	LaunchOrigin = Source.LaunchOrigin;
 	LaunchOriginSerial = Source.LaunchOriginSerial;
+	PairedVolley = Source.PairedVolley;
+	if (!Source.TwinHitSpent && Cast<ARLCrossReturnBoss>(LaunchOrigin.Get()))
+	{
+		Source.TwinHitSpent = MakeShared<bool>(false);
+	}
+	TwinHitSpent = Source.TwinHitSpent;
+}
+
+bool ARLProjectile::TrySpendTwinHit()
+{
+	if (!TwinHitSpent) { return true; }
+	if (*TwinHitSpent) { return false; }
+	*TwinHitSpent = true;
+	return true;
 }
 
 bool ARLProjectile::WasLaunchedBy(const AActor* Shooter) const
@@ -690,6 +709,8 @@ void ARLProjectile::HoldEscortCounter(ARLEnemyCharacter& Shooter)
 	bEscortCounter = true;
 	bOvercharged = true;
 	LaunchOrigin = &Shooter;
+	TwinHitSpent.Reset();
+	PairedVolley = 0;
 	LaunchOriginSerial = Shooter.GetPoolActivationSerial();
 	FieldResponse->ResetForActivation(GetActorLocation());
 	VisualComponent->ResetRuntimeState();

@@ -1,6 +1,7 @@
 #include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Enemies/Components/RLEnemyKitComponent.h"
 #include "Framework/PlayerController/RLLabTuning.h"
+#include "Framework/RLPlaytest.h"
 
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLRingAttackPoolSubsystem.h"
@@ -20,6 +21,7 @@
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
+#include "Enemies/RLCrossReturnBoss.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Enemies/Components/RLBossAimComponent.h"
 #include "Engine/World.h"
@@ -330,8 +332,10 @@ bool URLEnemyAttackComponent::CanProvokeBatCounter() const
 	if (bTutorialCombatControlled)
 	{
 		const auto* Practice = GetOwner()->FindComponentByClass<URLChamberPracticeComponent>();
-		return Practice && Practice->CanProvokePair() && !bBatCounterPending && bExperimentAttackAllowed &&
-			DefaultProjectileDefinition && DefaultProjectileDefinition->Behavior == ERLProjectileBehavior::Normal &&
+		const auto* Twin = Cast<ARLCrossReturnBoss>(GetOwner());
+		const bool bEligible = Twin ? Twin->CanCounterGuardHit() : (Practice && Practice->CanProvokePair() && bExperimentAttackAllowed);
+		const auto* Definition = Twin ? Twin->GetGuardCounterShot() : DefaultProjectileDefinition.Get();
+		return bEligible && !bBatCounterPending && Definition && Definition->Behavior == ERLProjectileBehavior::Normal &&
 			GetWorld()->GetTimeSeconds() >= NextBatCounterTime;
 	}
 	if (!bBatCounterEnabled || bBatCounterPending || !Cadence.IsFiring() || !bExperimentAttackAllowed ||
@@ -374,10 +378,13 @@ void URLEnemyAttackComponent::ReleaseBatCounter()
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
 	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(0.f);
 	const auto* Practice = Enemy->FindComponentByClass<URLChamberPracticeComponent>();
-	if (Enemy->IsShieldEmitterActive() && !Enemy->IsSpawning() && bExperimentAttackAllowed &&
-		(!bTutorialCombatControlled || (Practice && Practice->CanProvokePair())))
+	const auto* Twin = Cast<ARLCrossReturnBoss>(Enemy);
+	const bool bCanFire = Twin ? Twin->CanCounterGuardHit() :
+		bExperimentAttackAllowed && (!bTutorialCombatControlled || (Practice && Practice->CanProvokePair()));
+	if (Enemy->IsShieldEmitterActive() && !Enemy->IsSpawning() && bCanFire)
 	{
-		SpawnProjectile(DefaultProjectileDefinition.Get(), ERLShotPattern::Single);
+		const bool bFired = SpawnProjectile(Twin ? Twin->GetGuardCounterShot() : DefaultProjectileDefinition.Get(), ERLShotPattern::Single);
+		if (Twin && bFired) { FRLPlaytest::Event(Twin, TEXT("twin_guard_counter")); }
 	}
 	bBatCounterPending = false;
 	if (bTutorialCombatControlled) { Cadence.Stop(GetWorld()); return; }
@@ -727,7 +734,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	URLProjectileDefinitionDataAsset* ProjectileDefinition,
 	ERLShotPattern ShotPattern,
 	float CrossLateralOffset,
-	float CrossTargetOffset, float SpeedOverride, float FanDegrees, TOptional<FVector> FixedTarget)
+	float CrossTargetOffset, float SpeedOverride, float FanDegrees, TOptional<FVector> FixedTarget, int32 FanPairs, uint32 VolleyId)
 {
 	ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	if (!Enemy) { return false; }
@@ -751,12 +758,12 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		{
 			const TWeakObjectPtr<URLProjectileDefinitionDataAsset> Definition = ProjectileDefinition;
 			FSimpleDelegate Shot;
-			Shot.BindWeakLambda(this, [this, Definition, ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride, FanDegrees, FixedTarget]()
+			Shot.BindWeakLambda(this, [this, Definition, ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride, FanDegrees, FixedTarget, FanPairs, VolleyId]()
 			{
 				const auto* OwnerEnemy = Cast<ARLEnemyCharacter>(GetOwner());
 				if (!Definition.IsValid() || !OwnerEnemy || !OwnerEnemy->IsPoolActive() || OwnerEnemy->IsSpawning()) { return; }
 				TGuardValue<bool> AlignedGuard(bExecutingAlignedShot, true);
-				SpawnProjectile(Definition.Get(), ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride, FanDegrees, FixedTarget);
+				SpawnProjectile(Definition.Get(), ShotPattern, CrossLateralOffset, CrossTargetOffset, SpeedOverride, FanDegrees, FixedTarget, FanPairs, VolleyId);
 			});
 			return Aim->RequestShot(MoveTemp(Shot));
 		}
@@ -796,7 +803,9 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		ShotTransform.SetRotation(Enemy->GetActorQuat());
 		ShotPattern = ERLShotPattern::Single;
 	}
-	if (bBatCounterPending)
+	// A scheduled crossfire shot can leave while the independent bat counter is winding up.
+	const bool bCounterShot = bBatCounterPending && !VolleyId;
+	if (bCounterShot)
 	{
 		// At contact range a barrel can extend past the player. Start at the shooter's center.
 		const FVector Origin = Enemy->GetActorLocation();
@@ -806,7 +815,7 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		ShotTransform = FTransform(Direction.Rotation(), Origin);
 		const float Travel = Offset.Size2D() - TargetPawn->GetSimpleCollisionRadius() - 16.f;
 		SpeedOverride = FMath::Clamp(Travel / .2f, 100.f, 900.f);
-		// Only the linked R04 pair can provoke a counter during controlled combat.
+		// Leave a close-range parry window for either linked pair.
 		if (bTutorialCombatControlled) { SpeedOverride *= .9f; }
 	}
 	const FRotator SpawnRotation = ShotTransform.Rotator();
@@ -817,14 +826,15 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 		Enemy,
 		PoolSubsystem,
 		ProjectileDefinition,
-		SpeedOverride, TargetPawn](const FTransform& SpawnTransform)
+		SpeedOverride, TargetPawn, VolleyId, bCounterShot](const FTransform& SpawnTransform)
 	{
 		ARLProjectile* Projectile = PoolSubsystem->AcquireProjectile(
 			ProjectileClass, SpawnTransform, Enemy, Enemy);
 		if (Projectile)
 		{
 			Projectile->InitializeFromDefinition(ProjectileDefinition, TargetPawn);
-			if (bBatCounterPending)
+			Projectile->SetPairedVolley(VolleyId);
+			if (bCounterShot)
 			{
 				BatCounterShot = Projectile;
 				BatCounterSerial = Projectile->GetLaunchSerial();
@@ -874,9 +884,12 @@ bool URLEnemyAttackComponent::SpawnProjectile(
 	const bool bSpawned = SpawnConfiguredProjectile(ShotTransform);
 	if (bSpawned && FanDegrees > 0.f)
 	{
-		for (const float Side : {-1.f, 1.f})
+		for (int32 Pair = 1; Pair <= FanPairs; ++Pair)
 		{
-			SpawnConfiguredProjectile(FTransform(SpawnRotation + FRotator(0, Side * FanDegrees, 0), ShotTransform.GetLocation()));
+			for (const float Side : {-1.f, 1.f})
+			{
+				SpawnConfiguredProjectile(FTransform(SpawnRotation + FRotator(0, Side * Pair * FanDegrees, 0), ShotTransform.GetLocation()));
+			}
 		}
 	}
 	if (bSpawned)
@@ -934,11 +947,13 @@ bool URLEnemyAttackComponent::FireFormationShot(const FVector& Target, float Spe
 		SpawnProjectile(DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, Speed, 0.f, Target);
 }
 
-bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride, URLProjectileDefinitionDataAsset* Definition, float FanDegrees)
+bool URLEnemyAttackComponent::FireControlledShot(float SpeedOverride, URLProjectileDefinitionDataAsset* Definition,
+	float FanDegrees, TOptional<FVector> FixedTarget, int32 FanPairs, uint32 VolleyId)
 {
 	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
 	return Enemy && Enemy->IsPoolActive() && !Enemy->IsSpawning() && bTutorialCombatControlled &&
-		SpawnProjectile(Definition ? Definition : DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f, SpeedOverride, FanDegrees);
+		SpawnProjectile(Definition ? Definition : DefaultProjectileDefinition.Get(), ERLShotPattern::Single, 0.f, 0.f,
+			SpeedOverride, FanDegrees, FixedTarget, FanPairs, VolleyId);
 }
 
 bool URLEnemyAttackComponent::FireTutorialProjectile(

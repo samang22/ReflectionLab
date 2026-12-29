@@ -118,4 +118,7 @@ pwsh -File Scripts/Tests/ShowPlaytest.ps1 -IncludeDebug
 - R03 rally_rate는 승패가 확정된 랠리 중 승리 비율이다. rally_fail 값은 첫 탄 실패 시 0, 이후 일반전은 반격 단계, 보스는 과부하 카운트다. transfer는 전이 파동, successor는 후계자 생성이다. 전이 후 시간은 첫 파동부터 시도 종료까지다.
 - R01~03 그로기별 피해 합계와 평균을 기록한다. R04~05는 공통 전투 지표 위주다. 피격 원인은 피해 발생 액터 기준이며 같은 종류의 일반탄을 쏘는 여러 패턴은 구분하지 않는다.
 - R04 일반전 `events.csv`에서 `twin_cyan_return`은 포격병에게 돌려보낸 청록탄, `twin_orange_return`은 추격병에게 돌려보낸 주황탄의 적중 건수다. 연결이 끊기거나 두 적이 그로기에 빠진 뒤의 적중은 제외한다. `twin_overload` 한 행은 포격병 단독 폭발 한 번이며 값은 범위 안에서 경직된 지원 사수 수다. 빠른 양쪽 방전은 별도 보상이므로 이 값에 포함하지 않는다.
+- 3라운드(R04) 보스전의 `twin_first_runner`와 `twin_first_gun`은 한쪽 배리어의 첫 파괴를 기록한다. 5초 복구 후 재시도도 포함된다. `twin_guard_block`은 잠금으로 막은 타격, `twin_guard_counter`는 방망이로 유도한 반격 발사, 보스전의 `twin_flank`는 X의 측면 이동 시작이다.
+- `twin_reverse`는 방망이 역류 성공, `twin_reverse_ready`는 교차 적중으로 역류 재충전, `twin_stagger`는 동시 그로기다. `twin_cover`는 X 구출 개시, `twin_cover_burst`는 엄호 일제 사격 한 번, `twin_rescue_ring`은 고리 방출이다. `twin_rescue_dash`, `twin_rescue_round`, `twin_rescue_crash`는 각각 + 구출 돌진 준비, 주황탄 한 발, 파트너와의 충돌이다.
+- `twin_crossfire`는 최종 교차 사격 준비, `twin_volley_forward`와 `twin_volley_reverse`는 각각 + X, X + 도착 순서의 사격 개시다. `twin_crossfire_return`은 교차 적중 한 발, `twin_crossfire_four`는 네 발 모두 성공, `twin_crossfire_followup`은 실패로 발사된 보복탄 한 발이다.
 - 2·3웨이브에서 `twin_barrage` 값은 청록탄 발사부터 집중 사격까지 잡은 대기 시간(초)이다. `twin_flank`는 측면 이동 시작, `twin_wing_fire` 값은 퇴로 사격 때 실제 발사한 호위 사수 수다. 사격이 취소되거나 합류한 사수가 없으면 퇴로 사격 이벤트가 없다.

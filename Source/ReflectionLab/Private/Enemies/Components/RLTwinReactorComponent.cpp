@@ -146,18 +146,27 @@ void URLTwinReactorComponent::UpdateRig(float Dt)
 
 	Age += Dt;
 	const bool bBoost = Unit.IsRunner() && Unit.Dash && Unit.Dash->IsCharging();
+	const bool bPrimed = Unit.IsRescuePrimed();
 	const bool bPrepare = Unit.IsWindingUp();
 	const bool bLocked = bPrepare && Unit.Dash->IsDirectionLocked();
 	const float Speed = Unit.GetVelocity().Size2D();
 	Stride = FMath::FInterpTo(Stride, FMath::Min(float(Speed / 270.f), 1.f), Dt, 14.f);
 	Step += Dt * FMath::Min(24.f, Speed * .043f);
-	Fold = FMath::FInterpConstantTo(Fold, (bBoost || bLocked) ? 1.f : bPrepare ? .68f : 0.f, Dt, 4.8f);
+	Fold = FMath::FInterpConstantTo(Fold, (bBoost || bLocked) ? 1.f : bPrepare ? .68f : bPrimed && Unit.IsRunner() ? .46f : 0.f, Dt, 4.8f);
 	Open = FMath::FInterpConstantTo(Open, Unit.StaggerLeft > 0.f ? 1.f : Unit.RepairLeft > 0.f ? .4f : 0.f, Dt, 4.f);
 	float Charge = 0.f;
 	if (Unit.InterruptedLeft <= 0.f && Open <= .5f && Unit.RecoveryLeft <= 0.f && Spawn >= 1.f)
 	{
 		const float Window = Unit.VolleyLeft ? .21f : .54f;
 		Charge = bBoost ? 1.35f : bPrepare ? Fold : FMath::Clamp(1.f - Unit.ShotDelay / Window, 0.f, 1.f);
+	}
+	if (bPrimed) { Charge = FMath::Max(Charge, .77f + .17f * FMath::Sin(Age * 12.f)); }
+	const auto* Runner = Unit.IsRunner() ? &Unit : Other;
+	if (Runner->CrossfireWarning > 0.f)
+	{
+		const float Alpha = 1.f - Runner->CrossfireWarning / (Runner->bSecondVolley ? .65f : 1.f);
+		const bool bFirst = Unit.IsRunner() == Runner->bSecondVolley;
+		Charge = FMath::Clamp(Alpha * 1.35f + (bFirst ? .32f : -.26f), 0.f, 1.f);
 	}
 	// Both ends sample the receiver's clock, including a bat-induced reverse pulse.
 	const bool bReceiver = Unit.BackflowLeft > 0.f || Unit.RepairLeft > 0.f;
@@ -262,13 +271,15 @@ void URLTwinReactorComponent::Pose(bool bRunner, float Spawn, float Charge, floa
 		Parts[Coupler]->SetRelativeTransform(FTransform(FRotator(0,180,0),FVector(-49,0,53.-102.*Spawn),FVector(Size,Size,1)));
 	}
 	if (Lights.Num() != Count) { return; }
+	const auto* Partner = CastChecked<ARLCrossReturnBoss>(GetOwner())->GetLinkedTwin();
+	const bool bGuardSource = Partner && Partner->HasTwinGuard();
 	const float Pulse = Direction == 0.f ? 0.f : .5f+.5f*FMath::Cos(UE_TWO_PI*(3.f*Transfer+(Direction>0.f ? .5f : 0.f)));
 	for (int32 I=0; I<Count; ++I)
 	{
 		auto* Light = Lights[I].Get();
 		if (!Light) { continue; }
 		float Glow = (1.8f+2.f*Charge+6.f*Pulse+8.f*Kick)*(1.f-.79f*Down)+12.f*Flash;
-		if (I == Badge) { Glow = 1.6f + 1.4f*Pulse + 3.f*Flash; }
+		if (I == Badge) { Glow = bGuardSource ? 5.f + 1.5f*FMath::Sin(Age*7.f) : 1.6f + 1.4f*Pulse + 3.f*Flash; }
 		if (I == Coupler) { Glow = 5.f; }
 		if (I>=Cell && I<Coupler)
 		{

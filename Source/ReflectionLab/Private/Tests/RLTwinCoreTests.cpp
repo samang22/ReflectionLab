@@ -7,6 +7,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemies/Components/RLTwinReactorComponent.h"
 #include "Combat/RLProjectile.h"
+#include "Combat/RLExpandingRingAttack.h"
+#include "Combat/RLRingAttackPoolSubsystem.h"
+#include "Player/Components/RLHitRecoveryComponent.h"
 #include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
@@ -16,6 +19,7 @@
 #include "Enemies/RLCrossReturnBoss.h"
 #include "Enemies/RLEnemyPoolSubsystem.h"
 #include "Enemies/Components/RLBossChargeComponent.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -60,6 +64,31 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	Controller->Possess(Player);
+	auto* Rings = World->GetSubsystem<URLRingAttackPoolSubsystem>();
+	if (!TestNotNull(TEXT("Ring pool"), Rings)) { return false; }
+	auto* RingData = NewObject<URLRingAttackDataAsset>();
+	RingData->Settings.StartRadius = 100.f;
+	// Stay in the band after ending a roll. Only the rescue ring consumes the dodge.
+	for (const bool bRescue : { true, false })
+	{
+		const FTransform Center(Player->GetActorLocation() - FVector(100,0,0));
+		auto* Ring = Rings->AcquireRing(Center, nullptr, nullptr, RingData, false);
+		if (!TestNotNull(TEXT("Pooled ring"), Ring)) { return false; }
+		Player->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		Player->GetDodgeRollComponent()->ResetCooldown();
+		Player->StartRoll(FVector::RightVector);
+		TestTrue(TEXT("Roll on contact"), Player->IsRolling());
+		const float Health = Player->GetCurrentHealth();
+		TestTrue(TEXT("Ring starts"), bRescue ? Ring->StartRescuePulse() : Ring->StartAttack());
+		TestEqual(TEXT("Safe during roll"), Player->GetCurrentHealth(), Health);
+		Player->GetDodgeRollComponent()->StopRoll();
+		Ring->Tick(.01f);
+		TestEqual(TEXT("Only a rescue dodge prevents repeat contact"), Player->GetCurrentHealth() == Health, bRescue);
+		Ring->ReturnToPool();
+	}
+	Player->GetDodgeRollComponent()->ResetCooldown();
+	Player->FindComponentByClass<URLHitRecoveryComponent>()->EndRecovery();
+	Player->GetHealthComponent()->InitializeHealth(Player->GetMaxHealth());
 	Player->GetCharacterMovement()->DisableMovement();
 	if (!TestEqual(TEXT("The practice encounter can find the possessed player"), UGameplayStatics::GetPlayerPawn(World, 0),
 		static_cast<APawn*>(Player))) { return false; }
@@ -277,7 +306,14 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	Runner->UpdateTwins(.38f, NormalDefinition);
 	TestTrue(TEXT("Second swing refreshes stun on the struck twin"), Runner->InterruptedLeft > 0.f);
 	TestTrue(TEXT("Volley still delayed after original stun expired"), Runner->ShotDelay > 0.f && Runner->ShotDelay < .3f);
-	TestTrue(TEXT("Third bat strike"), Swing());
+	TestTrue(TEXT("Third strike retains melee feedback"), Swing());
+	TestEqual(TEXT("Bat spam only reverses once"), Gun->GetBarrierHits(), 2);
+	TestFalse(TEXT("Spent pulse stays spent"), Runner->CanBackflow());
+	ReturnShot(Gun,Gun);
+	TestFalse(TEXT("Self return does not refill"), Runner->CanBackflow());
+	ReturnShot(Runner,Gun);
+	TestTrue(TEXT("Cross-return recharges the exposed twin"), Runner->CanBackflow());
+	TestTrue(TEXT("Fresh pulse from the next swing"), Swing());
 	TestEqual(TEXT("Backflow opens both"), Gun->GetStaggerSeconds(), 7.f);
 	const double BeforeStagger = Runner->Reactor->Parts[0]->GetRelativeLocation().Z;
 	Runner->Reactor->UpdateRig(.3f);
@@ -310,7 +346,15 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Shared cap"), Gun->HealthComponent->GetCurrentHealth(), 240.f);
 	TestEqual(TEXT("Mirrored health"), Runner->HealthComponent->GetCurrentHealth(), 240.f);
 	TestEqual(TEXT("Cap ends stagger"), Runner->GetStaggerSeconds(), 0.f);
+	Runner->UpdateTwins(.81f, NormalDefinition);
+	Player->SetActorLocation(Gun->GetActorLocation() + FVector(0,180,0));
+	for (int32 I=0; I<3; ++I) { ReturnShot(Gun,Runner); }
+	TestTrue(TEXT("Distant ring starts on its base warning"), FMath::IsNearlyEqual(Runner->RingDelay, .8f));
+	TestTrue(TEXT("Near gun leaves room for the traveling ring"), Runner->SecondFanWait > .85f && Runner->SecondFanWait <= 2.35f);
+	const auto PendingPulse = Runner->RescueRing;
 	Runner->StopTwins();
+	TestFalse(TEXT("Stopping cancels the pending pulse"), PendingPulse.IsValid() && PendingPulse->IsPoolActive());
+	Player->SetActorLocation(FVector(-1100,0,100));
 	EnemyPool->ReleaseEnemy(Gun);
 	EnemyPool->ReleaseEnemy(Runner);
 	Runner = Acquire(500);
@@ -323,12 +367,197 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Fresh attempt"), Runner->GetRecoverySeconds(), 0.f);
 	CheckSize(*Runner);
 	CheckSize(*Gun);
-	for (int32 Cycle=0; Cycle<4; ++Cycle)
+	const auto NextPhase = [&]()
 	{
-		Open();
+		TestEqual(TEXT("Full exposure"), Gun->GetStaggerSeconds(), 7.f);
 		Gun->TakeBatHit(100.f,Player);
-		if (Cycle<3) { Runner->UpdateTwins(.81f,NormalDefinition); }
-	}
+		Runner->UpdateTwins(.81f,NormalDefinition);
+	};
+	Open();
+	NextPhase();
+	TestFalse(TEXT("No lock at three quarters"), Gun->HasTwinGuard());
+	Runner->SetActorLocation(FVector(-500,500,100));
+	Gun->SetActorLocation(FVector(-500,-500,100));
+	Player->SetActorLocation(FVector(-500,0,100));
+	Runner->UpdateTwins(.56f,NormalDefinition);
+	TestTrue(TEXT("Straight line triggers lateral movement"), FMath::Abs(Runner->GetActorLocation().X + 500.) > 50.);
+	const FVector BeforeAim = Runner->GetActorLocation();
+	Runner->ShotDelay = .3f;
+	// Stay inside the runner's aim hold, before the gun's first ordinary shot at 0.65 s.
+	Runner->UpdateTwins(.05f,NormalDefinition);
+	TestTrue(TEXT("Runner plants feet before shooting"), Runner->GetActorLocation().Equals(BeforeAim, .1));
+	auto* Source = FireReflectedFrom(*Gun);
+	auto* Child = FireReflectedFrom(*Gun);
+	if (!Source || !Child) { return false; }
+	Child->CopyLaunchOrigin(*Source);
+	Runner->TryHandleReflectedProjectile(*Source);
+	Runner->TryHandleReflectedProjectile(*Child);
+	TestEqual(TEXT("One ordinary shot and its split cost a single pip"), Runner->GetBarrierHits(), 2);
+	ReturnShot(Gun, Runner);
+	TestTrue(TEXT("One pip primes the gun before the break"), Gun->IsRescuePrimed() && !Runner->IsCoveringRunner());
+	Player->SetActorLocation(Runner->GetActorLocation() + FVector(0,-145,0));
+	ReturnShot(Gun, Runner);
+	TestTrue(TEXT("Gun prepares rescue fan"), Runner->IsCoveringRunner());
+	TestTrue(TEXT("Nearby ring waits for distant gunfire"), Runner->RingDelay > 1.2f && Runner->RingDelay < 1.9f);
+	const float ShotAt = Runner->ShotDelay;
+	TestTrue(TEXT("Local shot follows incoming second fan"), ShotAt > 1.92f);
+	TestTrue(TEXT("First reverse pulse"), Runner->TryBatBackflow());
+	auto CountGunShots = [&]()
+	{
+		int32 Count = 0;
+		for (TActorIterator<ARLProjectile> It(World); It; ++It)
+		{
+			if (It->IsPoolActive() && !It->IsReflected() && It->WasLaunchedBy(Gun)) { ++Count; }
+		}
+		return Count;
+	};
+	Runner->UpdateTwins(.34f,NormalDefinition);
+	TestEqual(TEXT("Cover is telegraphed before firing"), CountGunShots(), 0);
+	Runner->UpdateTwins(.02f,NormalDefinition);
+	TestEqual(TEXT("Backflow did not cancel the first five pellets"), CountGunShots(), 5);
+	Runner->UpdateTwins(.82f,NormalDefinition);
+	TestEqual(TEXT("Gap before second fan"), CountGunShots(), 5);
+	Runner->UpdateTwins(.04f,NormalDefinition);
+	TestEqual(TEXT("Second fan at 1.20"), CountGunShots(), 10);
+	Runner->UpdateTwins(.66f,NormalDefinition);
+	TestEqual(TEXT("Gap before third fan"), CountGunShots(), 10);
+	Runner->UpdateTwins(.04f,NormalDefinition);
+	TestEqual(TEXT("All three fans"), CountGunShots(), 15);
+	TestTrue(TEXT("One active ring survives the melee interrupt"), Runner->RescueRing.IsValid() &&
+		Runner->RescueRing->IsPoolActive() && Runner->RingDelay <= 0.f);
+	TestFalse(TEXT("No extra early runner shot"), RunnerHasShot());
+	Runner->UpdateTwins(FMath::Max(.01f, ShotAt - 1.92f + .02f), NormalDefinition);
+	TestTrue(TEXT("Runner keeps its aimed shot"), RunnerHasShot());
+	const auto RescueRing = Runner->RescueRing;
+	ReturnShot(Runner,Gun);
+	ReturnShot(Runner,Gun);
+	TestEqual(TEXT("Stagger clears cover rounds"), CountGunShots(), 0);
+	TestFalse(TEXT("No ring damage during stagger"), RescueRing.IsValid() && RescueRing->IsPoolActive());
+	NextPhase();
+	TestTrue(TEXT("Last opening target guarded"), Runner->HasTwinGuard() && !Gun->HasTwinGuard());
+	TestTrue(TEXT("Protection link and hexagon"), Runner->TwinGuides.Num() >= 7 && Runner->TwinGuides[6]->IsVisible());
+	for (int32 I = 0; I < 4; ++I) { ReturnShot(Gun,Runner); }
+	TestEqual(TEXT("Repeated hits cannot remove protected pip"), Runner->GetBarrierHits(), 1);
+	TestTrue(TEXT("Blocked hit flashes the protection"), Runner->GuardFlash > 0.f);
+	const auto DrawCounter = [&](ARLCrossReturnBoss* Unit)
+	{
+		Player->SetActorLocationAndRotation(Unit->GetActorLocation() - FVector(180,0,0), FRotator::ZeroRotator);
+		FHitResult Hit;
+		bool bCounter = false;
+		const bool bSwing = Player->GetParryComponent()->TryStrikeNearbyEnemies(*Player, Runner, true, bCounter, Hit);
+		TestTrue(TEXT("Guard hit provokes the protected twin"), bSwing && bCounter);
+		Advance(7);
+		bool bFound = false;
+		for (TActorIterator<ARLProjectile> It(World); It; ++It)
+		{
+			if (It->IsPoolActive() && Unit->AttackComponent->IsBatCounter(**It))
+			{
+				bFound = It->WasLaunchedBy(Unit) && !It->IsReflected() && It->GetVelocity().X < 0.;
+				It->ReturnToPool();
+			}
+		}
+		TestTrue(TEXT("Aimed enemy counter retains its origin"), bFound);
+	};
+	DrawCounter(Runner);
+	for (int32 I = 0; I < 3; ++I) { ReturnShot(Runner,Gun); }
+	TestTrue(TEXT("Gun exposed, rescue dash armed and lock removed"), Runner->IsRescueDash() && !Runner->HasTwinGuard());
+	Runner->UpdateTwins(5.01f,NormalDefinition);
+	TestTrue(TEXT("Repair preserves memory and stops rescue"), Runner->HasTwinGuard() && !Runner->IsRescueDash());
+	Runner->RestoreBarrier();
+	Runner->SetActorLocation(FVector(0,0,100));
+	Gun->SetActorLocation(FVector(-1450,0,100));
+	Player->SetActorLocation(FVector(-500,0,100));
+	for (int32 I = 0; I < 3; ++I) { ReturnShot(Runner,Gun); }
+	TestTrue(TEXT("Reverse pulse leaves rescue running"), Gun->TryBatBackflow() && Runner->IsRescueDash());
+	TestTrue(TEXT("Shorter pursuit keeps the full lock window"), FMath::IsNearlyEqual(Runner->Dash->GetWarningDuration(), 1.5f));
+	Runner->UpdateTwins(.26f,NormalDefinition);
+	Runner->UpdateTwins(.22f,NormalDefinition);
+	Runner->UpdateTwins(.22f,NormalDefinition);
+	TestEqual(TEXT("Exposed gun supplies three charge counters"), CountGunShots(), 3);
+	Advance(15);
+	TestTrue(TEXT("Rescue locked on gun"), Runner->Dash->IsDirectionLocked() && Runner->Dash->IsPartnerInPath());
+	Player->SetActorLocation(FVector(-500,400,100));
+	Advance(36);
+	TestEqual(TEXT("Rescue collision removes both remaining pips"), Runner->GetBarrierHits(), 0);
+	NextPhase();
+	TestTrue(TEXT("Guard swaps to gun at one quarter"), !Runner->HasTwinGuard() && Gun->HasTwinGuard());
+	DrawCounter(Gun);
+	Player->SetActorLocation(FVector(-950,200,100));
+	Runner->SetActorLocation(FVector(-450,200,100));
+	Gun->SetActorLocation(FVector(-1450,200,100));
+	Runner->UpdateTwins(.76f,NormalDefinition);
+	TestTrue(TEXT("Final pair warning"), Runner->IsCrossfireWarning());
+	Runner->UpdateTwins(.99f,NormalDefinition);
+	TestEqual(TEXT("No early pair"), CountGunShots(), 0);
+	Runner->UpdateTwins(.02f,NormalDefinition);
+	TestTrue(TEXT("X is scheduled after + at equal range"), Runner->RunnerFireIn > 0.f);
+	uint32 Volley = Runner->CrossfireId;
+	const auto ReturnVolley = [&](ARLCrossReturnBoss* From, ARLCrossReturnBoss* To)
+	{
+		auto* Shot = FireReflectedFrom(*From);
+		if (!Shot) { AddError(TEXT("No paired projectile")); return; }
+		for (TActorIterator<ARLProjectile> It(World); It; ++It)
+		{
+			if (It->IsPoolActive() && It->WasLaunchedBy(From) && !It->IsReflected() && It->GetPairedVolley() == Volley)
+			{
+				Shot->CopyLaunchOrigin(**It);
+				break;
+			}
+		}
+		TestEqual(TEXT("Reflected split carries the actual pair identifier"), Shot->GetPairedVolley(), Volley);
+		To->TryHandleReflectedProjectile(*Shot);
+	};
+	ReturnVolley(Gun,Runner);
+	TestTrue(TEXT("First cross hit scores without cancelling its partner"), Runner->CrossfireReturns == 1 && Runner->RunnerFireIn > 0.f);
+	ReturnVolley(Gun,Runner);
+	TestEqual(TEXT("A split cannot score twice"), Runner->GetBarrierHits(), 2);
+	Runner->UpdateTwins(.55f,NormalDefinition);
+	TestTrue(TEXT("Committed second shot still launches"), Runner->RunnerFireIn < 0.f && RunnerHasShot());
+	ReturnVolley(Runner,Gun);
+	TestEqual(TEXT("First pair alone grants no extra hits"), Runner->GetBarrierHits(), 2);
+	TestEqual(TEXT("Gun also retains two pips"), Gun->GetBarrierHits(), 2);
+	for (int32 I=0; I<20 && !Runner->IsReverseVolley(); ++I) { Runner->UpdateTwins(.05f,NormalDefinition); }
+	TestTrue(TEXT("Second pair announced"), Runner->RepositionLeft > 0.f);
+	const FVector PreviousGun = Gun->GetActorLocation();
+	const FVector PreviousRunner = Runner->GetActorLocation();
+	for (int32 I=0; I<26 && Runner->ArrivalLeft <= 0.f; ++I) { Runner->UpdateTwins(.05f,NormalDefinition); }
+	TestTrue(TEXT("Both twins reposition"), !PreviousGun.Equals(Gun->GetActorLocation(),1.) &&
+		!PreviousRunner.Equals(Runner->GetActorLocation(),1.));
+	TestTrue(TEXT("Reversed volley schedules X before + at comparable range"), Runner->GunFireIn > 0.f && Runner->RunnerFireIn < 0.f);
+	++Volley;
+	ReturnVolley(Runner,Gun);
+	TestEqual(TEXT("Third success does not grant bonus"), Runner->GetBarrierHits(), 2);
+	Runner->UpdateTwins(.8f,NormalDefinition);
+	ReturnVolley(Gun,Runner);
+	TestEqual(TEXT("All four returns break both barriers"), Runner->GetStaggerSeconds(), 7.f);
+	TestFalse(TEXT("Double break stops patterns"), Runner->IsCoveringRunner() || Runner->IsRescueDash() || Runner->IsCrossfireWarning());
+	// Allow the stagger to expire. Repeat with one deliberately missed return.
+	Runner->UpdateTwins(7.01f,NormalDefinition);
+	Runner->UpdateTwins(.81f,NormalDefinition);
+	Runner->SetActorLocation(FVector(-450,200,100));
+	Gun->SetActorLocation(FVector(-1450,200,100));
+	for (int32 I=0; I<120 && !(Runner->IsReverseVolley() && Runner->ArrivalLeft > 0.f &&
+		Runner->GunFireIn < 0.f && Runner->RunnerFireIn < 0.f); ++I) { Runner->UpdateTwins(.05f,NormalDefinition); }
+	TestTrue(TEXT("Fresh volley id on retry"), Runner->CrossfireId > Volley);
+	Volley = Runner->CrossfireId;
+	ReturnVolley(Gun,Runner);
+	ReturnVolley(Runner,Gun);
+	++Volley;
+	ReturnVolley(Runner,Gun);
+	for (int32 I=0; I<80 && !Runner->MissedShots; ++I) { Runner->UpdateTwins(.05f,NormalDefinition); }
+	TestEqual(TEXT("Only missed orange shot is queued"), int32(Runner->MissedShots), 4);
+	const int32 BeforeReply = CountGunShots();
+	Runner->UpdateTwins(.27f,NormalDefinition);
+	TestEqual(TEXT("One miss triggers one reply"), CountGunShots(), BeforeReply+1);
+	TestEqual(TEXT("No remaining penalties"), int32(Runner->MissedShots), 0);
+	TestTrue(TEXT("Last stagger protects X on retry"), Runner->HasTwinGuard() && !Gun->HasTwinGuard());
+	// The gun has one pip left. Remove its protection of X before breaking X's last pip.
+	ReturnShot(Runner,Gun);
+	TestTrue(TEXT("Exposing the gun unlocks X"), !Runner->HasTwinGuard() && !Gun->GetBarrierHits());
+	ReturnShot(Gun,Runner);
+	ReturnShot(Gun,Runner);
+	TestEqual(TEXT("The missed finale is recoverable"), Runner->GetStaggerSeconds(), 7.f);
+	Gun->TakeBatHit(100.f,Player);
 	TestFalse(TEXT("Both defeated"), Gun->IsPoolActive() || Runner->IsPoolActive());
 	TestFalse(TEXT("Pooled rigs stop ticking"), Gun->Reactor->IsDeployed() || Runner->Reactor->IsDeployed());
 	int32 CollapseCount = 0;

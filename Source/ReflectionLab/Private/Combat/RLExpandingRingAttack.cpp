@@ -90,7 +90,12 @@ bool ARLExpandingRingAttack::StartRallyPulse(float Distance, bool bPink)
 	return StartConfigured(1.f, FMath::Max(0.f, Distance), bPink);
 }
 
-bool ARLExpandingRingAttack::StartConfigured(float SpeedMultiplier, float RallyDistance, bool bPink)
+bool ARLExpandingRingAttack::StartRescuePulse()
+{
+	return StartConfigured(1.f, -1.f, false, true);
+}
+
+bool ARLExpandingRingAttack::StartConfigured(float SpeedMultiplier, float RallyDistance, bool bPink, bool bInResolveOnDodge)
 {
 	if ((bPoolManaged && !bPoolActive) || bActive || bFadingOut || !HasActorBegunPlay() || !IsCombatActive()) { return false; }
 	ActiveSettings = AttackData ? AttackData->Settings : FRLRingAttackSettings();
@@ -137,6 +142,7 @@ bool ARLExpandingRingAttack::StartConfigured(float SpeedMultiplier, float RallyD
 		RingMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), 20.0f);
 	}
 	bActive = true;
+	bResolveOnDodge = bInResolveOnDodge;
 	bPlayerHit = false;
 	bPlayerDodged = false;
 	TrackedPlayer = Cast<ARLPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
@@ -258,6 +264,7 @@ void ARLExpandingRingAttack::ActivateFromPool(const FTransform& Transform, AActo
 void ARLExpandingRingAttack::DeactivateForPool()
 {
 	bPoolActive = false;
+	bResolveOnDodge = false;
 	bActive = false;
 	bFadingOut = false;
 	bAutoStart = false;
@@ -401,6 +408,8 @@ void ARLExpandingRingAttack::CheckPlayerHit(float PreviousRadius)
 	}
 	if (bRolling)
 	{
+		// A rescue pulse is spent on a roll even if its trailing edge still overlaps.
+		if (bResolveOnDodge) { bPlayerHit = true; }
 		if (!bPlayerDodged)
 		{
 			bPlayerDodged = true;

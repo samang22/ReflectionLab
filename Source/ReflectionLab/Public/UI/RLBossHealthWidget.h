@@ -15,6 +15,8 @@ class REFLECTIONLAB_API URLBossHealthWidget : public UUserWidget
 protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip,
+		FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
 private:
 	TWeakObjectPtr<ARLEnemyCharacter> BoundBoss;
 	UPROPERTY(Transient) TObjectPtr<UProgressBar> HealthBar;
@@ -25,6 +27,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> Detail;
 	UPROPERTY(Transient) TArray<TObjectPtr<UProgressBar>> Cells;
 	void UpdateMechanic(ARLEnemyCharacter& Boss, const class URLLinearChamberComponent* Room);
+	int32 ProtectedPips = 0;
+	FLinearColor ProtectedTint = FLinearColor::White;
 	float RefreshDelay = 0.f;
 	float SearchDelay = 0.0f;
 };
