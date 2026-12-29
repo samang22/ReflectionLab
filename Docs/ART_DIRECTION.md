@@ -47,6 +47,12 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 - 1~5라운드 보스의 Bat Hit Sounds에는 SFX_BossBat 3종을 연결한다. 타격 순간의 날카로운 소리에 짧은 저음과 금속이 맞물리는 소리를 겹친다. 연타가 구분되도록 원음은 0.235초 안에 끝난다.
 - 투사체 피격과 Bat Hit Sounds가 비어 있는 경우에는 Body Hit Sounds의 기존 저역 충격과 관절음을 쓴다. 각 개체는 같은 목록에서 직전에 재생한 음원을 피한다. SC_DummyImpact로 동시 재생을 3개로 제한한다. 원음은 Scripts/GenerateBodyHits.py, 연결 확인은 Scripts/Editor/SetupEnemyImpact.py의 -VerifyBodyImpact 옵션을 쓴다.
 
+## 폭발탄 연출
+
+일반 폭발탄과 지연 폭발탄은 [NS_LabExplosion](../Content/ReflectionLab/Art/VFX/Explosion/NS_LabExplosion.uasset)을 공유한다. 적탄은 주황색, 패리한 탄은 청록색이다. 짧은 섬광 뒤에 화염과 불티가 퍼지고, 약한 굴절이 먼저 사라진다. 약 0.56초 안에 연기가 걷힌 뒤에는 바닥과 벽에 그을음이 남는다. 고리 공격과 구분하기 위해 뚜렷한 원형 테두리는 그리지 않는다.
+
+[PlayBurst](../Source/ReflectionLab/Private/Combat/RLExplosionVisual.cpp)는 풀에서 꺼낼 때마다 `User.BlastColor`, `User.BlastDiameter`, `User.SparkSpeed`를 설정한다. 크기와 불티 속도는 현재 폭발 반경과 `ExplosionVFXScale`을 따른다. 전용 효과는 별도의 방사형 파편 액터를 생략한다. [T_LabBlast 생성기](../SourceArt/VFX/Explosion/BakeLabBlast.cpp)는 열기·불투명도·재의 명암을 RGB에 담은 8×4 프레임을 굽는다. 재생성한 TGA는 선형 색상으로 임포트하고 밉맵을 끈다.
+
 ## 폭발탄과 코어 효과음
 
 폭발탄은 첫 충격 뒤에 화염이 퍼지듯 낮은 굉음이 부풀었다가 잦아든다. 충격음 두 종류와 화염 폭음 두 종류를 교차 조합해 네 가지 단발음을 만들었다. 연속 폭발은 게임에서 개별 폭발 시점에 맞춰 재생한다.

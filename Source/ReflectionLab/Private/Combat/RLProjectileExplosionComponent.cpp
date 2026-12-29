@@ -14,7 +14,6 @@
 #include "Combat/RLProjectileRallyComponent.h"
 #include "Combat/RLProjectileContactComponent.h"
 #include "Combat/RLExplosionVisual.h"
-#include "Combat/RLVFXPoolSubsystem.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -243,18 +242,11 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 
 	const FVector ExplosionLocation = Projectile->GetActorLocation();
 	const float BlastRadius = FMath::Max(1.0f, Settings.ExplosionRadius);
-	if (ExplosionVFX)
+	if (!ARLExplosionVisual::PlayBurst(GetWorld(), ExplosionVFX, ExplosionLocation,
+		BlastRadius, ExplosionVFXScale, Projectile->IsReflected()))
 	{
-		if (URLVFXPoolSubsystem* VFXPool = Projectile->GetWorld()->GetSubsystem<URLVFXPoolSubsystem>())
-		{
-			VFXPool->PlaySystemAtLocation(
-				ExplosionVFX,
-				ExplosionLocation,
-				FRotator::ZeroRotator,
-				FVector(ExplosionVFXScale));
-		}
+		SpawnExplosionVisual(ExplosionLocation, BlastRadius);
 	}
-	SpawnExplosionVisual(ExplosionLocation, BlastRadius);
 	Projectile->NotifyExplosion(ExplosionLocation, BlastRadius);
 	// Check the active objective before the blast. Boss parts also derive from ARLBreakableWall.
 	ARLBreakableWall* Objective = nullptr;

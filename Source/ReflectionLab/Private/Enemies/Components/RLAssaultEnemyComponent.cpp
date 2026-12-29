@@ -1,7 +1,7 @@
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
 #include "Enemies/Components/RLEnemyKitComponent.h"
 
-#include "Combat/RLVFXPoolSubsystem.h"
+#include "Combat/RLExplosionVisual.h"
 #include "Combat/RLExplosionAudio.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
@@ -192,10 +192,8 @@ void URLAssaultEnemyComponent::OnKilled()
 	if (!Bomb) { return; }
 	const FVector Center = GetOwner()->GetActorLocation();
 	FRLExplosionAudio::Play(GetWorld(), Bomb->ExplosionSound, Center, Bomb->ExplosionSoundVolume);
-	if (auto* Pool = GetWorld()->GetSubsystem<URLVFXPoolSubsystem>(); Pool && Bomb->ExplosionVFX)
-	{
-		Pool->PlaySystemAtLocation(Bomb->ExplosionVFX, Center, FRotator::ZeroRotator, FVector(Bomb->ExplosionVFXScale));
-	}
+	ARLExplosionVisual::PlayBurst(GetWorld(), Bomb->ExplosionVFX, Center,
+		Bomb->ExplosionRadius, Bomb->ExplosionVFXScale, false);
 	for (TActorIterator<ARLEnemyCharacter> It(GetWorld()); It; ++It)
 	{
 		auto* Other = *It;

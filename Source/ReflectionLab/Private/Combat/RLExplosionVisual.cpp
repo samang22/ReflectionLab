@@ -1,6 +1,9 @@
 #include "Combat/RLExplosionVisual.h"
 #include "Combat/RLProjectileEffectPoolSubsystem.h"
+#include "Combat/RLVFXPoolSubsystem.h"
 #include "Engine/World.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 
 #include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
@@ -16,6 +19,35 @@ namespace
 	const FName IndicatorOpacityParameterName(TEXT("IndicatorOpacity"));
 	const FName ConeSlopeParameterName(TEXT("ConeSlope"));
 	const FName PerfectBandInnerRadiusParameterName(TEXT("PerfectBandInnerRadiusUV"));
+}
+
+bool ARLExplosionVisual::PlayBurst(UWorld* World, UNiagaraSystem* System, const FVector& Location,
+	float Radius, float Scale, bool bReflected)
+{
+	if (!World || !IsValid(System)) { return false; }
+	auto* Pool = World->GetSubsystem<URLVFXPoolSubsystem>();
+	if (!Pool) { return false; }
+
+	static const FNiagaraVariableBase Diameter(FNiagaraTypeDefinition::GetFloatDef(), TEXT("User.BlastDiameter"));
+	static const FNiagaraVariableBase Color(FNiagaraTypeDefinition::GetColorDef(), TEXT("User.BlastColor"));
+	static const FNiagaraVariableBase Speed(FNiagaraTypeDefinition::GetFloatDef(), TEXT("User.SparkSpeed"));
+	const auto& Inputs = System->GetExposedParameters();
+	if (Inputs.IndexOf(Diameter) == INDEX_NONE || Inputs.IndexOf(Color) == INDEX_NONE || Inputs.IndexOf(Speed) == INDEX_NONE)
+	{
+		Pool->PlaySystemAtLocation(System, Location, FRotator::ZeroRotator, FVector(Scale));
+		return false;
+	}
+
+	const float VisualRadius = Radius * Scale;
+	return Pool->PlaySystemAtLocation(System, Location, FRotator::ZeroRotator, FVector::OneVector,
+		[VisualRadius, bReflected](UNiagaraComponent& Component)
+		{
+			// The flipbook has a transparent border for the refractive front. Reset every pooled override.
+			Component.SetVariableFloat(Diameter.GetName(), 2.4f * VisualRadius);
+			Component.SetVariableFloat(Speed.GetName(), 10.8f * VisualRadius);
+			Component.SetVariableLinearColor(Color.GetName(), bReflected
+				? FLinearColor(.015f, .8f, 1.f) : FLinearColor(1.f, .18f, .014f));
+		}) != nullptr;
 }
 
 ARLExplosionVisual::ARLExplosionVisual()

@@ -7,6 +7,7 @@
 class UDecalComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UNiagaraSystem;
 class USceneComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -18,6 +19,10 @@ class REFLECTIONLAB_API ARLExplosionVisual : public AActor
 
 public:
 	ARLExplosionVisual();
+
+	/** True when the system supplies the entire blast and needs no extra shard actor. */
+	static bool PlayBurst(UWorld* World, UNiagaraSystem* System, const FVector& Location,
+		float Radius, float Scale, bool bReflected);
 
 	virtual void Tick(float DeltaTime) override;
 	void ConfigureProjectileDissolve();

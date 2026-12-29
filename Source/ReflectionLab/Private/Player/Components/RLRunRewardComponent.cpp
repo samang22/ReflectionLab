@@ -3,7 +3,7 @@
 #include "Data/RLRunRewardDataAsset.h"
 #include "GameFramework/Actor.h"
 #include "Combat/RLProjectile.h"
-#include "Combat/RLVFXPoolSubsystem.h"
+#include "Combat/RLExplosionVisual.h"
 #include "Combat/RLExplosionAudio.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
@@ -224,11 +224,8 @@ float URLRunRewardComponent::GetBatMultiplier() const
 void URLRunRewardComponent::PlayCoreBurst(const FVector& Point, float Scale) const
 {
 	if (!BlastFeedback || !GetWorld() || GetWorld()->GetNetMode() == NM_DedicatedServer) { return; }
-	if (auto* VFX = GetWorld()->GetSubsystem<URLVFXPoolSubsystem>(); VFX && BlastFeedback->ExplosionVFX)
-	{
-		VFX->PlaySystemAtLocation(BlastFeedback->ExplosionVFX, Point, FRotator::ZeroRotator,
-			FVector(BlastFeedback->ExplosionVFXScale * Scale));
-	}
+	ARLExplosionVisual::PlayBurst(GetWorld(), BlastFeedback->ExplosionVFX, Point,
+		BlastFeedback->ExplosionRadius, BlastFeedback->ExplosionVFXScale * Scale, true);
 	FRLExplosionAudio::Play(GetWorld(), BlastFeedback->ExplosionSound, Point,
 		BlastFeedback->ExplosionSoundVolume * Scale);
 }
