@@ -1,5 +1,6 @@
 #include "Enemies/Components/RLRallyFocusComponent.h"
 #include "Framework/RLUserOptions.h"
+#include "Framework/RLPlaytest.h"
 
 #include "Camera/CameraComponent.h"
 #include "Combat/RLProjectile.h"
@@ -21,6 +22,12 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/RLPlayerCharacter.h"
 #include "Sound/SoundBase.h"
+
+namespace
+{
+	constexpr float FirstVolleyTell = .8f;
+	constexpr float SecondVolleyTell = .6f;
+}
 
 URLRallyFocusComponent::URLRallyFocusComponent()
 {
@@ -315,12 +322,13 @@ void URLRallyFocusComponent::TickComponent(float Dt, ELevelTick Type, FActorComp
 		if (bDischarging && (!Player || !Player->IsDead())) { UpdateEscorts(Now - Started); }
 		if (bVolley && Player && !Player->IsDead() && Now >= ReleaseAt)
 		{
-			const int32 Half = (Stunned.Num() + 1) / 2;
-			FireVolley(bSecondVolley ? Half : 0, bSecondVolley ? Stunned.Num() : Half);
-			if (!bSecondVolley && Stunned.Num() > 1)
+			const int32 Half = (VolleyShooters + 1) / 2;
+			FireVolley(bSecondVolley ? Half : 0, bSecondVolley ? VolleyShooters : Half);
+			// Commit to the escape position once, when the first group fires.
+			if (!bSecondVolley && VolleyShooters > 1 && AimVolley(Half, VolleyShooters, SecondVolleyTell))
 			{
 				bSecondVolley = true;
-				ReleaseAt = Now + 0.4;
+				ReleaseAt = Now + SecondVolleyTell;
 				return;
 			}
 		}
@@ -378,17 +386,27 @@ UStaticMeshComponent* URLRallyFocusComponent::MakeBeam(const FVector& From, cons
 double URLRallyFocusComponent::BeginVolley()
 {
 	if (FadeStart >= 0. || !Opponent.IsValid()) { return 0.; }
-	ReleaseAfter(0.8f);
-	VolleyTarget = GetOwner()->GetActorLocation();
+	ReleaseAfter(FirstVolleyTell);
 	// Split along the duel axis, even when the whole formation is on one side.
-	const FVector Right = FVector::CrossProduct(FVector::UpVector, (Opponent->GetActorLocation() - VolleyTarget).GetSafeNormal2D());
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, (Opponent->GetActorLocation() - GetOwner()->GetActorLocation()).GetSafeNormal2D());
 	Stunned.Sort([Right](const FStunnedEnemy& A, const FStunnedEnemy& B)
 	{
 		const auto* L = A.Resolve();
 		const auto* R = B.Resolve();
 		return L && (!R || L->GetActorLocation().Dot(Right) < R->GetActorLocation().Dot(Right));
 	});
-	for (int32 Index = 0; Index < Stunned.Num(); ++Index)
+	// Resolve() sorts expired pool activations to the back. Keep them for visual cleanup.
+	while (VolleyShooters < Stunned.Num() && Stunned[VolleyShooters].Resolve()) { ++VolleyShooters; }
+	bVolley = AimVolley(0, (VolleyShooters + 1) / 2, FirstVolleyTell);
+	return bVolley ? FirstVolleyTell + (VolleyShooters > 1 ? SecondVolleyTell : 0.) : 0.;
+}
+
+bool URLRallyFocusComponent::AimVolley(int32 First, int32 End, float Warning)
+{
+	if (!Opponent.IsValid() || !Opponent->IsPoolActive() || Opponent->GetPoolActivationSerial() != OpponentSerial) { return false; }
+	VolleyTarget = GetOwner()->GetActorLocation();
+	bool bAimed = false;
+	for (int32 Index = First; Index < End; ++Index)
 	{
 		auto& Entry = Stunned[Index];
 		auto* Enemy = Entry.Resolve();
@@ -396,14 +414,15 @@ double URLRallyFocusComponent::BeginVolley()
 		const FVector From = Enemy->GetActorLocation();
 		const FVector Ray = (VolleyTarget - From).GetSafeNormal2D();
 		if (Ray.IsNearlyZero()) { continue; }
-		bVolley = true;
-		Enemy->FindComponentByClass<URLEnemyAttackComponent>()->PrepareShot(Index < (Stunned.Num() + 1) / 2 ? .8f : 1.2f);
+		bAimed = true;
+		Entry.bVolleyArmed = true;
+		Enemy->FindComponentByClass<URLEnemyAttackComponent>()->PrepareShot(Warning);
 		Enemy->FindComponentByClass<URLEnemyShieldComponent>()->SetRallyCharge(1.f);
 		Enemy->SetActorRotation(Ray.Rotation());
 		const float Length = FVector::Dist2D(From, VolleyTarget) + 220.f;
 		Entry.Sight = MakeBeam(From, From + Ray * Length, 5.f, FLinearColor(1.f, 0.015f, 0.004f));
 	}
-	return bVolley ? (Stunned.Num() > 1 ? 1.2 : 0.8) : 0.;
+	return bAimed;
 }
 
 void URLRallyFocusComponent::FireVolley(int32 First, int32 End)
@@ -414,6 +433,8 @@ void URLRallyFocusComponent::FireVolley(int32 First, int32 End)
 	for (int32 Index = First; Index < End; ++Index)
 	{
 		auto& Entry = Stunned[Index];
+		if (!Entry.bVolleyArmed) { continue; }
+		Entry.bVolleyArmed = false;
 		if (auto* Sight = Entry.Sight.Get()) { Sight->DestroyComponent(); Entry.Sight.Reset(); }
 		auto* Enemy = Entry.Resolve();
 		if (!Enemy || Enemy->IsSpawning()) { continue; }
@@ -427,6 +448,7 @@ void URLRallyFocusComponent::FireVolley(int32 First, int32 End)
 		{
 			Shot->InitializeFromDefinition(Definition.Get(), nullptr, false);
 			Shot->SetProjectileSpeed(Shot->GetBaseSpeed() * 3.f, Ray);
+			FRLPlaytest::Event(this, bSecondVolley ? TEXT("rally_retarget_shot") : TEXT("rally_volley_shot"));
 			Attack->PlayLaunchSound(Definition.Get(), From);
 			Attack->OnShotSpawned.ExecuteIfBound();
 		}

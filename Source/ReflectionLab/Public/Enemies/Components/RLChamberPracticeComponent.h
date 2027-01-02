@@ -54,7 +54,6 @@ private:
 	ARLProjectile* GetLiveShot() const;
 	void UpdateWarning(ARLProjectile& Shot, const FVector& Direction, float Length);
 	void LockReturnLane(ARLEnemyCharacter& Enemy, APawn& Player, ARLProjectile& Shot);
-	void ShowReturnLane(ARLProjectile& Shot, const FVector& Target);
 	void HideReturnLane();
 	UPROPERTY(Transient)
 	TObjectPtr<class UInstancedStaticMeshComponent> ReturnGuide;

@@ -115,7 +115,7 @@ pwsh -File Scripts/Tests/ShowPlaytest.ps1 -IncludeDebug
 - 비율은 0~1이며 분모가 없으면 빈칸이다. parry_rate는 시작된 스윙에서 근접만 명중한 스윙을 빼고 계산한다. 헛스윙 의도는 구분할 수 없다. 동시에 여러 탄을 쳐도 성공 1회다. 퍼펙트 패리 비율은 성공 중, 퍼펙트 구르기 비율은 전체 구르기 중 비율이다.
 - R01 part_rate는 반사한 폭발탄 대비 파츠 체력을 줄인 횟수다. part_broken은 방 진입 이후 파괴 시점이다. ring_hit_rate는 활성 고리, hazard_hit_rate는 레이저와 구역 공격 발동 대비 피해 발생 비율이다. 동시 발사된 레이저 구역은 한 묶음이다.
 - R02 bank_rate는 첫 도탄을 기록한 반사탄 중 적 접촉을 기록한 비율이다. 배리어 접촉을 포함하며 HP 피해율로 해석하지 않는다. mirror_reclaimed와 점유 예고 차단은 구분한다. 방패 반환, 일반 도탄, 정밀 이중 도탄에 따른 그로기는 events에서 구분한다.
-- R03 rally_rate는 승패가 확정된 랠리 중 승리 비율이다. rally_fail 값은 첫 탄 실패 시 0, 이후 일반전은 반격 단계, 보스는 과부하 카운트다. transfer는 전이 파동, successor는 후계자 생성이다. 전이 후 시간은 첫 파동부터 시도 종료까지다.
+- R03 rally_rate는 승패가 확정된 랠리 중 승리 비율이다. rally_fail 값은 첫 탄 실패 시 0, 이후 일반전은 반격 단계, 보스는 과부하 카운트다. 보스가 수신 지점을 고정하면 rally_course, 구르기 연계면 rally_course_roll, 두 경로가 불가능하면 rally_course_blocked에 그때의 과부하 칸 수가 남는다. transfer는 전이 파동, successor는 후계자 생성이다. 전이 후 시간은 첫 파동부터 시도 종료까지다.
 - R01~03 그로기별 피해 합계와 평균을 기록한다. R04~05는 공통 전투 지표 위주다. 피격 원인은 피해 발생 액터 기준이며 같은 종류의 일반탄을 쏘는 여러 패턴은 구분하지 않는다.
 - R04 일반전 `events.csv`에서 `twin_cyan_return`은 포격병에게 돌려보낸 청록탄, `twin_orange_return`은 추격병에게 돌려보낸 주황탄의 적중 건수다. 연결이 끊기거나 두 적이 그로기에 빠진 뒤의 적중은 제외한다. `twin_overload` 한 행은 포격병 단독 폭발 한 번이며 값은 범위 안에서 경직된 지원 사수 수다. 빠른 양쪽 방전은 별도 보상이므로 이 값에 포함하지 않는다.
 - 3라운드(R04) 보스전의 `twin_first_runner`와 `twin_first_gun`은 한쪽 배리어의 첫 파괴를 기록한다. 5초 복구 후 재시도도 포함된다. `twin_guard_block`은 잠금으로 막은 타격, `twin_guard_counter`는 방망이로 유도한 반격 발사, 보스전의 `twin_flank`는 X의 측면 이동 시작이다.

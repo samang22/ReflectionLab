@@ -18,7 +18,7 @@ void ARLOverloadRallyBoss::AddCharge(APawn& Player, const FVector& At, float Dam
 {
 	if (Damage <= 0.f) { return; }
 	const float Goal = GetRallyDamageThreshold();
-	RallyDamage = FMath::Min(RallyDamage + Damage, Goal + 8.f);
+	RallyDamage = FMath::Min(RallyDamage + Damage, Goal + (bRetry ? 0.f : 4.f));
 	PlayOverloadShieldHit(&Player, At, .8f + .4f * RallyDamage / Goal);
 }
 

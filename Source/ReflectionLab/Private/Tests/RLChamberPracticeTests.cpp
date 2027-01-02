@@ -194,8 +194,9 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		}
 		bool bTestedMiss = false;
 		bool bTestedFinalMiss = false;
-		for (int32 Goal : {5, 6, 7, 8})
+		for (int32 Stage = 1; Stage <= 4; ++Stage)
 		{
+			const int32 Goal = 4 + Stage * 2;
 			// Recenter each phase in this wall-less test world. Repeated advances otherwise
 			// carry the next rally outside the projectile play area.
 			Boss->SetActorLocation(FVector(500, 0, 100));
@@ -210,14 +211,14 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 			Advance(2);
 			TestEqual(TEXT("Five damage still requires another hit"), Boss->GetRallyDamage(), 5.f);
 			TestTrue(TEXT("Strong reflection fills remaining charge"), HitBarrier(Boss->GetRallyDamageThreshold() - 5.f));
-			TestEqual(TEXT("Phase charge target"), Boss->GetRallyDamage(), 12.f + 2.f * (Goal - 5));
+			TestEqual(TEXT("Phase charge target"), Boss->GetRallyDamage(), 12.f + 2.f * (Stage - 1));
 			TestFalse(TEXT("Filling charge does not interrupt an attack"), Boss->IsRallyOpportunity());
 			TestEqual(TEXT("Barrier protects health"), Health->GetCurrentHealth(), ShieldedHealth);
 			for (int32 Step = 0; Step < 600 && !FindRallyShot(); ++Step) { Advance(1); }
 			auto* Shot = FindRallyShot();
 			if (!TestNotNull(TEXT("Boss opens rally"), Shot)) { return false; }
 			TestTrue(TEXT("Boss opening speed"), FMath::IsNearlyEqual(Shot->GetTravelSpeed(), 1105.f, .1f));
-			TestEqual(TEXT("Only the final duel dims before the first parry"), CountDuels(), Goal == 8 ? 1 : 0);
+			TestEqual(TEXT("Only the final duel dims before the first parry"), CountDuels(), Stage == 4 ? 1 : 0);
 			CheckAim(*Shot);
 			TestEqual(TEXT("Phase goal"), Boss->GetRequiredReturns(), Goal);
 			bool bTestedRingMiss = false;
@@ -226,7 +227,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 				const FVector Before = Boss->GetActorLocation();
 				const FVector PlayerBefore = Player->GetActorLocation();
 				FRLProjectileReflectionParams ReturnParams;
-				ReturnParams.bPerfectParry = Goal == 8 && (Hit == 6 || Hit == 7);
+				ReturnParams.bPerfectParry = Stage == 4 && (Hit == 9 || Hit == 10);
 				if (!TestTrue(TEXT("Rally ball can be returned"), Shot->Reflect(Player, Player,
 					(Before - Player->GetActorLocation()).GetSafeNormal2D(), ReturnParams))) { return false; }
 				TestEqual(TEXT("One focus through all counters"), CountDuels(), 1);
@@ -234,30 +235,53 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 				Shot->GetContactComponent()->ResolveProjectileContact(Boss);
 				TestEqual(TEXT("One overload per contact"), Boss->GetOverloadCount(), Hit);
 				if (Hit == Goal) { break; }
-				const bool bPulse = Hit == 2 || (Goal == 8 && (Hit == 5 || Hit == 7));
-				if (!bTestedRingMiss && ((Goal == 6 && Hit == 2) || (Goal == 8 && Hit == 5)))
+				const bool bPulse = Hit == 2 || (Stage == 4 && (Hit == 5 || Hit == 10 || Hit == 11));
+				const bool bCourse = Stage == 1 ? Hit == 4 : Stage == 4 ? Hit == 5 || Hit == 9 || Hit == 10 : Hit == 2 || Hit == 5;
+				if (!bTestedRingMiss && ((Stage == 2 && Hit == 2) || (Stage == 4 && Hit == 5)))
 				{
 					// Debug invulnerability must not count as a successful roll.
-					Advance(28);
+					Advance(37);
 					TestFalse(TEXT("Undodged boss ring interrupts rally"), Boss->IsRallyInProgress());
-					TestEqual(TEXT("Ring miss loses two returns"), Boss->GetOverloadCount(), Hit - 2);
+					TestEqual(TEXT("Ring miss loses three returns at most"), Boss->GetOverloadCount(), FMath::Max(0, Hit - 3));
 					TestEqual(TEXT("Ring miss retains half charge"), Boss->GetRallyDamage(), Boss->GetRallyDamageThreshold() * .5f);
 					TestTrue(TEXT("Ring miss retires held shot"), !Shot->IsPoolActive() || Shot->IsFadingOut() || !Shot->IsBossRallyShot());
 					Boss->SetActorLocation(FVector(500, 0, 100));
 					Player->SetActorLocation(FVector(-1200, 0, 100));
-					if (!TestTrue(TEXT("Recharge after ring miss"), HitBarrier(Boss->GetRallyDamageThreshold() * .5f))) { return false; }
+					if (!TestTrue(TEXT("Recharge after ring miss"), HitBarrier(Boss->GetRallyDamageThreshold() + 8.f))) { return false; }
 					for (int32 Step = 0; Step < 600 && !FindRallyShot(); ++Step) { Advance(1); }
 					Shot = FindRallyShot();
 					if (!TestNotNull(TEXT("Boss retries ring beat"), Shot)) { return false; }
 					bTestedRingMiss = true;
-					Hit -= 2;
+					Hit = FMath::Max(0, Hit - 3);
 					continue;
 				}
 				int32 Steps = 0;
-				while (Steps < 42 && !Shot->CanBeReflected())
+				int32 MarkStep = -1;
+				int32 FirstReadyStep = -1;
+				int32 RollStep = 17;
+				FVector LockedAim = FVector::ZeroVector;
+				while (Steps < 70 && !Shot->CanBeReflected())
 				{
-					if (bPulse && Steps == 17) { RollThroughPulse(); }
-					if (!bPulse)
+					if (bCourse && MarkStep < 0)
+					{
+						for (auto* Marker : TInlineComponentArray<UInstancedStaticMeshComponent*>(Boss))
+						{
+							if (!Marker->IsVisible() || Marker->GetInstanceCount() != 17) { continue; }
+							FTransform Line;
+							Marker->GetInstanceTransform(0, Line, true);
+							LockedAim = Line.GetRotation().GetForwardVector();
+							MarkStep = Steps;
+							// A close pulse reaches the capsule before the old fixed 0.85s input.
+							const double Gap = FVector::Dist2D(Player->GetActorLocation(), Boss->GetActorLocation());
+							RollStep = Steps + FMath::Clamp(FMath::FloorToInt(4. + Gap / 55.), 10, 17);
+							TestTrue(TEXT("Lane misses a stationary bat"), FMath::Abs(FVector::CrossProduct(
+								Player->GetActorLocation() - Boss->GetActorLocation(), LockedAim).Z) > Player->GetParryComponent()->GetReflectionRange());
+							break;
+						}
+					}
+					if (bPulse && (!bCourse || MarkStep >= 0) && Steps == RollStep) { RollThroughPulse(); }
+					if (bPulse && Steps > RollStep && FirstReadyStep < 0 && !Player->IsRolling()) { FirstReadyStep = Steps; }
+					if (!bPulse && (!bCourse || MarkStep >= 0))
 					{
 						const FVector Side = FVector::CrossProduct(FVector::UpVector, (Before - PlayerBefore).GetSafeNormal2D());
 						Player->AddActorWorldOffset(Side * (Hit % 2 ? 18.f : -18.f));
@@ -265,10 +289,16 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 					Advance(1);
 					++Steps;
 				}
-				CheckAim(*Shot);
+				if (bCourse)
+				{
+					TestTrue(TEXT("Course marked before release"), MarkStep > 0 && Steps - MarkStep >= 10);
+					TestTrue(TEXT("Course follows its locked guide"), Shot->GetVelocity().GetSafeNormal2D().Dot(LockedAim) > .999);
+				}
+				else { CheckAim(*Shot); }
+				if (bPulse) { TestTrue(TEXT("Roll ends before parry preparation"), FirstReadyStep > 0 && Steps - FirstReadyStep >= 7); }
 				AddInfo(FString::Printf(TEXT("Goal %d return %d steps %d speed %.1f distance %.1f"), Goal, Hit, Steps, Shot->GetTravelSpeed(), FVector::Dist2D(Player->GetActorLocation(), Boss->GetActorLocation())));
 				if (!TestTrue(TEXT("Counter released"), Shot->IsPoolActive() && Shot->CanBeReflected())) { return false; }
-				if ((!bTestedMiss && Hit == 2) || (Goal == 8 && Hit == 5 && !bTestedFinalMiss))
+				if ((!bTestedMiss && Hit == 2) || (Stage == 4 && Hit == 5 && !bTestedFinalMiss))
 				{
 					const FVector Origin = Player->GetActorLocation();
 					const FVector Offset = Boss->GetActorLocation() - Origin;
@@ -281,7 +311,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 					Boss->Tick(0.f);
 					TestEqual(TEXT("Boss focus ends immediately beyond range"), CountDuels(), 0);
 					TestTrue(TEXT("Wide return retires"), !Shot->IsPoolActive() || Shot->IsFadingOut());
-					TestEqual(TEXT("Miss loses two returns"), Boss->GetOverloadCount(), Hit - 2);
+					TestEqual(TEXT("Miss loses three returns at most"), Boss->GetOverloadCount(), FMath::Max(0, Hit - 3));
 					Advance(5);
 					TestEqual(TEXT("Miss clears focus"), CountDuels(), 0);
 					TestFalse(TEXT("Backlash telegraphs before firing"), Boss->IsOvercharged());
@@ -290,17 +320,37 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 					TestEqual(TEXT("Retry needs half charge"), Boss->GetRallyDamage(), Boss->GetRallyDamageThreshold() * .5f);
 					Boss->SetActorLocation(FVector(500, 0, 100));
 					Player->SetActorLocation(FVector(-1200, 0, 100));
-					TestTrue(TEXT("Earn retry by reflection"), HitBarrier(Boss->GetRallyDamageThreshold() * .5f));
-					Advance(145);
+					TestTrue(TEXT("Earn retry by reflection"), HitBarrier(Boss->GetRallyDamageThreshold() + 8.f));
+					const auto CountPursuit = [&]()
+					{
+						int32 Count = 0;
+						for (TActorIterator<ARLProjectile> It(World); It; ++It)
+						{
+							if (It->IsPoolActive() && It->GetOwner() == Boss && FMath::IsNearlyEqual(It->GetTravelSpeed(), 1250.f, 1.f))
+							{
+								TestTrue(TEXT("Follow-up holds the marked lane"), It->GetVelocity().GetSafeNormal2D().X < -.97);
+								++Count;
+							}
+						}
+						return Count;
+					};
+					Advance(9);
+					TestEqual(TEXT("Escape shot gives a second warning"), CountPursuit(), 0);
+					Player->SetActorLocation(FVector(500, 1400, 100));
+					Advance(9);
+					TestEqual(TEXT("One three-way pursuit on an ordinary and a final miss"), CountPursuit(), 3);
+					Player->SetActorLocation(FVector(-1200, 0, 100));
+					Advance(127);
 					TestTrue(TEXT("Charged barrier still has to survive overcharge"), Boss->IsOvercharged() && !Boss->IsRallyOpportunity());
 					Advance(20);
 					TestFalse(TEXT("Overcharge expires"), Boss->IsOvercharged());
 					for (int32 Step = 0; Step < 600 && !FindRallyShot(); ++Step) { Advance(1); }
 					Shot = FindRallyShot();
 					if (!TestNotNull(TEXT("Rally retries"), Shot)) { return false; }
-					if (Goal == 8) { bTestedFinalMiss = true; }
+					TestEqual(TEXT("Retry cannot buy back lost beats"), Boss->GetOverloadCount(), FMath::Max(0, Hit - 3));
+					if (Stage == 4) { bTestedFinalMiss = true; }
 					bTestedMiss = true;
-					Hit -= 2;
+					Hit = FMath::Max(0, Hit - 3);
 					continue;
 				}
 				if (Hit == 1)
@@ -308,29 +358,29 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 					const FVector Axis = (PlayerBefore - Before).GetSafeNormal2D();
 					TestTrue(TEXT("Ordinary parry pushes player back"), (Player->GetActorLocation() - PlayerBefore).Dot(Axis) > 50.);
 					const float Advances[] = {240.f, 300.f, 350.f, 400.f};
-					TestTrue(TEXT("Phase advance distance"), FMath::IsNearlyEqual((Boss->GetActorLocation() - Before).Dot(Axis), double(Advances[Goal - 5]), 2.));
+					TestTrue(TEXT("Phase advance distance"), FMath::IsNearlyEqual((Boss->GetActorLocation() - Before).Dot(Axis), double(Advances[Stage - 1]), 2.));
 				}
 				if (Hit == Goal - 1)
 				{
-					TestTrue(TEXT("Only the last duel extends final charge"), Goal == 8
+					TestTrue(TEXT("Only the last duel extends final charge"), Stage == 4
 						? Steps >= 37 && Steps <= 40 : Steps >= 17 && Steps <= 28);
 				}
-				if (Goal == 8 && Hit == 5) { TestTrue(TEXT("Second dodge beat"), Steps >= 37 && Steps <= 40); }
-				if (Goal == 8 && Hit == 6) { TestTrue(TEXT("Second heavy"), Steps >= 12 && Steps <= 29); }
+				if (Stage == 4 && Hit == 5) { TestTrue(TEXT("Second dodge beat"), Steps - MarkStep >= 37); }
+				if (Stage == 4 && Hit == 6) { TestTrue(TEXT("Second heavy"), Steps >= 12 && Steps <= 29); }
 				if (Hit == 3)
 				{
 					TestTrue(TEXT("Heavy charge"), Steps >= 12 && Steps <= 29);
 					const float Caps[] = {2080.f, 2275.f, 2470.f, 2600.f};
 					const float Flight = FVector::Dist2D(Shot->GetActorLocation(), Player->GetActorLocation()) -
 						Player->GetParryComponent()->GetReflectionRange();
-					const float Expected = FMath::Clamp(Flight / .26f, 552.5f, Caps[Goal - 5]);
+					const float Expected = FMath::Clamp(Flight / .26f, 552.5f, Caps[Stage - 1]);
 					TestTrue(TEXT("Heavy respects flight time and phase cap"), FMath::IsNearlyEqual(Shot->GetTravelSpeed(), Expected, 1.f));
 				}
-				if (Hit == 2) { TestTrue(TEXT("Dodge beat precedes return"), Steps >= 37 && Steps <= 40); }
-				if (Hit == 2 && Goal > 5) { TestTrue(TEXT("Lateral return"), FVector::Dist2D(Before, Boss->GetActorLocation()) > 300.f); }
+				if (Hit == 2) { TestTrue(TEXT("Dodge beat precedes return"), Steps >= 37); }
+				if (Hit == 4 && Stage >= 3) { TestTrue(TEXT("Lateral return"), FVector::Dist2D(Before, Boss->GetActorLocation()) > 300.f); }
 			}
 			if (!TestTrue(TEXT("Last return staggers"), Boss->IsExposed())) { return false; }
-			if (Goal == 8)
+			if (Stage == 4)
 			{
 				TestTrue(TEXT("Final rally resumes after a miss"), bTestedFinalMiss);
 				TestFalse(TEXT("Last parry shatters the shield"), Boss->IsShieldEmitterActive());
@@ -465,7 +515,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Orb intercept charges and consumes the return"), Boss->GetRallyDamage() >= 2.f &&
 			(!Intercept->IsPoolActive() || Intercept->IsFadingOut()));
 		HitBarrier(30.f);
-		TestEqual(TEXT("Overflow capped at two bonus returns"), Boss->GetRallyDamage(), 20.f);
+		TestEqual(TEXT("Overflow capped at one bonus return"), Boss->GetRallyDamage(), 16.f);
 		Advance(18);
 		ARLProjectile* Guided = nullptr;
 		for (TActorIterator<ARLProjectile> It(World); It; ++It)
@@ -496,7 +546,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		Advance(30);
 		TestFalse(TEXT("Full charge waits for two complete patterns"), Boss->IsRallyOpportunity());
 		for (int32 Step = 0; Step < 320 && !Boss->IsRallyOpportunity(); ++Step) { Advance(1); }
-		TestTrue(TEXT("Overflow opens with two returns"), Boss->IsRallyOpportunity() && Boss->GetOverloadCount() == 2);
+		TestTrue(TEXT("Overflow opens with one return"), Boss->IsRallyOpportunity() && Boss->GetOverloadCount() == 1);
 		TestFalse(TEXT("Orbit hidden at rally start"), Orbit->IsVisible());
 		Boss->StopRallyEncounter();
 		Boss->StartRallyEncounter(BossShot);
@@ -943,7 +993,7 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 		Split->RegisterComponent();
 		TArray<TWeakObjectPtr<ARLEnemyCharacter>> Guards{Squad[2], Squad[1]};
 		Split->Start(*Squad[0], Guards, NormalDefinition);
-		TestEqual(TEXT("Two groups reserve time for both warnings"), Split->BeginVolley(), 1.2);
+		TestTrue(TEXT("Two groups reserve time for both warnings"), FMath::IsNearlyEqual(Split->BeginVolley(), 1.4, .001));
 		auto CollectShots = [World](ARLEnemyCharacter* Shooter)
 		{
 			int32 Count = 0;
@@ -957,12 +1007,27 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 			}
 			return Count;
 		};
-		Advance(18);
+		const FVector FirstTarget = Player->GetActorLocation();
+		const FVector EscapeTarget = FirstTarget + FVector(0, 650, 0);
+		Advance(10);
+		Player->SetActorLocation(EscapeTarget);
+		Advance(8);
 		TestEqual(TEXT("Left fires first"), CollectShots(Squad[1]), 1);
 		TestEqual(TEXT("Right holds fire"), CollectShots(Squad[2]), 0);
+		Player->SetActorLocation(FirstTarget);
 		Advance(8);
 		TestEqual(TEXT("No duplicate left shot"), CollectShots(Squad[1]), 0);
-		TestEqual(TEXT("Right follows after 0.4 seconds"), CollectShots(Squad[2]), 1);
+		TestEqual(TEXT("Second group shows a full warning"), CollectShots(Squad[2]), 0);
+		Advance(4);
+		for (TActorIterator<ARLProjectile> It(World); It; ++It)
+		{
+			if (It->IsPoolActive() && It->GetOwner() == Squad[2])
+			{
+				const FVector Lane = (EscapeTarget - Squad[2]->GetActorLocation()).GetSafeNormal2D();
+				TestTrue(TEXT("Second volley locks the escape position"), Lane.Dot(It->GetVelocity().GetSafeNormal2D()) > .999);
+			}
+		}
+		TestEqual(TEXT("Right follows after 0.6 seconds"), CollectShots(Squad[2]), 1);
 		TestNull(TEXT("Volley releases both escorts"), Player->FindComponentByClass<URLRallyFocusComponent>());
 	}
 	auto* Advanced = Squad[0];

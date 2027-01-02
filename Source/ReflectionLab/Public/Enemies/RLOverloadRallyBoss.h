@@ -73,12 +73,23 @@ private:
 	float PressureGap() const;
 	void SelectChainAttack();
 	void StartDuelFocus(APawn& Player, bool bFinalDuel);
+	bool IsCourseBeat(int32 Beat) const;
+	bool IsHeavyBeat(int32 Beat) const;
+	void LockCourse(ARLProjectile& Shot, APawn& Player, float Now);
+	bool BeginCounterPulse(float Now);
+	bool IsPlayerPinned(const APawn& Player, const FVector& Away) const;
+	UPROPERTY(Transient)
+	TObjectPtr<class UInstancedStaticMeshComponent> ReturnGuide;
+	TOptional<FVector> ReturnTarget;
+	bool bCoursePending = false;
+	int32 LastCourseSide = 0;
+	int32 NormalStreak = 0;
 	ECounter ChooseCounter() const;
-	void StartCounter(ARLProjectile& Shot, APawn& Player, float Now, int32 PreviousCount);
+	void StartCounter(ARLProjectile& Shot, APawn& Player, float Now);
 	float LimitRallySpeed(const ARLProjectile& Shot, const APawn& Player, float Speed) const;
 	void UpdateCounter(ARLProjectile& Shot, APawn& Player, float Now);
 	void BeginRecovery();
-	void FireVolley(const FVector& Direction, int32 Count, float Spacing, APawn* HomingTarget = nullptr);
+	void FireVolley(const FVector& Direction, int32 Count, float Spacing, APawn* HomingTarget = nullptr, float FixedSpeed = 0.f);
 	void UpdateBacklash(APawn& Player, float Now);
 	float AttackInterval(float Seconds) const { return IsOvercharged() ? Seconds * .7f : Seconds; }
 	void StartTravel(const FVector& Direction, float Distance, float Duration, bool bSide, FHitResult* OutWall = nullptr);
@@ -140,7 +151,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Rally")
 	TObjectPtr<URLExplosiveBossPresentationComponent> StaggerPresentation;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
-	int32 RequiredReturns = 5;
+	int32 RequiredReturns = 6;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
 	float OpeningSpeed = 1105.0f;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="1"))
@@ -155,7 +166,7 @@ private:
 	float PerfectRetreatDistance = 280.f;
 	UPROPERTY(EditDefaultsOnly, Category="Rally|Pressure", meta=(ClampMin="0.1"))
 	float MinimumFlightTime = .26f;
-	// Retained for serialized boss blueprints. Rally shots always aim at the player.
+	// Legacy serialized offset. Course distance now depends on phase and parry reach.
 	UPROPERTY()
 	float ReturnLateralOffset = 175.0f;
 	UPROPERTY(EditDefaultsOnly, Category="Rally", meta=(ClampMin="0.1"))
@@ -197,7 +208,7 @@ private:
 	bool bRetry = false;
 	float OverchargeEnd = 0.f;
 	float GuidedBurstTime = 0.f;
-	enum class EBacklash : uint8 { None, Windup, Pulse, Guided };
+	enum class EBacklash : uint8 { None, Windup, Retarget, Locked, Pulse, Guided };
 	EBacklash Backlash = EBacklash::None;
 	int32 BacklashTier = 0;
 	int32 GravityHits = 0;

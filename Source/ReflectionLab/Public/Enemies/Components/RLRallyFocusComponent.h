@@ -22,6 +22,7 @@ public:
 	bool IsDueling() const { return bDuel && FadeStart < 0.; }
 	int32 GetBeat() const { return Beat; }
 	float BeginDodgeBeat();
+	bool HasDodgedBeat() const { return DodgeBeat == EDodgeBeat::None; }
 	bool HasMissedDodgeBeat(bool bAtDeadline) const;
 	static constexpr float FeintDelay = .38f;
 	static float FeintScale(float Remaining);
@@ -52,6 +53,7 @@ private:
 		FVector Push = FVector::ZeroVector;
 		float Arrival = 0.f;
 		bool bArrived = false;
+		bool bVolleyArmed = false;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Arcs;
 		ARLEnemyCharacter* Resolve() const;
 	};
@@ -66,10 +68,12 @@ private:
 	static constexpr float DischargeStun = 1.8f;
 	bool bTransferAnnounced = false;
 	bool bSecondVolley = false;
+	int32 VolleyShooters = 0;
 	void UpdateEscorts(float Age);
 	void Stun(TConstArrayView<TWeakObjectPtr<ARLEnemyCharacter>> Escorts);
 	void UpdateTransfer(FStunnedEnemy& Entry, ARLEnemyCharacter& Enemy, float Age);
 	void ReleaseEscort(FStunnedEnemy& Entry, ARLEnemyCharacter& Enemy);
+	bool AimVolley(int32 First, int32 End, float Warning);
 	void FireVolley(int32 First, int32 End);
 	static void ClearArcs(FStunnedEnemy& Entry);
 	UStaticMeshComponent* MakeBeam(const FVector& From, const FVector& To, float Width, FLinearColor Tint);

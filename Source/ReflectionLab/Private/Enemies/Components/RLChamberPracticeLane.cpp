@@ -1,5 +1,6 @@
 #include "Enemies/Components/RLChamberPracticeComponent.h"
 
+#include "Enemies/Components/RLRallyLane.h"
 #include "Combat/RLProjectile.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -34,9 +35,26 @@ void URLChamberPracticeComponent::LockReturnLane(ARLEnemyCharacter& Enemy, APawn
 	const double StepSide = FVector::DotProduct(StepVelocity, Side);
 	const bool bCross = !FMath::IsNearlyZero(StepSide);
 	const double FirstSide = bCross ? -FMath::Sign(StepSide) : (FMath::RandBool() ? 1. : -1.);
-	const auto* Capsule = Hero->GetCapsuleComponent();
+	ReturnTarget = RLRallyLane::FindTarget(*Hero, Shot, Origin, Offset, FirstSide);
+	if (!ReturnTarget) { return; }
+	const FVector Aim = (*ReturnTarget - Origin).GetSafeNormal2D();
+	Enemy.EnemyMovementComponent->SetFacingLocked(true);
+	Enemy.SetActorRotation(Aim.Rotation());
+	Shot.SetActorLocation(Origin + Aim * (Enemy.GetSimpleCollisionRadius() + 28.));
+	auto* Material = RallyDefinition->HostileMaterial ? RallyDefinition->HostileMaterial.Get() : Enemy.DeathEffectShardMaterial.Get();
+	RLRallyLane::Show(Enemy, *Enemy.DeathEffectShardMesh, *Material, Shot.GetActorLocation(), *ReturnTarget, ReturnGuide);
+	FRLPlaytest::Event(this, StepSide * Aim.Dot(Side) < 0. ? TEXT("rally_cross") : TEXT("rally_wide"));
+}
+
+TOptional<FVector> RLRallyLane::FindTarget(const ARLPlayerCharacter& Hero, const ARLProjectile& Shot,
+	const FVector& Origin, double Offset, double FirstSide)
+{
+	const FVector Start = Hero.GetActorLocation();
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, (Start - Origin).GetSafeNormal2D());
+	const double Range = Hero.GetParryComponent()->GetReflectionRange();
+	const auto* Capsule = Hero.GetCapsuleComponent();
 	const auto* Ball = Shot.GetCollisionSphere();
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(RallyReturnLane), false, Hero);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(RallyReturnLane), false, &Hero);
 	Query.AddIgnoredActor(&Shot);
 	for (const double Sign : {FirstSide, -FirstSide})
 	{
@@ -44,45 +62,37 @@ void URLChamberPracticeComponent::LockReturnLane(ARLEnemyCharacter& Enemy, APawn
 		const FVector Aim = (Goal - Origin).GetSafeNormal2D();
 		// An oblique shot must clear the entire stationary parry disc on its way in.
 		if (FMath::Abs(FVector::CrossProduct(Start - Origin, Aim).Z) <= Range + 25.) { continue; }
-		if (GetWorld()->SweepTestByChannel(Start, Goal, FQuat::Identity, Capsule->GetCollisionObjectType(),
+		if (Hero.GetWorld()->SweepTestByChannel(Start, Goal, FQuat::Identity, Capsule->GetCollisionObjectType(),
 			Capsule->GetCollisionShape(-2.f), Query, FCollisionResponseParams(Capsule->GetCollisionResponseToChannels())))
 		{
 			continue;
 		}
 		const FVector End(Goal.X, Goal.Y, Origin.Z);
-		if (GetWorld()->SweepTestByObjectType(Origin, End, FQuat::Identity,
+		if (Hero.GetWorld()->SweepTestByObjectType(Origin, End, FQuat::Identity,
 			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(Ball->GetScaledSphereRadius()), Query))
 		{
 			continue;
 		}
 
-		ReturnTarget = End;
-		Enemy.EnemyMovementComponent->SetFacingLocked(true);
-		Enemy.SetActorRotation(Aim.Rotation());
-		Shot.SetActorLocation(Origin + Aim * (Enemy.GetSimpleCollisionRadius() + 28.));
-		ShowReturnLane(Shot, End);
-		FRLPlaytest::Event(this, StepSide * Sign < 0. ? TEXT("rally_cross") : TEXT("rally_wide"));
-		return;
+		return End;
 	}
-	// Both paths blocked: keep the ordinary aimed return.
+	return {};
 }
 
-void URLChamberPracticeComponent::ShowReturnLane(ARLProjectile& Shot, const FVector& Target)
+void RLRallyLane::Show(AActor& Owner, UStaticMesh& Mesh, UMaterialInterface& Material,
+	const FVector& From, const FVector& Target, TObjectPtr<UInstancedStaticMeshComponent>& ReturnGuide)
 {
-	const auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
-	UStaticMesh* Mesh = Enemy->DeathEffectShardMesh.Get();
 	if (!ReturnGuide)
 	{
-		ReturnGuide = NewObject<UInstancedStaticMeshComponent>(GetOwner());
+		ReturnGuide = NewObject<UInstancedStaticMeshComponent>(&Owner);
 		ReturnGuide->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		ReturnGuide->SetGenerateOverlapEvents(false);
 		ReturnGuide->SetCanEverAffectNavigation(false);
 		ReturnGuide->SetCastShadow(false);
 		ReturnGuide->SetReceivesDecals(false);
-		ReturnGuide->SetStaticMesh(Mesh);
+		ReturnGuide->SetStaticMesh(&Mesh);
 		ReturnGuide->RegisterComponent();
-		auto* Material = RallyDefinition->HostileMaterial ? RallyDefinition->HostileMaterial.Get() : Enemy->DeathEffectShardMaterial.Get();
-		if (auto* Glow = ReturnGuide->CreateDynamicMaterialInstance(0, Material))
+		if (auto* Glow = ReturnGuide->CreateDynamicMaterialInstance(0, &Material))
 		{
 			// The focus blend preserves saturated color but dims highlights clipped to white.
 			Glow->SetVectorParameterValue(TEXT("ProjectileColor"), FLinearColor(.38f, 0.f, 1.f));
@@ -91,8 +101,7 @@ void URLChamberPracticeComponent::ShowReturnLane(ARLProjectile& Shot, const FVec
 		}
 	}
 
-	const FVector Size = (Mesh->GetBounds().BoxExtent * 2.).ComponentMax(FVector::OneVector);
-	const FVector From = Shot.GetActorLocation();
+	const FVector Size = (Mesh.GetBounds().BoxExtent * 2.).ComponentMax(FVector::OneVector);
 	const FVector Direction = (Target - From).GetSafeNormal2D();
 	TArray<FTransform> Pieces;
 	const auto Segment = [&](const FVector& A, const FVector& B, double Width)
