@@ -938,6 +938,32 @@ float URLEnemyAttackComponent::GetDefaultReturnSpeed() const
 		FMath::Max(1.f, DefaultProjectileDefinition->ReflectedSpeedMultiplier);
 }
 
+int32 URLEnemyAttackComponent::FireBeamFlankShots(FVector Origin, FVector Direction, float Length)
+{
+	auto* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	auto* Pool = GetWorld()->GetSubsystem<URLProjectilePoolSubsystem>();
+	if (!Enemy || !Enemy->IsPoolActive() || !Player || !Pool || !ProjectileClass || !DefaultProjectileDefinition) { return 0; }
+	Origin.Z = Player->GetActorLocation().Z;
+	const FVector Side(-Direction.Y, Direction.X, 0.);
+	int32 Fired = 0;
+	for (int32 Row = 1; Row <= 4; ++Row)
+	{
+		const FVector Point = Origin + Direction * (FMath::Min(Length, 900.f) * Row / 4.f);
+		for (float Sign : {-1.f, 1.f})
+		{
+			const FVector Outward = Side * Sign;
+			if (auto* Shot = Pool->AcquireProjectile(ProjectileClass, FTransform(Outward.Rotation(), Point), Enemy, Enemy))
+			{
+				Shot->InitializeFromDefinition(DefaultProjectileDefinition, nullptr, false);
+				Shot->SetParryEnabled(true);
+				++Fired;
+			}
+		}
+	}
+	return Fired;
+}
+
 bool URLEnemyAttackComponent::FireFormationShot(const FVector& Target, float Speed)
 {
 	// The pair suspends normal cadence while coordinating. Never override a stun or a separate fire pause.

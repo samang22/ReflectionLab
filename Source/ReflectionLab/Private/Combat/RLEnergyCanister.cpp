@@ -1,4 +1,5 @@
 #include "Combat/RLEnergyCanister.h"
+#include "Components/InstancedStaticMeshComponent.h"
 
 #include "Combat/RLExplosionVisual.h"
 #include "Components/CapsuleComponent.h"
@@ -76,13 +77,38 @@ void ARLEnergyCanister::SetChargeColor(bool bPrimed)
 	if (!ChargeMaterial && EnergyMaterial) { ChargeMaterial = Core->CreateDynamicMaterialInstance(0, EnergyMaterial); }
 	if (!ChargeMaterial) { return; }
 	ChargeMaterial->SetVectorParameterValue(TEXT("ProjectileColor"),
-		bPrimed ? FLinearColor(.08f, .85f, 1.f) : FLinearColor(1.f, .27f, .025f));
-	ChargeMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), bPrimed ? 14.f : 3.f);
+		bPrimed ? FLinearColor(.08f, .85f, 1.f) :
+		(IsSupply() && !bEmergency ? FLinearColor(1.f, .74f, .09f) : FLinearColor(1.f, .22f, .025f)));
+	ChargeMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), bPrimed ? 14.f : bEmergency ? 6.f : 3.f);
 }
 
 void ARLEnergyCanister::SetEncounterActive(bool bActive)
 {
 	GetWorldTimerManager().ClearTimer(Fuse);
+	GetWorldTimerManager().ClearTimer(SupplyTimer);
+	GetWorldTimerManager().ClearTimer(TransferTimer);
+	ExposedUntil = 0.;
+	bEmergency = false;
+	if (Links) { Links->ClearInstances(); }
+	if (bActive && IsSupply())
+	{
+		if (!Links && EnergyMaterial)
+		{
+			Links = NewObject<UInstancedStaticMeshComponent>(this);
+			Links->SetupAttachment(GetRootComponent());
+			Links->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Links->SetCanEverAffectNavigation(false);
+			Links->SetCastShadow(false);
+			Links->SetStaticMesh(Core->GetStaticMesh());
+			Links->RegisterComponent();
+			if (auto* Mat = Links->CreateDynamicMaterialInstance(0, EnergyMaterial))
+			{
+				Mat->SetVectorParameterValue(TEXT("ProjectileColor"), FLinearColor(.8f,.52f,.06f));
+				Mat->SetScalarParameterValue(TEXT("EmissiveIntensity"), 1.1f);
+			}
+		}
+		GetWorldTimerManager().SetTimer(SupplyTimer, this, &ThisClass::SupplyPulse, .25f, true);
+	}
 	if (Burst.IsValid()) { Burst->Destroy(); }
 	Burst.Reset();
 	bArmed = bActive;
@@ -94,7 +120,107 @@ void ARLEnergyCanister::SetEncounterActive(bool bActive)
 void ARLEnergyCanister::EndPlay(const EEndPlayReason::Type Reason)
 {
 	GetWorldTimerManager().ClearTimer(Fuse);
+	GetWorldTimerManager().ClearTimer(SupplyTimer);
+	GetWorldTimerManager().ClearTimer(TransferTimer);
 	Super::EndPlay(Reason);
+}
+
+bool ARLEnergyCanister::CanReflectIntoSupply() const
+{
+	return bArmed && IsSupply() && ExposedUntil > GetWorld()->GetTimeSeconds();
+}
+
+bool ARLEnergyCanister::ReceiveBeam()
+{
+	if (!IsSupply() || !bArmed) { return false; }
+	if (CanReflectIntoSupply()) { return Prime(); }
+	ExposeSupply();
+	return true;
+}
+
+void ARLEnergyCanister::ExposeSupply()
+{
+	if (!bArmed || !IsSupply()) { return; }
+	ExposedUntil = GetWorld()->GetTimeSeconds() + 6.;
+	if (Links) { Links->ClearInstances(); }
+	UE_LOG(LogTemp, Display, TEXT("R05 unstable %s"), *GetName());
+	SetChargeColor(true);
+}
+
+void ARLEnergyCanister::EnterEmergency()
+{
+	if (!bArmed || bEmergency) { return; }
+	bEmergency = true;
+	const auto* Mode = GetWorld()->GetAuthGameMode();
+	const auto* Room = Mode ? Mode->FindComponentByClass<URLLinearChamberComponent>() : nullptr;
+	if (Room && Links)
+	{
+		for (const auto& Weak : Room->GetGridCells())
+		{
+			const auto* Other = Weak.Get();
+			if (Other && !Other->IsArmed() && Other->ActorHasTag(TEXT("RL.North")) != ActorHasTag(TEXT("RL.North")) &&
+				FMath::Abs(Other->GetActorLocation().X - GetActorLocation().X) < 100.f)
+			{
+				TransferFrom = Other->GetActorLocation();
+				TransferAt = GetWorld()->GetTimeSeconds();
+				GetWorldTimerManager().SetTimer(TransferTimer, this, &ThisClass::TransferPulse, .033f, true);
+				break;
+			}
+		}
+	}
+	if (!CanReflectIntoSupply()) { SetChargeColor(false); }
+}
+
+void ARLEnergyCanister::TransferPulse()
+{
+	const float T = (GetWorld()->GetTimeSeconds() - TransferAt) / .75f;
+	Links->ClearInstances();
+	if (!bArmed || T >= 1.f) { GetWorldTimerManager().ClearTimer(TransferTimer); return; }
+	const FVector End = GetActorLocation();
+	for (int32 I = 0; I < 5; ++I)
+	{
+		const FVector Point = FMath::Lerp(TransferFrom, End, FMath::Max(0.f, T - I*.027f)) + FVector(0,0,65);
+		Links->AddInstance(FTransform(FQuat::Identity, Point, FVector(.3f - I*.05f)), true);
+	}
+}
+
+void ARLEnergyCanister::SupplyPulse()
+{
+	if (!bArmed) { return; }
+	if (Links) { Links->ClearInstances(); }
+	if (ExposedUntil > 0.)
+	{
+		if (CanReflectIntoSupply())
+		{
+			if (ChargeMaterial) { ChargeMaterial->SetScalarParameterValue(TEXT("EmissiveIntensity"), 9.f + 6.f * FMath::Sin(GetWorld()->GetTimeSeconds()*16.)); }
+			return;
+		}
+		ExposedUntil = 0.;
+		SetChargeColor(false);
+	}
+	auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+	auto* Room = Mode ? Mode->FindComponentByClass<URLLinearChamberComponent>() : nullptr;
+	if (!Room) { return; }
+	for (const auto& Weak : Room->GetApproachEnemies())
+	{
+		auto* Unit = Weak.Get();
+		if (!Unit || !Unit->IsPoolActive() || Unit->IsSpawning()) { continue; }
+		auto* Shield = Unit->FindComponentByClass<URLEnemyShieldComponent>();
+		const bool bRobot = Shield->IsGridRobot();
+		if (FVector::DistSquared2D(GetActorLocation(), Unit->GetActorLocation()) <= FMath::Square(bRobot ? 1100.f : ShieldRadius))
+		{
+			if (bEmergency && bRobot) { Shield->EmergencyBoost(); }
+			Shield->ReceiveSupply();
+			if (Links && !GetWorldTimerManager().IsTimerActive(TransferTimer) && (bRobot || Unit->IsShieldEmitterActive()))
+			{
+				const FVector Start = GetActorLocation() + FVector(0,0,12);
+				const FVector Delta = (Unit->GetActorLocation() - Start).GetSafeNormal2D() *
+					FVector::Dist2D(Unit->GetActorLocation(), Start);
+				Links->AddInstance(FTransform(Delta.Rotation(), Start + Delta * .5f,
+					FVector(Delta.Size() / 100.f, bRobot ? .09f : .036f, .036f)), true);
+			}
+		}
+	}
 }
 
 bool ARLEnergyCanister::Prime()
@@ -102,6 +228,8 @@ bool ARLEnergyCanister::Prime()
 	if (!bArmed) { return false; }
 	// Reserve this node before scheduling so cycles and simultaneous blasts cannot retrigger it.
 	bArmed = false;
+	if (Links) { Links->ClearInstances(); }
+	GetWorldTimerManager().ClearTimer(SupplyTimer);
 	Sensor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SetChargeColor(true);
 	GetWorldTimerManager().SetTimer(Fuse, this, &ThisClass::Discharge, FMath::Max(.01f, FuseSeconds), false);
@@ -115,7 +243,7 @@ void ARLEnergyCanister::Discharge()
 	const auto* Mode = World->GetAuthGameMode<ARLGameModeBase>();
 	const auto* Chamber = Mode ? Mode->FindComponentByClass<URLLinearChamberComponent>() : nullptr;
 	if (Mode && (!Chamber || Mode->GetChamberBoss() || Mode->GetRunState() != ERLRunState::PlayingRound ||
-		Mode->GetCurrentRoundNumber() != 1)) { return; }
+		(!IsSupply() && Mode->GetCurrentRoundNumber() != 1))) { return; }
 
 	const FVector Center = Sensor->GetComponentLocation();
 	FCollisionObjectQueryParams Types(ECC_WorldStatic);
@@ -131,7 +259,15 @@ void ARLEnergyCanister::Discharge()
 			if (Next->GetLevel() == GetLevel() &&
 				FVector::DistSquared2D(Next->GetActorLocation(), Center) <= FMath::Square(ChainRadius))
 			{
-				Next->Prime();
+				if (IsSupply())
+				{
+					if (!Chamber || !Chamber->UsesSplitGrid() ||
+						ActorHasTag(TEXT("RL.North")) == Next->ActorHasTag(TEXT("RL.North")))
+					{
+						Next->ExposeSupply();
+					}
+				}
+				else if (!Next->IsSupply()) { Next->Prime(); }
 			}
 			continue;
 		}
@@ -144,7 +280,8 @@ void ARLEnergyCanister::Discharge()
 		if (Offset.SizeSquared2D() > FMath::Square(ShieldRadius)) { continue; }
 		if (auto* Shield = Enemy->FindComponentByClass<URLEnemyShieldComponent>(); Shield && !Shield->IsSupportProtected())
 		{
-			Shield->BreakBarrier(Offset);
+			if (IsSupply()) { Shield->DisruptSupply(Offset); }
+			else { Shield->BreakBarrier(Offset); }
 			++Broken;
 		}
 	}

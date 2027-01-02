@@ -17,7 +17,7 @@ class REFLECTIONLAB_API ARLRobotMinionCharacter : public ARLEnemyCharacter
 public:
 	ARLRobotMinionCharacter();
 	virtual bool IsPreparingShot() const override;
-	void StartWithPracticeLaser();
+	void StartWithPracticeLaser(const AActor* Marker = nullptr);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Minion") TObjectPtr<URLRobotMinionDataAsset> Settings;
 protected:
 	virtual void BeginPlay() override;

@@ -791,7 +791,32 @@ bool FRLRobotPracticeLaserTest::RunTest(const FString& Parameters)
 			Visual->TickComponent(5.0f, LEVELTICK_All, nullptr);
 		}
 	};
+	auto* Plating = Minion->FindComponentByClass<URLEnemyShieldComponent>();
+	if (!Plating) { return false; }
+	TestEqual(TEXT("Opening aim"), URLBossLaserComponent::HubAimTime(5), 2.f);
+	TestEqual(TEXT("Ring phase aim"), URLBossLaserComponent::HubAimTime(4), 1.7f);
+	TestEqual(TEXT("Double phase aim"), URLBossLaserComponent::HubAimTime(2), 1.4f);
+	TestEqual(TEXT("Solo aim"), URLBossLaserComponent::HubAimTime(0), 1.4f);
 	Minion->StartWithPracticeLaser();
+	TestEqual(TEXT("Six layers"), Plating->RobotLayers(), 6);
+	TestTrue(TEXT("Armor covers robot"), Plating->GetShieldRadius() >= 180.f);
+	Plating->LockHub(true);
+	Plating->HitRobotArmor(6, FVector::ForwardVector);
+	TestEqual(TEXT("Linked hub retains armor"), Plating->RobotLayers(), 6);
+	Plating->LockHub(false);
+	Plating->HitRobotArmor(3, FVector::ForwardVector);
+	TestEqual(TEXT("Friendly beam removes three"), Plating->RobotLayers(), 3);
+	Plating->EmergencyBoost();
+	Plating->EmergencyBoost();
+	TestEqual(TEXT("Emergency boosts once"), Plating->RobotLayers(), 5);
+	Plating->SetCooling(true);
+	Plating->TryAbsorbReflectedProjectile(FVector::ForwardVector);
+	TestEqual(TEXT("Cooling return removes three"), Plating->RobotLayers(), 2);
+	TestTrue(TEXT("Bat can finish cooling armor"), Minion->ProvokeBatCounter());
+	TestFalse(TEXT("Bat broke shield"), Plating->IsEmitterActive());
+	Plating->ReceiveSupply();
+	TestFalse(TEXT("Supply cannot instantly restore"), Plating->IsEmitterActive());
+	Plating->InitRobotArmor();
 	TickLaser();
 	FinishSpawn();
 	TickLaser();
@@ -803,11 +828,54 @@ bool FRLRobotPracticeLaserTest::RunTest(const FString& Parameters)
 	TickLaser();
 	TestTrue(TEXT("Approach minion starts with the usual laser telegraph"), Laser->IsPreparing());
 	TestFalse(TEXT("The opening telegraph does not skip to damage"), Laser->IsFiring());
+	TestTrue(TEXT("Practice laser uses the room rules"), Laser->IsPractice());
+	TestFalse(TEXT("Cannot restart an active telegraph"), Laser->RequestLaser());
+	Laser->Cancel(true);
+	TestTrue(TEXT("A provocation can cut the cooldown short"), Laser->RequestLaser());
+	TestFalse(TEXT("A second request cannot queue another attack"), Laser->RequestLaser());
+	TickLaser();
+	TestTrue(TEXT("Provocation still telegraphs before firing"), Laser->IsPreparing());
 	Minion->ReturnToPool();
 	if (!TestEqual(TEXT("Reused minion"), Pool->AcquireEnemy(MinionClass, Transform),
 		static_cast<ARLEnemyCharacter*>(Minion))) { return false; }
 	FinishSpawn();
 	TickLaser();
+	TestFalse(TEXT("A boss summon does not inherit room rules"), Laser->IsPractice());
+	TestFalse(TEXT("A boss summon has no grid armor"), Plating->IsGridRobot());
+	TestFalse(TEXT("A boss summon cannot be provoked"), Laser->RequestLaser());
+	auto* Armor = Minion->FindComponentByClass<URLEnemyShieldComponent>();
+	if (!TestNotNull(TEXT("Shield component"), Armor)) { return false; }
+	Armor->SetEmitter(true);
+	Armor->Reinforce();
+	for (int32 Hit = 0; Hit < 4; ++Hit)
+	{
+		Armor->TryAbsorbReflectedProjectile(FVector::ForwardVector);
+		TestTrue(TEXT("Armored shooter survives four returned shots"), Armor->IsEmitterActive());
+	}
+	Armor->TryAbsorbReflectedProjectile(FVector::ForwardVector);
+	TestFalse(TEXT("Fifth return breaks grid armor"), Armor->IsEmitterActive());
+	Armor->SetEmitter(true);
+	Armor->Reinforce();
+	Armor->SetGridState(false, false);
+	Armor->TryAbsorbReflectedProjectile(FVector::ForwardVector);
+	TestTrue(TEXT("First fallback hit"), Armor->IsEmitterActive());
+	Armor->TryAbsorbReflectedProjectile(FVector::ForwardVector);
+	TestFalse(TEXT("Second fallback hit"), Armor->IsEmitterActive());
+	Armor->SetEmitter(true);
+	Armor->Reinforce();
+	Armor->DisruptSupply(FVector::ForwardVector);
+	TestFalse(TEXT("Laser breaks armor immediately"), Armor->IsEmitterActive());
+	Minion->ReturnToPool();
+	if (!Pool->AcquireEnemy(MinionClass, Transform)) { return false; }
+	FinishSpawn();
+	Armor->SetEmitter(true);
+	Armor->TryAbsorbReflectedProjectile(FVector::ForwardVector);
+	TestFalse(TEXT("No armor on reuse"), Armor->IsEmitterActive());
+	Armor->InitLaserGuard();
+	Armor->TryAbsorbReflectedProjectile(FVector::ForwardVector);
+	TestTrue(TEXT("Guard resists reflected shots"), Armor->IsEmitterActive());
+	Armor->DisruptSupply(FVector::ForwardVector);
+	TestFalse(TEXT("Beam removes guard shield"), Armor->IsEmitterActive());
 	TestFalse(TEXT("Ordinary minion activation has no opening laser queued"), Laser->IsPreparing());
 	return true;
 }

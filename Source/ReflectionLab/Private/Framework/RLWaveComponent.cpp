@@ -8,6 +8,7 @@
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLEnemySpawner.h"
 #include "Enemies/RLRobotMinionCharacter.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/RLArenaExperimentComponent.h"
@@ -167,6 +168,19 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 				if (Experiment) { Plan.Arena.RegisterEnemy(SpawnedEnemy, EnemyIndex); }
 				++SpawnedEnemyCount;
 				if (Layout.bApproach) { ApproachEnemies.Add(SpawnedEnemy); }
+				if (Layout.bAuthoredApproach && Encounter == ERLChamberEncounter::FinalBoss)
+				{
+					const auto* Marker = ApproachSpawns[EnemyIndex].Marker.Get();
+					if (Marker && Marker->ActorHasTag(TEXT("RL.LaserGuard")))
+					{
+						SpawnedEnemy->FindComponentByClass<URLEnemyShieldComponent>()->InitLaserGuard();
+						SpawnedEnemy->SetTutorialMovementLocked(true);
+					}
+					else if (Marker && Marker->ActorHasTag(TEXT("RL.Armored")))
+					{
+						SpawnedEnemy->FindComponentByClass<URLEnemyShieldComponent>()->Reinforce();
+					}
+				}
 				if (Layout.bAssault) { Plan.Chamber.ConfigureAssaultEnemy(*SpawnedEnemy, ApproachSpawns[EnemyIndex].Marker.Get(), EnemyIndex); }
 				if (Layout.bBankRoom)
 				{
@@ -175,7 +189,7 @@ ERLDeploymentResult URLWaveComponent::Deploy(const FRLWaveDeployment& Plan, TWea
 				}
 				if (bSpecialEnemy)
 				{
-					if (auto* Minion = Cast<ARLRobotMinionCharacter>(SpawnedEnemy)) { Minion->StartWithPracticeLaser(); }
+					if (auto* Minion = Cast<ARLRobotMinionCharacter>(SpawnedEnemy)) { Minion->StartWithPracticeLaser(ApproachSpawns.IsValidIndex(EnemyIndex) ? ApproachSpawns[EnemyIndex].Marker.Get() : nullptr); }
 				}
 				if (!Layout.bAuthoredApproach && !bTutorialRound && (Layout.bApproach || !RoundDefinition->EnemyClass) && RoundDefinition->bOverrideEnemyHealth)
 				{

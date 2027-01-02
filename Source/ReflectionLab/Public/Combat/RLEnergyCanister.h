@@ -24,11 +24,26 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	void SetEncounterActive(bool bActive);
+	void EnterEmergency();
 	bool IsArmed() const { return bArmed; }
 	bool Prime();
+	bool ReceiveBeam();
+	bool IsSupply() const { return ActorHasTag(TEXT("RL.Supply")); }
+	bool CanReflectIntoSupply() const;
 
 private:
 	void Discharge();
+	void SupplyPulse();
+	bool bEmergency = false;
+	FVector TransferFrom = FVector::ZeroVector;
+	double TransferAt = -10.;
+	FTimerHandle TransferTimer;
+	void TransferPulse();
+	UPROPERTY(Transient)
+	TObjectPtr<class UInstancedStaticMeshComponent> Links;
+	void ExposeSupply();
+	FTimerHandle SupplyTimer;
+	double ExposedUntil = 0.;
 	void SetChargeColor(bool bPrimed);
 
 	UPROPERTY(VisibleAnywhere, Category="Canister")

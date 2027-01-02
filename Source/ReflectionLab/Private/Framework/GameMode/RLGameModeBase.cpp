@@ -1113,9 +1113,9 @@ void ARLGameModeBase::BeginWave(int32 WaveIndex)
 		LinearChamber->PrepareBankRoom(ApproachSpawns);
 		if (WaveIndex == 1) { WaveDefinition.EnemyCount = FMath::Min(10, WaveDefinition.EnemyCount); }
 	}
-	if (Layout.bAssault)
+	if (Layout.bAssault || (Layout.bAuthoredApproach && RoundDefinition->ChamberEncounter == ERLChamberEncounter::FinalBoss))
 	{
-		LinearChamber->SplitReinforcements(ApproachSpawns);
+		LinearChamber->SplitReinforcements(ApproachSpawns, RoundDefinition->ChamberEncounter == ERLChamberEncounter::FinalBoss ? WaveIndex : INDEX_NONE);
 		WaveDefinition.RingAttack.ShotInterval = 0;
 		WaveDefinition.RingAttack.Weight = 0;
 		WaveDefinition.ProjectileRules.Reset();

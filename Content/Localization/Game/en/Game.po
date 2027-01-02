@@ -440,6 +440,55 @@ msgctxt "ReflectionLabContent,Wave.HotEntry"
 msgid "HotEntry"
 msgstr "HotEntry"
 
+#. Key:	Wave.BeamBait
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.BeamBait"
+msgid "Friendly Fire"
+msgstr "Friendly Fire"
+
+#. Key:	Wave.GridBreak
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.GridBreak"
+msgid "Power Grid"
+msgstr "Power Grid"
+
+#. Key:	Wave.GridChain
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Wave.GridChain"
+msgid "Chain Collapse"
+msgstr "Chain Collapse"
+
+#. Key:	Briefing.BeamBait
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.BeamBait"
+msgid "LURE THE BEAM INTO AMBER SHIELDS"
+msgstr "LURE THE BEAM INTO AMBER SHIELDS"
+
+#. Key:	Briefing.BeamCross
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.BeamCross"
+msgid "BAT A ROBOT SHIELD TO CALL A BEAM"
+msgstr "BAT A ROBOT SHIELD TO CALL A BEAM"
+
+#. Key:	Briefing.GridBreak
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.GridBreak"
+msgid "AIM THEIR BEAMS AT THE POWER CELLS"
+msgstr "AIM THEIR BEAMS AT THE POWER CELLS"
+
+#. Key:	Briefing.GridChain
+#. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
+#: LocalizationSource/ReflectionLabContent.csv
+msgctxt "ReflectionLabContent,Briefing.GridChain"
+msgid "PARRY INTO A CYAN CELL TO CHAIN THE BLAST"
+msgstr "PARRY INTO A CYAN CELL TO CHAIN THE BLAST"
+
 #. Key:	Wave.LaserDrill
 #. SourceLocation:	LocalizationSource/ReflectionLabContent.csv
 #: LocalizationSource/ReflectionLabContent.csv
@@ -2016,477 +2065,498 @@ msgid "Unavailable key. Press Esc to cancel."
 msgstr "Unavailable key. Press Esc to cancel."
 
 #. Key:	Pending
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(236)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(236)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(238)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(238)
 msgctxt "RLOptions,Pending"
 msgid "Apply to save changes"
 msgstr "Apply to save changes"
 
 #. Key:	Auto
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(304)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(304)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(308)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(308)
 msgctxt "RLOptions,Auto"
 msgid "Auto"
 msgstr "Auto"
 
 #. Key:	Keep
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(322)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(322)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(326)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(326)
 msgctxt "RLOptions,Keep"
 msgid "Keep display changes?  {0} s"
 msgstr "Keep display changes?  {0} s"
 
 #. Key:	Confirm
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(324)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(324)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(328)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(328)
 msgctxt "RLOptions,Confirm"
 msgid "Keep changes"
 msgstr "Keep changes"
 
 #. Key:	Revert
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(328)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(328)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(332)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(332)
 msgctxt "RLOptions,Revert"
 msgid "Revert"
 msgstr "Revert"
 
 #. Key:	Title
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(332)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(332)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(336)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(336)
 msgctxt "RLOptions,Title"
 msgid "Settings"
 msgstr "Settings"
 
 #. Key:	Lang
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(348)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(348)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(352)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(352)
 msgctxt "RLOptions,Lang"
 msgid "Language"
 msgstr "Language"
 
 #. Key:	Damage
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(350)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(350)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(354)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(354)
 msgctxt "RLOptions,Damage"
 msgid "Damage numbers"
 msgstr "Damage numbers"
 
+#. Key:	AutoZoom
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
+msgctxt "RLOptions,AutoZoom"
+msgid "Automatic camera zoom"
+msgstr "Automatic camera zoom"
+
+#. Key:	CameraDistance
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
+msgctxt "RLOptions,CameraDistance"
+msgid "Camera distance"
+msgstr "Camera distance"
+
 #. Key:	DamageHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(351)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(351)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
 msgctxt "RLOptions,DamageHelp"
 msgid "Damage numbers show health lost on a hit."
 msgstr "Damage numbers show health lost on a hit."
 
+#. Key:	AutoZoomHelp
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(360)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(360)
+msgctxt "RLOptions,AutoZoomHelp"
+msgid "Turn off automatic zoom to adjust the camera distance here or with the mouse wheel in combat. Click the wheel to reset."
+msgstr "Turn off automatic zoom to adjust the camera distance here or with the mouse wheel in combat. Click the wheel to reset."
+
 #. Key:	Sensitivity
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(355)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
 msgctxt "RLOptions,Sensitivity"
 msgid "Mouse sensitivity"
 msgstr "Mouse sensitivity"
 
 #. Key:	Aim
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(356)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(365)
 msgctxt "RLOptions,Aim"
 msgid "Precision multiplier"
 msgstr "Precision multiplier"
 
 #. Key:	Cursor
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(357)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(357)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
 msgctxt "RLOptions,Cursor"
 msgid "Cursor size"
 msgstr "Cursor size"
 
 #. Key:	Forward
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(367)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(367)
 msgctxt "RLOptions,Forward"
 msgid "Forward"
 msgstr "Forward"
 
 #. Key:	Backwards
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(367)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(367)
 msgctxt "RLOptions,Backwards"
 msgid "Backward"
 msgstr "Backward"
 
 #. Key:	Left
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(358)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(367)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(367)
 msgctxt "RLOptions,Left"
 msgid "Left"
 msgstr "Left"
 
 #. Key:	Right
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
 msgctxt "RLOptions,Right"
 msgid "Right"
 msgstr "Right"
 
 #. Key:	Parry
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
 msgctxt "RLOptions,Parry"
 msgid "Parry / hold to aim"
 msgstr "Parry / hold to aim"
 
 #. Key:	Roll
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(359)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(368)
 msgctxt "RLOptions,Roll"
 msgid "Dodge roll"
 msgstr "Dodge roll"
 
 #. Key:	Press
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(363)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(363)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(372)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(372)
 msgctxt "RLOptions,Press"
 msgid "Press a key"
 msgstr "Press a key"
 
 #. Key:	CancelBind
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(364)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(373)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(373)
 msgctxt "RLOptions,CancelBind"
 msgid "Esc cancels binding"
 msgstr "Esc cancels binding"
 
 #. Key:	Preview
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(366)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(375)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(375)
 msgctxt "RLOptions,Preview"
 msgid "Sensitivity test"
 msgstr "Sensitivity test"
 
 #. Key:	Precise
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(398)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(398)
 msgctxt "RLOptions,Precise"
 msgid "Test mode  /  Precision"
 msgstr "Test mode  /  Precision"
 
 #. Key:	Normal
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(389)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(398)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(398)
 msgctxt "RLOptions,Normal"
 msgid "Test mode  /  Normal"
 msgstr "Test mode  /  Normal"
 
 #. Key:	InputHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(391)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(391)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(400)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(400)
 msgctxt "RLOptions,InputHelp"
 msgid "Move the mouse in the test area. Precision multiplies normal sensitivity. Select an action and press a key or mouse button. Occupied keys swap actions."
 msgstr "Move the mouse in the test area. Precision multiplies normal sensitivity. Select an action and press a key or mouse button. Occupied keys swap actions."
 
 #. Key:	DisplayGroup
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(395)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(395)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(404)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(404)
 msgctxt "RLOptions,DisplayGroup"
 msgid "Display and quality"
 msgstr "Display and quality"
 
 #. Key:	Mode
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(396)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(396)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(405)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(405)
 msgctxt "RLOptions,Mode"
 msgid "Display mode"
 msgstr "Display mode"
 
 #. Key:	Full
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(406)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(406)
 msgctxt "RLOptions,Full"
 msgid "Fullscreen"
 msgstr "Fullscreen"
 
 #. Key:	Window
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(406)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(406)
 msgctxt "RLOptions,Window"
 msgid "Windowed"
 msgstr "Windowed"
 
 #. Key:	Borderless
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(397)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(406)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(406)
 msgctxt "RLOptions,Borderless"
 msgid "Borderless"
 msgstr "Borderless"
 
 #. Key:	Res
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(399)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(399)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(408)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(408)
 msgctxt "RLOptions,Res"
 msgid "Resolution"
 msgstr "Resolution"
 
 #. Key:	Cap
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(402)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(402)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(411)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(411)
 msgctxt "RLOptions,Cap"
 msgid "Frame rate limit"
 msgstr "Frame rate limit"
 
 #. Key:	Unlimited
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(403)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(403)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(412)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(412)
 msgctxt "RLOptions,Unlimited"
 msgid "Unlimited"
 msgstr "Unlimited"
 
 #. Key:	Sync
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(404)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(404)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(413)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(413)
 msgctxt "RLOptions,Sync"
 msgid "VSync"
 msgstr "VSync"
 
 #. Key:	Low
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
 msgctxt "RLOptions,Low"
 msgid "Low"
 msgstr "Low"
 
 #. Key:	Medium
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
 msgctxt "RLOptions,Medium"
 msgid "Medium"
 msgstr "Medium"
 
 #. Key:	High
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
 msgctxt "RLOptions,High"
 msgid "High"
 msgstr "High"
 
 #. Key:	Epic
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
 msgctxt "RLOptions,Epic"
 msgid "Epic"
 msgstr "Epic"
 
 #. Key:	Cinematic
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(407)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
 msgctxt "RLOptions,Cinematic"
 msgid "Cinematic"
 msgstr "Cinematic"
 
 #. Key:	Custom
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(408)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(408)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(417)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(417)
 msgctxt "RLOptions,Custom"
 msgid "Custom"
 msgstr "Custom"
 
 #. Key:	Quality
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(410)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(410)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(419)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(419)
 msgctxt "RLOptions,Quality"
 msgid "Quality"
 msgstr "Quality"
 
 #. Key:	EditorVideo
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(412)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(412)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(421)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(421)
 msgctxt "RLOptions,EditorVideo"
 msgid "PIE controls display mode, resolution and VSync. Test them in standalone play."
 msgstr "PIE controls display mode, resolution and VSync. Test them in standalone play."
 
 #. Key:	VideoHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(413)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(413)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(422)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(422)
 msgctxt "RLOptions,VideoHelp"
 msgid "Borderless uses desktop resolution. Confirm display changes within 15 seconds or the previous display mode will be restored."
 msgstr "Borderless uses desktop resolution. Confirm display changes within 15 seconds or the previous display mode will be restored."
 
 #. Key:	PresetHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(416)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(425)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(425)
 msgctxt "RLOptions,PresetHelp"
 msgid "A preset changes render scale and quality levels. Bloom, camera shake and motion blur keep their own settings."
 msgstr "A preset changes render scale and quality levels. Bloom, camera shake and motion blur keep their own settings."
 
 #. Key:	RenderGroup
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(420)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(420)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(429)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(429)
 msgctxt "RLOptions,RenderGroup"
 msgid "Rendering and motion"
 msgstr "Rendering and motion"
 
 #. Key:	RenderScale
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(421)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(421)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(430)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(430)
 msgctxt "RLOptions,RenderScale"
 msgid "Render scale"
 msgstr "Render scale"
 
 #. Key:	Shadows
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(422)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(422)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(431)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(431)
 msgctxt "RLOptions,Shadows"
 msgid "Shadow quality"
 msgstr "Shadow quality"
 
 #. Key:	Reflections
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(423)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(423)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(432)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(432)
 msgctxt "RLOptions,Reflections"
 msgid "Reflection quality"
 msgstr "Reflection quality"
 
 #. Key:	EffectsQuality
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(424)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(424)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(433)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(433)
 msgctxt "RLOptions,EffectsQuality"
 msgid "Effects quality"
 msgstr "Effects quality"
 
 #. Key:	Bloom
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(425)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(425)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(434)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(434)
 msgctxt "RLOptions,Bloom"
 msgid "Bloom intensity"
 msgstr "Bloom intensity"
 
 #. Key:	Shake
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(426)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(426)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(435)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(435)
 msgctxt "RLOptions,Shake"
 msgid "Camera shake"
 msgstr "Camera shake"
 
 #. Key:	MotionBlur
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(427)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(427)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(436)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(436)
 msgctxt "RLOptions,MotionBlur"
 msgid "Motion blur"
 msgstr "Motion blur"
 
 #. Key:	ReadabilityHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(428)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(428)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(437)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(437)
 msgctxt "RLOptions,ReadabilityHelp"
 msgid "Render scale stays at 70% or higher to keep bullets, parry arcs and attack warnings visible."
 msgstr "Render scale stays at 70% or higher to keep bullets, parry arcs and attack warnings visible."
 
 #. Key:	Master
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(432)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(432)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(441)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(441)
 msgctxt "RLOptions,Master"
 msgid "Master"
 msgstr "Master"
 
 #. Key:	Effects
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(433)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(433)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
 msgctxt "RLOptions,Effects"
 msgid "Sound effects"
 msgstr "Sound effects"
 
 #. Key:	Music
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(434)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(434)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(443)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(443)
 msgctxt "RLOptions,Music"
 msgid "Music"
 msgstr "Music"
 
 #. Key:	Voice
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(435)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(435)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(444)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(444)
 msgctxt "RLOptions,Voice"
 msgid "VERA voice"
 msgstr "VERA voice"
 
 #. Key:	AudioHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(436)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(436)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(445)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(445)
 msgctxt "RLOptions,AudioHelp"
 msgid "Master affects all game audio. VERA voice and subtitles can be adjusted independently."
 msgstr "Master affects all game audio. VERA voice and subtitles can be adjusted independently."
 
 #. Key:	Subs
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(440)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(440)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(449)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(449)
 msgctxt "RLOptions,Subs"
 msgid "Subtitles"
 msgstr "Subtitles"
 
 #. Key:	Size
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(441)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(441)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(450)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(450)
 msgctxt "RLOptions,Size"
 msgid "Subtitle size"
 msgstr "Subtitle size"
 
 #. Key:	Small
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(451)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(451)
 msgctxt "RLOptions,Small"
 msgid "Small"
 msgstr "Small"
 
 #. Key:	Large
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(451)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(451)
 msgctxt "RLOptions,Large"
 msgid "Large"
 msgstr "Large"
 
 #. Key:	Standard
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(442)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(451)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(451)
 msgctxt "RLOptions,Standard"
 msgid "Standard"
 msgstr "Standard"
 
 #. Key:	Opacity
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(444)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(444)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(453)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(453)
 msgctxt "RLOptions,Opacity"
 msgid "Subtitle background"
 msgstr "Subtitle background"
 
 #. Key:	Flash
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(445)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(445)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(454)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(454)
 msgctxt "RLOptions,Flash"
 msgid "Combat flashes"
 msgstr "Combat flashes"
 
 #. Key:	FlashHelp
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(446)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(446)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(455)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(455)
 msgctxt "RLOptions,FlashHelp"
 msgid "Adjust the cursor flash, bat impact flare and overload transfer pulse. Attack warnings remain visible."
 msgstr "Adjust the cursor flash, bat impact flare and overload transfer pulse. Attack warnings remain visible."
 
 #. Key:	Back
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(453)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(453)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(462)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(462)
 msgctxt "RLOptions,Back"
 msgid "Esc   Back"
 msgstr "Esc   Back"
 
 #. Key:	Reset
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(455)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(455)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(464)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(464)
 msgctxt "RLOptions,Reset"
 msgid "Reset tab"
 msgstr "Reset tab"
 
 #. Key:	Apply
-#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(456)
-#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(456)
+#. SourceLocation:	Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(465)
+#: Source/ReflectionLab/Private/UI/RLOptionsWidget.cpp(465)
 msgctxt "RLOptions,Apply"
 msgid "Apply"
 msgstr "Apply"

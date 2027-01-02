@@ -75,6 +75,13 @@ Wave.FALSE SIGNAL,FALSE SIGNAL
 Wave.FinalSurge,FinalSurge
 Wave.HotEntry,HotEntry
 Wave.LAST REFLECTION,LAST REFLECTION
+Wave.BeamBait,Friendly Fire
+Wave.GridBreak,Power Grid
+Wave.GridChain,Chain Collapse
+Briefing.BeamBait,LURE THE BEAM INTO AMBER SHIELDS
+Briefing.BeamCross,BAT A ROBOT SHIELD TO CALL A BEAM
+Briefing.GridBreak,AIM THEIR BEAMS AT THE POWER CELLS
+Briefing.GridChain,PARRY INTO A CYAN CELL TO CHAIN THE BLAST
 Wave.LaserDrill,LaserDrill
 Wave.MixedPressure,MixedPressure
 Wave.OVERLOAD RALLY,OVERLOAD RALLY

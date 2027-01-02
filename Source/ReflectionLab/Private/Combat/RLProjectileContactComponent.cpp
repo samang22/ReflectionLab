@@ -31,6 +31,15 @@ void URLProjectileContactComponent::ResolveProjectileContact(AActor* OtherActor)
 	}
 	if (auto* Cell = Cast<ARLEnergyCanister>(OtherActor))
 	{
+		if (Cell->IsSupply())
+		{
+			if (Projectile->IsReflected() && Cell->CanReflectIntoSupply() && Cell->Prime())
+			{
+				UE_LOG(LogTemp, Display, TEXT("R05 chain return"));
+				Projectile->ReturnToPool();
+			}
+			return;
+		}
 		if (Projectile->IsReflected() && Projectile->IsExplosive() && Cell->Prime())
 		{
 			Projectile->GetSpecialComponent()->Explode();

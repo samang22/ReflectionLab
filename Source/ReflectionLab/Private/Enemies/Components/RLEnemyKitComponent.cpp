@@ -275,9 +275,10 @@ void URLEnemyKitComponent::AnimateTripod(float Dt, const ARLEnemyCharacter& Unit
 	const FVector Tip = Socket.GetLocation();
 	const float Floor = -Unit.GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	const FVector Center(0,0,Floor+122-Load*5);
-	// This shorter rig shares the old attack sockets and the original barrier hit test.
+	// Practice armor follows the tripod shell. Preserve the summon hit test.
 	const auto* Shell = Unit.ShieldVisual.Get();
-	const FVector Collider = OldCollider + (OldBarrier-Shell->GetRelativeLocation())/Shell->GetRelativeScale3D();
+	const FVector Collider = Laser.IsValid() && Laser->IsPractice() ? FVector::ZeroVector
+		: OldCollider + (OldBarrier-Shell->GetRelativeLocation())/Shell->GetRelativeScale3D();
 	if (!Unit.ShieldCollision->GetRelativeLocation().Equals(Collider))
 	{
 		Unit.ShieldCollision->SetRelativeLocation(Collider);

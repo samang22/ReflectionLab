@@ -56,7 +56,9 @@ public:
 	void PrepareBankRoom(TArray<FRLChamberApproachSpawn>& Spawns);
 	void ObserveBankAttempt(const FGuid& Attempt, const ARLProjectile& Shot, APawn* Target, APawn* BlockingGuard);
 	void ConfigureBankEnemy(ARLEnemyCharacter& Enemy, const AActor* Marker, URLProjectileDefinitionDataAsset* Shot, int32 ReserveIndex = INDEX_NONE);
-	void SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns);
+	void SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns, int32 GridWaveIndex);
+	const TArray<TWeakObjectPtr<class ARLEnergyCanister>>& GetGridCells() const { return GridCells; }
+	bool UsesSplitGrid() const { return GridWave == 2; }
 	void PreviewTwinRelay(const FRLChamberApproachDefinition& Approach, float Delay);
 	int32 PrepareTwinRelay(const FRLChamberApproachDefinition& Approach);
 	bool AwaitReinforcements(const FRLChamberApproachDefinition& Approach, int32 Alive,
@@ -184,6 +186,11 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Approach") TObjectPtr<UMaterialInterface> WarningMaterial;
 	UPROPERTY(EditDefaultsOnly, Category="Approach") TObjectPtr<UMaterialInterface> ChargeMaterial;
 	double SpawnAt = -1;
+	int32 GridWave = INDEX_NONE;
+	int32 GridStage = 0;
+	TArray<FRLChamberApproachSpawn> FinalGridReserve;
+	TArray<TWeakObjectPtr<class ARLEnergyCanister>> GridCells;
+	void UpdateGrid(int32 Alive);
 	int32 MirrorPressureCount = INDEX_NONE;
 	double NextCharge = 0;
 	void ResetReinforcements();

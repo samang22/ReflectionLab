@@ -84,7 +84,7 @@ void ARLRobotBossCharacter::BeginPlay()
 	}
 	Super::BeginPlay();
 	OverloadComponent->Initialize(HealthComponent, GetMesh(), AbsorptionVolume, AbsorptionDecal, ProjectileClass);
-	LaserComponent->Initialize(GetMesh(), LaserBeam, LaserDecal);
+	LaserComponent->Initialize(GetMesh(), LaserBeam, LaserDecal, DeathEffectShardMaterial);
 	ChargeComponent->Initialize(GetMesh(), ChargeDecal, ProjectileClass);
 	SummonComponent->Initialize(HealthComponent);
 	PaperBurnComponent->OnFinished.BindUObject(this, &ARLEnemyCharacter::ReturnToPool);

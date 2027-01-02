@@ -6,6 +6,7 @@
 #include "Combat/RLProjectileSpecialComponent.h"
 #include "Data/RLProjectileDefinitionDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -105,6 +106,41 @@ bool FRLEnergyCanisterTest::RunTest(const FString& Parameters)
 	First->SetEncounterActive(true);
 	Advance(8);
 	TestTrue(TEXT("Reset cancels the old fuse"), First->IsArmed() && !First->IsHidden() && Nearby->IsShieldEmitterActive());
+	First->Tags.Add(TEXT("RL.Supply"));
+	First->SetEncounterActive(true);
+	TestFalse(TEXT("Supply starts stable"), First->CanReflectIntoSupply());
+	TestTrue(TEXT("A beam exposes without detonating"), First->ReceiveBeam() &&
+		First->CanReflectIntoSupply() && First->IsArmed());
+	Advance(115);
+	TestTrue(TEXT("Still exposed before six seconds"), First->CanReflectIntoSupply());
+	Advance(10);
+	TestTrue(TEXT("Missed window restores the cell"), !First->CanReflectIntoSupply() && First->IsArmed());
+	TestTrue(TEXT("Two distinct beams detonate once"), First->ReceiveBeam() &&
+		First->ReceiveBeam() && !First->IsArmed() && !First->ReceiveBeam());
+	First->SetEncounterActive(false);
+	auto* Armor = Nearby->FindComponentByClass<URLEnemyShieldComponent>();
+	Armor->InitRobotArmor();
+	Armor->HitRobotArmor(3, FVector::ForwardVector);
+	Advance(57);
+	Armor->ReceiveSupply();
+	TestEqual(TEXT("Repair delay"), Armor->RobotLayers(), 3);
+	Advance(5);
+	Armor->ReceiveSupply();
+	Armor->ReceiveSupply();
+	TestEqual(TEXT("Overlapping cells repair just one layer"), Armor->RobotLayers(), 4);
+	Advance(21);
+	Armor->SetCooling(true);
+	Armor->ReceiveSupply();
+	TestEqual(TEXT("No repair during cooling"), Armor->RobotLayers(), 4);
+	Armor->SetCooling(false);
+	Armor->HitRobotArmor(4, FVector::ForwardVector);
+	Advance(114);
+	Armor->EmergencyBoost();
+	Armor->ReceiveSupply();
+	TestFalse(TEXT("Six second lock survives emergency"), Armor->IsEmitterActive());
+	Advance(8);
+	Armor->ReceiveSupply();
+	TestTrue(TEXT("Starts with a single layer"), Armor->IsEmitterActive() && Armor->RobotLayers() == 1);
 	return true;
 }
 

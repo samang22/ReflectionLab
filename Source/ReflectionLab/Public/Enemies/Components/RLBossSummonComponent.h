@@ -17,6 +17,7 @@ public:
 	URLBossSummonComponent();
 	void Initialize(URLHealthComponent* InHealth);
 	void Reset();
+	TConstArrayView<TWeakObjectPtr<ARLRobotMinionCharacter>> GetMinions() const { return Minions; }
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Boss|Summon") TObjectPtr<URLBossSummonDataAsset> Settings;
 protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;

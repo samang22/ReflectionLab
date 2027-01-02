@@ -33,7 +33,11 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 | R02 | 방패병의 세 구간 유리 방패, 저격병의 긴 조준경, 점유병의 반사벽 추적 접시, 반사 돌진병의 양팔 회전판 |
 | R03 | 과부하병의 보라색 건틀릿 한 쌍, 전이 시점부터 차례로 솟아오르는 강화 사수의 축전지 세 개 |
 | R04 | 포격병의 주황색 +와 삼연포, 추격병의 청록색 ×와 피스톤, 호위하는 동안만 나타나는 양팔 방향 표시 |
-| R05 | 레이저 미니언의 세 다리와 붉은 렌즈. 기존 스켈레탈 메시는 숨기고 조준과 발사 소켓을 유지한다. |
+| R05 | 레이저 미니언의 세 다리와 붉은 렌즈. 기존 스켈레탈 메시는 숨기고 조준과 발사 소켓을 유지한다. 일반 로봇과 보스는 `M_R05PulseLaser`를 공유한다. 적색 예고선은 발사 직전에 밝아지고, 패리 시 청록색 광선과 접점의 불꽃이 반격 방향을 표시한다. 중심과 외곽의 폭은 월드 단위로 유지한다. |
+
+레이저 선두는 둥근 고휘도 코어로 표시하고 꼬리 120cm는 세 가닥 잔광으로 가늘게 흩어진다. `SetLaserProfile`은 발광 여백을 양끝에 80cm씩 더한다. 판정과 측정에는 원래의 `RayStart`와 `BeamLength`를 사용한다. `RayDir.z`가 음수이면 입사광 끝이 접점에 이어지고, 양수이면 반사광 시작점에 발광 구체를 표시한다. 분리 후 95cm 동안 구체가 사라지면서 꼬리가 드러난다.
+
+레이저 패리 시 접촉점에서 주황색 입사광의 꼬리가 줄어드는 만큼 청록색 반사광이 자라고, 꼬리가 통과하면 반사광 전체가 분리되어 전진한다. 일반 50ms, 퍼펙트 90ms의 히트스톱 동안 방망이 접점에 빛이 모이며, 방출 시 일반은 한 겹, 퍼펙트는 두 겹의 파동이 퍼진다. `BP_RLPlayerCharacter → Parry | Laser`에서 `M_PP_LaserReturn`과 효과음 2종을 연결한다. 섬광과 흔들림은 사용자 옵션을 따른다. [효과음 생성기](../Scripts/GenerateLaserReturnAudio.py)의 방출 시점은 히트스톱과 함께 조정한다. 방출 직후 일반은 0.55배속으로 150ms 유지 후 120ms, 퍼펙트는 0.25배속으로 250ms 유지 후 180ms에 걸쳐 원래 속도로 복귀한다. 실제 시간 기준이며 정밀 조준이 우선한다.
 
 [BuildTrialKits.py](../Scripts/Editor/BuildTrialKits.py)를 에디터의 `-ExecutePythonScript`로 실행하면 [TrialKits](../Content/ReflectionLab/Art/Enemies/TrialKits)에서 누락된 메시를 만들고 BP_RLEnemyCharacter와 BP_RLRobotMinion의 TrialKit → Meshes에 연결한다. 기존 메시를 덮어쓰지 않는다. `-TrialMeshesOnly`는 BP 연결을 생략하며 `-VerifyTrialKits`는 저장된 연결·재질·단순 충돌을 검사한다. 장비의 위치, 반동과 전개 동작은 [RLEnemyKitComponent](../Source/ReflectionLab/Private/Enemies/Components/RLEnemyKitComponent.cpp)에서 조정한다.
 

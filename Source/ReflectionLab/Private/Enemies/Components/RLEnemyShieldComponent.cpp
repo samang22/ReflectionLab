@@ -1,5 +1,8 @@
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLAssaultEnemyComponent.h"
+#include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLBossLaserComponent.h"
+#include "TimerManager.h"
 #include "Enemies/Components/RLEnemyFeedbackComponent.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -34,7 +37,7 @@ void URLEnemyShieldComponent::Configure(UStaticMeshComponent* NewVisual,
 	Visual = NewVisual;
 	Collider = NewCollider;
 	PersonalColor = Color;
-	VisualRadius = FMath::IsFinite(NewVisualRadius) ? FMath::Max(1.0f, NewVisualRadius) : 99.0f;
+	DefaultRadius = VisualRadius = FMath::IsFinite(NewVisualRadius) ? FMath::Max(1.0f, NewVisualRadius) : 99.0f;
 	MaterialInstance = Visual ? Visual->CreateDynamicMaterialInstance(0) : nullptr;
 	if (MaterialInstance)
 	{
@@ -51,9 +54,114 @@ bool URLEnemyShieldComponent::IsEmitterActive() const
 	return bEmitterActive && Enemy && Enemy->IsPoolActive();
 }
 
+void URLEnemyShieldComponent::Reinforce()
+{
+	bReinforced = true;
+	Armor = bGridFallback ? 1 : 4;
+	SetPersonalColor(FLinearColor(1.f, .42f, .025f));
+}
+
+void URLEnemyShieldComponent::SetGridState(bool bHasRobots, bool bFastRestore)
+{
+	bGridFallback = !bHasRobots;
+	bEmergencyRestore = bFastRestore;
+	if (bGridFallback && Armor > 1)
+	{
+		Armor = 1;
+		SetPersonalColor(FLinearColor(1.f, .69f, .08f));
+	}
+}
+
+void URLEnemyShieldComponent::ResetSupply()
+{
+	GetWorld()->GetTimerManager().ClearTimer(Disruption);
+
+	RobotArmor = -1;
+	VisualRadius = DefaultRadius;
+	bLaserGuard = bHubLocked = false;
+	bBoosted = bCooling = false;
+	NextRepair = 0.;
+	bReinforced = bGridFallback = bEmergencyRestore = false;
+	RestoreAfter = 0.;
+	Armor = 0;
+}
+
+void URLEnemyShieldComponent::InitRobotArmor()
+{
+	VisualRadius = FMath::Max(DefaultRadius, 180.f);
+	RobotArmor = 6;
+	bCooling = bBoosted = false;
+	SetEmitter(true);
+	SetPersonalColor(FLinearColor(.08f, .68f, 1.f));
+}
+
+void URLEnemyShieldComponent::InitLaserGuard()
+{
+	bLaserGuard = true;
+	SetEmitter(true);
+	SetPersonalColor(FLinearColor(1.f, .5f, .025f));
+}
+
+void URLEnemyShieldComponent::LockHub(bool bLocked)
+{
+	bHubLocked = bLocked;
+	SetPersonalColor(bLocked ? FLinearColor(1.f, .58f, .04f) : FLinearColor(.08f, .68f, 1.f));
+}
+
+void URLEnemyShieldComponent::HitRobotArmor(int32 Amount, const FVector& Incoming)
+{
+	if (bHubLocked || !IsEmitterActive() || RobotArmor <= 0) { return; }
+	RobotArmor = FMath::Max(0, RobotArmor - Amount);
+	NextRepair = GetWorld()->GetTimeSeconds() + (RobotArmor ? 3. : 6.);
+	UE_LOG(LogTemp, Display, TEXT("R05 armor %s hit=%d layers=%d"), *GetNameSafe(GetOwner()), Amount, RobotArmor);
+	if (!RobotArmor) { BreakBarrier(Incoming); }
+}
+
+void URLEnemyShieldComponent::EmergencyBoost()
+{
+	if (bBoosted || !IsGridRobot()) { return; }
+	bBoosted = true;
+	if (RobotArmor > 0 && IsEmitterActive()) { RobotArmor = FMath::Min(6, RobotArmor + 2); }
+}
+
+void URLEnemyShieldComponent::ReceiveSupply()
+{
+	if (IsGridRobot())
+	{
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (bCooling || RobotArmor >= 6 || Now < NextRepair || (RobotArmor > 0 && !IsEmitterActive())) { return; }
+		NextRepair = Now + 1.;
+		if (++RobotArmor == 1) { SetEmitter(true); }
+		UE_LOG(LogTemp, Display, TEXT("R05 repaired %s layers=%d"), *GetNameSafe(GetOwner()), RobotArmor);
+		return;
+	}
+	if (IsEmitterActive() || RestoreAfter <= 0.) { return; }
+	const double Left = RestoreAfter - GetWorld()->GetTimeSeconds();
+	if (Left > (bEmergencyRestore ? 1.5 : 0.)) { return; }
+	SetEmitter(true);
+	if (bReinforced) { Reinforce(); }
+	UE_LOG(LogTemp, Display, TEXT("R05 supply restored %s"), *GetNameSafe(GetOwner()));
+}
+
+void URLEnemyShieldComponent::DisruptSupply(const FVector& Incoming)
+{
+	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
+	BreakBarrier(Incoming);
+	if (IsGridRobot()) { RobotArmor = 0; NextRepair = GetWorld()->GetTimeSeconds() + 6.; }
+	if (auto* Laser = Enemy->FindComponentByClass<URLBossLaserComponent>()) { Laser->Cancel(true); }
+	Enemy->FindComponentByClass<URLEnemyAttackComponent>()->PauseAutoFire(2.f);
+	Enemy->SetTutorialMovementLocked(true);
+	GetWorld()->GetTimerManager().SetTimer(Disruption, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		auto* Unit = CastChecked<ARLEnemyCharacter>(GetOwner());
+		if (Unit->IsPoolActive()) { Unit->SetTutorialMovementLocked(false); }
+	}), 2.f, false);
+}
+
 void URLEnemyShieldComponent::SetEmitter(bool bEnabled)
 {
 	const ARLEnemyCharacter* Enemy = Cast<ARLEnemyCharacter>(GetOwner());
+	if (bEnabled) { RestoreAfter = 0.; }
 	bEmitterActive = bEnabled && Enemy && Enemy->IsPoolActive();
 	UpdateVisual();
 }
@@ -74,8 +182,20 @@ void URLEnemyShieldComponent::SetFadeInSeconds(float Seconds)
 bool URLEnemyShieldComponent::TryAbsorbReflectedProjectile(const FVector& Incoming)
 {
 	if (IsSupportProtected()) { return true; }
+	if (IsEmitterActive() && (bLaserGuard || bHubLocked)) { return true; }
 	if (IsEmitterActive())
 	{
+		if (IsGridRobot())
+		{
+			HitRobotArmor(bCooling ? 3 : 1, Incoming);
+			return true;
+		}
+		if (Armor > 0)
+		{
+			--Armor;
+			SetPersonalColor(Armor ? FLinearColor(1.f, .69f, .08f) : FLinearColor(.08f,.75f,1.f));
+			return true;
+		}
 		BreakBarrier(Incoming);
 		UE_LOG(LogTemp, Display, TEXT("Shield broken on %s."), *GetOwner()->GetName());
 		return true;
@@ -88,6 +208,7 @@ void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming, bool bOverlo
 	// Silent shutdown (pool return, cleanup, boss scripts) still uses SetEmitter directly.
 	const bool bShatter = IsEmitterActive() && Visual && Visual->IsVisible() && !IsSupportProtected();
 	const bool bWasActive = IsEmitterActive();
+	if (bWasActive) { RestoreAfter = GetWorld()->GetTimeSeconds() + 4.; }
 	SetEmitter(false);
 	if (bWasActive)
 	{

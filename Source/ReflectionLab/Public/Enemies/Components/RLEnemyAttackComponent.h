@@ -72,6 +72,7 @@ public:
 	bool IsExperimentAttackAllowed() const { return bExperimentAttackAllowed && !AutoFirePause.IsValid(); }
 	void Fire();
 	float GetDefaultReturnSpeed() const;
+	int32 FireBeamFlankShots(FVector Origin, FVector Direction, float Length);
 	bool FireFormationShot(const FVector& Target, float Speed);
 	bool FireControlledShot(float SpeedOverride = 0.f, URLProjectileDefinitionDataAsset* Definition = nullptr,
 		float FanDegrees = 0.f, TOptional<FVector> FixedTarget = {}, int32 FanPairs = 1, uint32 VolleyId = 0);

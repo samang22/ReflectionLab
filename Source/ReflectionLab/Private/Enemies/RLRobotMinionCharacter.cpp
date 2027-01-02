@@ -9,6 +9,7 @@
 #include "Enemies/Components/RLBossAimComponent.h"
 #include "Enemies/Components/RLBossLaserComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLEnemyMovementComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Player/Components/RLHealthComponent.h"
@@ -66,7 +67,7 @@ void ARLRobotMinionCharacter::BeginPlay()
 	Wave.DefaultProjectileDefinition = Settings->ProjectileDefinition;
 	AttackComponent->ApplyWaveDefinition(Wave);
 	LaserComponent->Settings = Settings->LaserSettings;
-	LaserComponent->Initialize(GetMesh(), LaserBeam, LaserDecal);
+	LaserComponent->Initialize(GetMesh(), LaserBeam, LaserDecal, DeathEffectShardMaterial);
 }
 
 bool ARLRobotMinionCharacter::IsPreparingShot() const
@@ -74,7 +75,15 @@ bool ARLRobotMinionCharacter::IsPreparingShot() const
 	return Super::IsPreparingShot() || (IsPoolActive() && AimComponent && AimComponent->HasPendingShot());
 }
 
-void ARLRobotMinionCharacter::StartWithPracticeLaser()
+void ARLRobotMinionCharacter::StartWithPracticeLaser(const AActor* Marker)
 {
-	if (IsPoolActive()) { LaserComponent->QueueOpeningPreparation(); }
+	if (!IsPoolActive()) { return; }
+	LaserComponent->QueueOpeningPreparation(Marker, DeathEffectShardMaterial);
+	HealthComponent->InitializeHealth(4.f);
+	ShieldComponent->InitRobotArmor();
+	if (Marker && Marker->ActorHasTag(TEXT("RL.LaserHub")))
+	{
+		ShieldComponent->LockHub(true);
+		SetTutorialMovementLocked(true);
+	}
 }

@@ -269,7 +269,7 @@ void URLProjectileExplosionComponent::TriggerExplosion(bool bDamagePlayer, bool 
 		{
 			if (auto* Cell = Cast<ARLEnergyCanister>(Overlap.GetActor()))
 			{
-				Cell->Prime();
+				if (!Cell->IsSupply()) { Cell->Prime(); }
 				continue;
 			}
 			auto* Wall = Cast<ARLBreakableWall>(Overlap.GetActor());

@@ -500,7 +500,7 @@ bool ARLProjectile::Reflect(
 	CollisionComponent->GetOverlappingActors(OverlappingActors);
 	for (AActor* Actor : OverlappingActors)
 	{
-		if (IsExplosive() && Actor->IsA<ARLEnergyCanister>())
+		if (const auto* Cell = Cast<ARLEnergyCanister>(Actor); Cell && (Cell->CanReflectIntoSupply() || (IsExplosive() && !Cell->IsSupply())))
 		{
 			ContactComponent->ResolveProjectileContact(Actor);
 			break;

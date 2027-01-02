@@ -11,6 +11,7 @@
 #include "Combat/RLImpactMarks.h"
 #include "Combat/RLBreakableWall.h"
 #include "Combat/RLEnergyCanister.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Combat/RLProjectile.h"
 #include "Combat/RLExpandingRingAttack.h"
 #include "Combat/RLProjectilePoolSubsystem.h"
@@ -525,7 +526,7 @@ bool URLLinearChamberComponent::GatherApproachSpawns(const FRLChamberApproachDef
 	const auto ByName = [](const AActor& A, const AActor& B) { return A.GetFName().LexicalLess(B.GetFName()); };
 	Special.Sort(ByName);
 	Regular.Sort(ByName);
-	for (const AActor* Actor : Special) { OutSpawns.Add({Actor->GetActorTransform(), true}); }
+	for (const AActor* Actor : Special) { OutSpawns.Add({Actor->GetActorTransform(), true, Actor}); }
 	for (const AActor* Actor : Regular) { OutSpawns.Add({Actor->GetActorTransform(), false, Actor}); }
 	return true;
 }
@@ -533,6 +534,10 @@ bool URLLinearChamberComponent::GatherApproachSpawns(const FRLChamberApproachDef
 void URLLinearChamberComponent::ResetReinforcements()
 {
 	LastBankGroup.Reset();
+	GridCells.Reset();
+	FinalGridReserve.Reset();
+	GridWave = INDEX_NONE;
+	GridStage = 0;
 	CrossfireAttacks.Reset();
 	NextCrossfireStart = 0.;
 	BankStage = 0;
@@ -629,14 +634,16 @@ void URLLinearChamberComponent::ConfigureBankEnemy(ARLEnemyCharacter& Enemy, con
 	}
 }
 
-void URLLinearChamberComponent::SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns)
+void URLLinearChamberComponent::SplitReinforcements(TArray<FRLChamberApproachSpawn>& Spawns, int32 GridWaveIndex)
 {
 	ResetReinforcements();
+	GridWave = GridWaveIndex;
 	Spawns.RemoveAll([this](const FRLChamberApproachSpawn& Spawn)
 	{
 		const AActor* Marker = Spawn.Marker.Get();
 		if (!Marker) { return false; }
 		if (Marker->ActorHasTag(TEXT("RL.Breach"))) { BreachGroup.Add(Spawn); }
+		else if (GridWave == 3 && Marker->ActorHasTag(TEXT("RL.GridFinal"))) { FinalGridReserve.Add(Spawn); }
 		else if (Marker->ActorHasTag(TEXT("RL.Reinforce"))) { ReserveGroup.Add(Spawn); }
 		else { return false; }
 		return true;
@@ -724,6 +731,7 @@ void URLLinearChamberComponent::ShowSpawnWarnings(TConstArrayView<FRLChamberAppr
 bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefinition& Approach, int32 Alive,
 	const TArray<TWeakObjectPtr<ARLEnemySpawner>>& Spawners)
 {
+	if (GridWave != INDEX_NONE) { UpdateGrid(Alive); }
 	if (BankStage == 1 && ReserveGroup.IsEmpty())
 	{
 		ReserveGroup = MoveTemp(LastBankGroup);
@@ -746,6 +754,13 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 				if (Enemy && Enemy->IsPoolActive() && Enemy->FindComponentByClass<URLChamberPracticeComponent>()) { return true; }
 			}
 		}
+		else if (GridWave != INDEX_NONE)
+		{
+			const int32 Limit = GridWave == 0 ? 3 : GridWave == 1 ? 4 : GridWave == 2 ? 5 : 6;
+			if (!GridStage && Alive > Limit) { return true; }
+			GridStage = FMath::Max(1, GridStage);
+			UE_LOG(LogTemp, Display, TEXT("R05 reserve wave=%d stage=%d count=%d alive=%d"), GridWave+1, GridStage, Group.Num(), Alive);
+		}
 		else if (bBreach ? HasIntactApproachBarrier(Approach) : Alive > Threshold) { return true; }
 		if (bBreach && GetActiveLevel())
 		{
@@ -759,8 +774,9 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 			}
 		}
 		if (bRelay) { SetTwinBayLights(GetActiveLevel(), Approach.GetRoomTag(TEXT("ReserveLight"))); }
-		ShowSpawnWarnings(Group, .8f);
-		SpawnAt = Now + 0.8;
+		const float Lead = GridWave >= 2 ? 1.2f : .8f;
+		ShowSpawnWarnings(Group, Lead);
+		SpawnAt = Now + Lead;
 		return true;
 	}
 	if (Now < SpawnAt) { return true; }
@@ -809,12 +825,16 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 		const auto& Spawn = Group[Index];
 		if (auto* Enemy = SpawnAtPoint(Spawn.Transform))
 		{
+			if (GridWave != INDEX_NONE && Spawn.Marker.IsValid() && Spawn.Marker->ActorHasTag(TEXT("RL.Armored")))
+			{
+				Enemy->FindComponentByClass<URLEnemyShieldComponent>()->Reinforce();
+			}
 			if (BankStage != 0)
 			{
 				ConfigureBankEnemy(*Enemy, Spawn.Marker.Get(), Approach.Wave.DefaultProjectileDefinition, Index);
 				MirrorPressureCount = INDEX_NONE;
 			}
-			else
+			else if (!Spawn.Marker.IsValid() || !Spawn.Marker->ActorHasTag(TEXT("RL.GridReserve")))
 			{
 				ConfigureAssaultEnemy(*Enemy, Spawn.Marker.Get(), Index);
 				RoomCamera.OnAssaultReinforced();
@@ -826,6 +846,55 @@ bool URLLinearChamberComponent::AwaitReinforcements(const FRLChamberApproachDefi
 	}
 	if (Group.IsEmpty()) { SpawnAt = -1; }
 	return true;
+}
+
+void URLLinearChamberComponent::UpdateGrid(int32 Alive)
+{
+	int32 North = 0, South = 0;
+	for (const auto& Weak : GridCells)
+	{
+		if (auto* Cell = Weak.Get(); Cell && Cell->IsArmed())
+		{
+			if (Cell->ActorHasTag(TEXT("RL.North"))) { ++North; } else { ++South; }
+		}
+	}
+	const bool bEmergency = UsesSplitGrid() && (North == 0 || South == 0);
+	if (GridStage == 0 && (bEmergency || (GridWave == 3 && North + South <= 2)))
+	{
+		GridStage = 1;
+	}
+	if (GridWave == 3 && ReserveGroup.IsEmpty() && !FinalGridReserve.IsEmpty() &&
+		(Alive <= 4 || North + South == 0))
+	{
+		GridStage = 2;
+		ReserveGroup = MoveTemp(FinalGridReserve);
+	}
+	bool bHasRobots = false;
+	for (const auto& Weak : ApproachEnemies)
+	{
+		auto* Enemy = Weak.Get();
+		if (!Enemy || !Enemy->IsPoolActive()) { continue; }
+		if (auto* Laser = Enemy->FindComponentByClass<URLBossLaserComponent>(); Laser && Laser->IsPractice())
+		{
+			bHasRobots = true;
+			if (GridWave == 0) { Laser->UpdateHub(ApproachEnemies); }
+			Laser->AdvanceGrid(bEmergency, GridWave == 3 && GridStage >= 1, GridStage == 2);
+		}
+	}
+	for (const auto& Weak : ApproachEnemies)
+	{
+		if (auto* Unit = Weak.Get(); Unit && Unit->IsPoolActive())
+		{
+			Unit->FindComponentByClass<URLEnemyShieldComponent>()->SetGridState(bHasRobots, bEmergency);
+		}
+	}
+	if (bEmergency)
+	{
+		for (const auto& Weak : GridCells)
+		{
+			if (auto* Cell = Weak.Get()) { Cell->EnterEmergency(); }
+		}
+	}
 }
 
 void URLLinearChamberComponent::SetApproachCombatEnabled(const FRLChamberApproachDefinition& Approach, bool bEnabled)
@@ -845,7 +914,8 @@ void URLLinearChamberComponent::SetApproachCombatEnabled(const FRLChamberApproac
 	{
 		if (auto* Canister = Cast<ARLEnergyCanister>(Actor); IsValid(Canister) && Canister->ActorHasTag(CanisterTag))
 		{
-			Canister->SetEncounterActive(bEnabled);
+			if (bEnabled && Canister->IsSupply()) { GridCells.AddUnique(Canister); }
+			Canister->SetEncounterActive(bEnabled && (!Canister->IsSupply() || Canister->ActorHasTag(Approach.GetSpawnTag(TEXT("Supply")))));
 		}
 		if (auto* Wall = Cast<ARLProjectileMirrorWall>(Actor); IsValid(Wall) && Wall->ActorHasTag(PracticeTag))
 		{

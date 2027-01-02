@@ -208,6 +208,16 @@ float ARLEnemyCharacter::GetBatTargetRadius() const
 
 bool ARLEnemyCharacter::ProvokeBatCounter()
 {
+	if (ShieldComponent->CanBatArmor())
+	{
+		ShieldComponent->HitRobotArmor(3, -GetActorForwardVector());
+		UE_LOG(LogTemp, Display, TEXT("R05 cooling bat"));
+		return true;
+	}
+	if (auto* Laser = FindComponentByClass<URLBossLaserComponent>(); Laser && Laser->IsPractice())
+	{
+		return Laser->RequestLaser();
+	}
 	return AttackComponent->ProvokeBatCounter();
 }
 
@@ -216,7 +226,9 @@ bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit, 
 	if (OutBlocked) { *OutBlocked = false; }
 	if (!IsPoolActive() || IsSpawning() || bTutorialInvulnerable ||
 		ShieldComponent->IsSupportProtected()) { return false; }
-	if (ShieldComponent->IsEmitterActive() && (!bAllowCounter || !AttackComponent->CanProvokeBatCounter()))
+	const auto* Laser = bAllowCounter ? FindComponentByClass<URLBossLaserComponent>() : nullptr;
+	if (ShieldComponent->IsEmitterActive() && (!bAllowCounter ||
+		!(Laser && Laser->IsPractice() ? (ShieldComponent->CanBatArmor() || Laser->CanRequestLaser()) : AttackComponent->CanProvokeBatCounter())))
 	{
 		if (!bAllowCounter || !OutBlocked || !AttackComponent->CanShowBatBlock()) { return false; }
 		*OutBlocked = true;
@@ -227,7 +239,8 @@ bool ARLEnemyCharacter::TryGetBatHit(const APawn& Attacker, FHitResult& OutHit, 
 	const FVector End = GetActorLocation();
 	const FVector TowardEnemy = (End - Start).GetSafeNormal2D();
 	constexpr float HalfAngle = 65.0f;
-	const float TargetRadius = GetBatTargetRadius();
+	const float TargetRadius = Laser && Laser->IsLaserHub() && ShieldComponent->IsEmitterActive()
+		? ShieldComponent->GetShieldRadius() : GetBatTargetRadius();
 	if (FVector::DistSquared2D(Start, End) > FMath::Square(BatStrikeRange + TargetRadius) ||
 		FVector::DotProduct(Attacker.GetActorForwardVector().GetSafeNormal2D(), TowardEnemy) <
 			FMath::Cos(FMath::DegreesToRadians(HalfAngle)))
@@ -441,6 +454,7 @@ FText ARLEnemyCharacter::GetProjectileOriginIcon() const
 
 void ARLEnemyCharacter::Die()
 {
+	if (auto* Laser = FindComponentByClass<URLBossLaserComponent>(); Laser && Laser->IsPractice()) { Laser->PassModules(); }
 	if (auto* Mirror = FindComponentByClass<URLMirrorEnemyComponent>()) { Mirror->OnKilled(); }
 	if (auto* Assault = FindComponentByClass<URLAssaultEnemyComponent>()) { Assault->OnKilled(); }
 	if (auto* Practice = FindComponentByClass<URLChamberPracticeComponent>()) { Practice->OnDefeated(); }
@@ -478,7 +492,7 @@ void ARLEnemyCharacter::ResetOptionalCombatComponents()
 	if (auto* Burn = FindComponentByClass<URLPaperBurnComponent>()) { Burn->Cancel(); }
 	if (auto* Summon = FindComponentByClass<URLBossSummonComponent>()) { Summon->Reset(); }
 	if (auto* Charge = FindComponentByClass<URLBossChargeComponent>()) { Charge->Cancel(); }
-	if (auto* Laser = FindComponentByClass<URLBossLaserComponent>()) { Laser->Cancel(); }
+	if (auto* Laser = FindComponentByClass<URLBossLaserComponent>()) { Laser->ResetPractice(); Laser->Cancel(); }
 	if (auto* Overload = FindComponentByClass<URLBossOverloadComponent>()) { Overload->Reset(); }
 }
 
@@ -567,7 +581,8 @@ void ARLEnemyCharacter::DeactivateForPool()
 		Practice->DestroyComponent();
 		ShieldComponent->SetPersonalColor(ShieldColor);
 	}
-	if (AttackComponent->IsOvercharged()) { ShieldComponent->SetPersonalColor(ShieldColor); }
+	ShieldComponent->ResetSupply();
+	ShieldComponent->SetPersonalColor(ShieldColor);
 	ShieldComponent->SetSupportSource(nullptr);
 	ResetOptionalCombatComponents();
 	SpawnVisualComponent->CancelSpawn();
