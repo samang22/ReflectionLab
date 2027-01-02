@@ -11,6 +11,7 @@
 #include "Combat/RLProjectilePoolSubsystem.h"
 #include "Data/RLPlayerStatsDataAsset.h"
 #include "Enemies/RLEnemyCharacter.h"
+#include "Enemies/Components/RLEnemyShieldComponent.h"
 #include "Enemies/Components/RLEnemyAttackComponent.h"
 #include "Enemies/RLDirectionalShieldBoss.h"
 #include "Enemies/RLCrossReturnBoss.h"
@@ -317,10 +318,29 @@ void URLParryComponent::BeginParryWindow()
 		return;
 	}
 
+	WindowOpenedAt = GetWorld()->GetTimeSeconds();
 	bParryActive = true;
 	bPlayedBlock = false;
 	SetComponentTickEnabled(true);
 	OnStateChanged.Broadcast();
+}
+
+bool URLParryComponent::TryParryLaser(const FVector& Contact, bool& bPerfect)
+{
+	if (!bParryActive || !bParryAttemptInProgress || !CanParry()) { return false; }
+	// Measure the moving tip contact from the active notify, independent of the remaining tail.
+	bPerfect = GetWorld()->GetTimeSeconds() - WindowOpenedAt <= .06;
+	const bool bOverdrive = ProgressionComponent->GetEnhancementLevel() >= 4;
+	const FRLParryResult Result{1, bPerfect, false, bOverdrive};
+	FRLPlaytest::Event(this, TEXT("parry_success"));
+	if (bPerfect) { FRLPlaytest::Event(this, TEXT("parry_perfect")); }
+	RewardComponent->OnParrySwing(nullptr);
+	RewardComponent->ApplyPerfectRecovery(Result);
+	ProgressionComponent->RegisterSuccess(Result);
+	FeedbackComponent->PlayLaserReturn(Contact, bPerfect, bAiming);
+	EndParry(true, false, bPerfect);
+	if (bOverdrive) { ProgressionComponent->ConsumeOverdriveEnhancement(); }
+	return true;
 }
 
 void URLParryComponent::EndParryWindow()
@@ -445,8 +465,10 @@ bool URLParryComponent::TryStrikeNearbyEnemies(APawn& Player, ARLEnemyCharacter*
 	if (BatStrikeDamage <= 0.0f || !Player.IsPlayerControlled()) { return false; }
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(BatStrikeTargets), false, &Player);
 	TArray<FOverlapResult> Overlaps;
+	FCollisionObjectQueryParams Objects(ECC_Pawn);
+	if (bAllowCounter) { Objects.AddObjectTypesToQuery(URLEnemyShieldComponent::CollisionChannel); }
 	GetWorld()->OverlapMultiByObjectType(Overlaps, Player.GetActorLocation(), FQuat::Identity,
-		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ARLEnemyCharacter::BatStrikeRange), Query);
+		Objects, FCollisionShape::MakeSphere(ARLEnemyCharacter::BatStrikeRange), Query);
 
 	TArray<ARLEnemyCharacter*, TInlineAllocator<8>> Targets;
 	// The exposed R01 optic is WorldDynamic, so a pawn-only overlap misses its outer edge.

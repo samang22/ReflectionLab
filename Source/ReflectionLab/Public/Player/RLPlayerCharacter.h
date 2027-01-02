@@ -52,6 +52,13 @@ public:
 	// Sets default values for this character's properties
 	ARLPlayerCharacter();
 
+	UPROPERTY(EditDefaultsOnly, Category="Parry|Laser")
+	TObjectPtr<class UMaterialInterface> LaserPulseMaterial;
+	UPROPERTY(EditDefaultsOnly, Category="Parry|Laser")
+	TObjectPtr<class USoundBase> LaserReturnSound;
+	UPROPERTY(EditDefaultsOnly, Category="Parry|Laser")
+	TObjectPtr<class USoundBase> PerfectLaserReturnSound;
+
 	virtual float TakeDamage(
 		float DamageAmount,
 		struct FDamageEvent const& DamageEvent,

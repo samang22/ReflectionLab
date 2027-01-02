@@ -44,6 +44,9 @@ public:
 	void ResetForRetry();
 	bool IsInBacklash() const { return BacklashRemaining > 0.f; }
 	bool IsAttemptInProgress() const { return bParryAttemptInProgress || HasHeldReturn() || IsInBacklash(); }
+	bool TryParryLaser(const FVector& Contact, bool& bPerfect);
+	double GetAimPressTime() const { return PressedAt; }
+	bool IsHoldingAimInput() const;
 	bool IsActive() const { return bParryActive; }
 	bool IsOnCooldown() const { return bParryOnCooldown; }
 	FRLParryViewState GetViewState() const;
@@ -118,6 +121,7 @@ private:
 	FTimerHandle ParryAttemptTimerHandle;
 	FTimerHandle ParryCooldownTimerHandle;
 	bool bParryAttemptInProgress = false;
+	double WindowOpenedAt = -1.;
 	bool bParryActive = false;
 	bool bPlayedBlock = false;
 	bool bParryOnCooldown = false;

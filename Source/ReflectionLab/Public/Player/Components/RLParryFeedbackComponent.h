@@ -35,6 +35,7 @@ public:
 	void PlayBarrierHit(AActor& Enemy, const FVector& Direction, bool bCounter, float Pitch = 1.f);
 	void PlayBatHit(const FVector& Location);
 	void PlayBatImpactSound(bool bAlsoParried);
+	void PlayLaserReturn(const FVector& Contact, bool bPerfect, bool bAiming);
 	void PlayOverloadBurst(const FVector& Location);
 	void ShowCoreCharge(int32 Charge, UMaterialInterface* ChargeMaterial);
 	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive, float Minimum = 0.f);
@@ -79,6 +80,16 @@ protected:
 	TObjectPtr<USoundBase> ParryImpactSound;
 
 private:
+	void UpdateLaserPulse();
+	void UpdateLaserSlow();
+	bool bLaserSlowActive = false;
+	void StopLaserPulse();
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> LaserPulse;
+	TWeakObjectPtr<class UCameraComponent> PulseCamera;
+	FVector PulseContact = FVector::ZeroVector;
+	double PulseStart = 0.;
+	float ReleaseDelay = 0.f;
+	bool bPerfectLaser = false;
 	UPROPERTY(EditDefaultsOnly, Category = "Bat Hit|Barrier")
 	TObjectPtr<UMaterialInterface> BarrierPulseMaterial;
 

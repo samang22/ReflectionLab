@@ -24,6 +24,11 @@ namespace
 	constexpr float AimDilation = 0.15f;
 }
 
+bool URLParryComponent::IsHoldingAimInput() const
+{
+	return PressedAt >= 0. && GetWorld()->GetRealTimeSeconds() - PressedAt >= HoldThreshold;
+}
+
 void URLParryComponent::BeginAimInput()
 {
 	// A second press belongs to the next swing, not the shot the current swing is about to catch.

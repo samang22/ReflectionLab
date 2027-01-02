@@ -1,6 +1,9 @@
 #include "Player/Components/RLParryFeedbackComponent.h"
 #include "Framework/RLUserOptions.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraComponent.h"
+#include "Player/RLPlayerCharacter.h"
+#include "GameFramework/PlayerController.h"
 #include "Enemies/Components/RLEnemyShieldComponent.h"
 
 #include "Components/CapsuleComponent.h"
@@ -63,6 +66,81 @@ void URLParryFeedbackComponent::PlayBatImpactSound(bool bAlsoParried)
 		// Keep the hand-side click below the spatial body impact.
 		UGameplayStatics::PlaySound2D(this, BatImpactSound, BatImpactVolume * .38f, FMath::FRandRange(0.94f, 1.06f));
 	}
+}
+
+void URLParryFeedbackComponent::PlayLaserReturn(const FVector& Contact, bool bPerfect, bool bAiming)
+{
+	StopLaserPulse();
+	RestoreTimeDilation();
+	ReleaseDelay = bPerfect ? .09f : .05f;
+	PulseStart = GetWorld()->GetRealTimeSeconds();
+	bPerfectLaser = bPerfect;
+	if (!bAiming)
+	{
+		PreviousTimeDilation = UGameplayStatics::GetGlobalTimeDilation(this);
+		bLaserSlowActive = true;
+		UpdateLaserSlow();
+		SetComponentTickEnabled(true);
+	}
+	auto* Hero = Cast<ARLPlayerCharacter>(GetOwner());
+	if (!Hero) { return; }
+	auto* Sound = bPerfect ? Hero->PerfectLaserReturnSound.Get() : Hero->LaserReturnSound.Get();
+	if (Sound) { UGameplayStatics::PlaySound2D(this, Sound, bPerfect ? .95f : .83f); }
+	else { PlayOverloadBurst(Contact); }
+	PlayParryImpactSound(Contact, View.EnhancementLevel, bPerfect);
+	auto* Camera = Hero->FindComponentByClass<UCameraComponent>();
+	if (!Camera || !Hero->LaserPulseMaterial) { return; }
+	if (!LaserPulse) { LaserPulse = UMaterialInstanceDynamic::Create(Hero->LaserPulseMaterial, this); }
+	if (!LaserPulse) { return; }
+	PulseContact = Contact;
+	PulseCamera = Camera;
+	Camera->AddOrUpdateBlendable(LaserPulse.Get());
+	UpdateLaserPulse();
+	SetComponentTickEnabled(true);
+}
+
+void URLParryFeedbackComponent::UpdateLaserSlow()
+{
+	// Share the contact clock with the flash, even if the camera material is unavailable.
+	const float SinceRelease = float(GetWorld()->GetRealTimeSeconds() - PulseStart) - ReleaseDelay;
+	const float Hold = bPerfectLaser ? .25f : .15f;
+	const float Recovery = bPerfectLaser ? .18f : .12f;
+	if (SinceRelease >= Hold + Recovery)
+	{
+		RestoreTimeDilation();
+		return;
+	}
+	bParryHitStopActive = SinceRelease < 0.f;
+	const float Rate = bParryHitStopActive ? ParryHitStopTimeDilation :
+		FMath::Lerp(bPerfectLaser ? .25f : .55f, 1.f, FMath::SmoothStep(Hold, Hold + Recovery, SinceRelease));
+	UGameplayStatics::SetGlobalTimeDilation(this, PreviousTimeDilation * Rate);
+}
+
+void URLParryFeedbackComponent::StopLaserPulse()
+{
+	if (PulseCamera.IsValid()) { PulseCamera->RemoveBlendable(LaserPulse.Get()); }
+	PulseCamera.Reset();
+}
+
+void URLParryFeedbackComponent::UpdateLaserPulse()
+{
+	if (!PulseCamera.IsValid()) { return; }
+	// Keep the discharge synchronized with the audio through hit stop.
+	const float Age = GetWorld()->GetRealTimeSeconds() - PulseStart;
+	auto* PC = UGameplayStatics::GetPlayerController(this, 0);
+	int32 W = 0, H = 0;
+	FVector2D Center;
+	if (PC) { PC->GetViewportSize(W, H); }
+	if (Age >= ReleaseDelay + .26f || W <= 0 || H <= 0 ||
+		!PC->ProjectWorldLocationToScreen(PulseContact, Center))
+	{
+		StopLaserPulse();
+		return;
+	}
+	const auto& Options = FRLUserOptions::Get(this);
+	LaserPulse->SetVectorParameterValue(TEXT("ContactUV"), FLinearColor(Center.X/W, Center.Y/H, float(W)/H));
+	LaserPulse->SetVectorParameterValue(TEXT("Timing"), FLinearColor(Age, ReleaseDelay, bPerfectLaser ? 1.f : 0.f));
+	LaserPulse->SetVectorParameterValue(TEXT("Strength"), FLinearColor(Options.Flash, Options.Shake, 0.f));
 }
 
 void URLParryFeedbackComponent::PlayOverloadBurst(const FVector& Location)
@@ -204,6 +282,7 @@ void URLParryFeedbackComponent::BeginPlay()
 
 void URLParryFeedbackComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopLaserPulse();
 	ClearParrySuccessIndicator();
 	if (IsValid(PerfectParryAudioComponent)) { PerfectParryAudioComponent->Stop(); }
 	PerfectParryAudioComponent = nullptr;
@@ -269,11 +348,13 @@ void URLParryFeedbackComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	FActorComponentTickFunction* TickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, TickFunction);
-	if (!BatLight) { SetComponentTickEnabled(false); return; }
+	UpdateLaserPulse();
+	if (bLaserSlowActive) { UpdateLaserSlow(); }
+	if (!BatLight) { SetComponentTickEnabled(bLaserSlowActive || PulseCamera.IsValid()); return; }
 	UpdateSwingTrail(DeltaTime);
 	if (!BatPulseLight->IsVisible())
 	{
-		SetComponentTickEnabled(View.bAttemptInProgress && View.ComboCount > 0);
+		SetComponentTickEnabled(bLaserSlowActive || PulseCamera.IsValid() || (View.bAttemptInProgress && View.ComboCount > 0));
 		return;
 	}
 	constexpr float SweepDuration = 0.13f;
@@ -427,7 +508,7 @@ void URLParryFeedbackComponent::UpdateEnhancementLights()
 	if (BatLight)
 	{
 		if (!View.bAttemptInProgress || View.ComboCount <= 0) { UpdateSwingTrail(0.0f); }
-		SetComponentTickEnabled(BatPulseLight->IsVisible() || (View.bAttemptInProgress && View.ComboCount > 0));
+		SetComponentTickEnabled(bLaserSlowActive || PulseCamera.IsValid() || BatPulseLight->IsVisible() || (View.bAttemptInProgress && View.ComboCount > 0));
 	}
 }
 
@@ -590,6 +671,7 @@ void URLParryFeedbackComponent::TriggerHitStop(float Duration)
 		return;
 	}
 
+	if (bLaserSlowActive) { RestoreTimeDilation(); }
 	if (!bParryHitStopActive)
 	{
 		PreviousTimeDilation = UGameplayStatics::GetGlobalTimeDilation(World);
@@ -611,11 +693,12 @@ void URLParryFeedbackComponent::RestoreTimeDilation()
 {
 	if (!GetWorld()) { return; }
 	GetWorld()->GetTimerManager().ClearTimer(ParryHitStopTimerHandle);
-	if (!bParryHitStopActive)
+	if (!bParryHitStopActive && !bLaserSlowActive)
 	{
 		return;
 	}
 
+	bLaserSlowActive = false;
 	bParryHitStopActive = false;
 	if (UWorld* World = GetWorld())
 	{
