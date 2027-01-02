@@ -10,6 +10,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemies/RLEnemyCharacter.h"
 #include "Enemies/RLRobotMinionCharacter.h"
+#include "Enemies/Components/RLBossLaserComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "KismetAnimationLibrary.h"
 #include "UObject/ConstructorHelpers.h"
@@ -100,6 +101,12 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		bUseShootLayer = EnemyType == ARLEnemyCharacter::StaticClass() && EnemyInstance->MovementBlendSpace
 			&& Mesh->GetBoneIndex(TEXT("spine_01")) != INDEX_NONE;
 		bRobotMinion = EnemyType == ARLRobotMinionCharacter::StaticClass();
+		if (bRobotMinion)
+		{
+			Laser = Mesh->GetOwner()->FindComponentByClass<URLBossLaserComponent>();
+			const FName Parts[] = {TEXT("body_13"), TEXT("head_0"), TEXT("arml_6"), TEXT("armr_9"), TEXT("wheel_12")};
+			for (int32 I = 0; I < UE_ARRAY_COUNT(Parts); ++I) { RobotBones[I] = Mesh->GetBoneIndex(Parts[I]); }
+		}
 		const FName Joints[] = {TEXT("spine_01"), TEXT("spine_03"), TEXT("head"), TEXT("upperarm_l"), TEXT("upperarm_r")};
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Joints); ++I)
 		{
@@ -159,6 +166,7 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		// Dummies hold the first arms-up frame. Minions spin up the barrel and continue into the shot.
 		const auto* Enemy = (bUseShootLayer || bRobotMinion) ? Cast<ARLEnemyCharacter>(EnemyInstance->TryGetPawnOwner()) : nullptr;
 		const bool bAiming = Enemy && Enemy->IsPreparingShot();
+		ShutdownAge = bRobotMinion && Laser.IsValid() ? Laser->GetShutdownAge() : -1.f;
 		const bool bSpinUp = bRobotMinion && bAiming;
 		const bool bNewShot = LastShotSerial != EnemyInstance->ShotSerial;
 		const bool bHoldAim = bUseShootLayer && bAiming && !bNewShot;
@@ -188,6 +196,12 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 
 	virtual bool Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode) override
 	{
+		if (ShutdownAge >= 0.f && InRootNode == GetCustomRootNode())
+		{
+			EvaluateAnimationNode_WithRoot(Output, InRootNode);
+			ApplyShutdown(Output);
+			return true;
+		}
 		if (HitAge >= .30f || ImpactBones[0] == INDEX_NONE || InRootNode != GetCustomRootNode()) { return false; }
 		EvaluateAnimationNode_WithRoot(Output, InRootNode);
 		// Compose over the current aim and stride. Work entirely in compact-pose space on the worker.
@@ -216,6 +230,48 @@ struct FRLEnemyAnimInstanceProxy : FAnimInstanceProxy
 		return true;
 	}
 
+	void ApplyShutdown(FPoseContext& Output) const
+	{
+		const auto Part = [&](int32 Index) -> FTransform*
+		{
+			if (RobotBones[Index] == INDEX_NONE) { return nullptr; }
+			const auto Bone = Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(RobotBones[Index]));
+			return Output.Pose.IsValidIndex(Bone) ? &Output.Pose[Bone] : nullptr;
+		};
+		FTransform* Body = Part(0);
+		if (!Body) { return; }
+		const float T = ShutdownAge;
+		const float Weight = 1.f - FMath::SmoothStep(1.8f, 2.28f, T);
+		const float Kick = FMath::Sin(PI*FMath::Clamp(T/.18f, 0.f, 1.f));
+		const float Drop = FMath::SmoothStep(.09f,.33f,T);
+		const float Settle = FMath::Max(0.f,T-.33f);
+		const float Bounce = FMath::Sin(Settle*30.f)*FMath::Exp(-Settle*10.f);
+		// The imported chassis faces -Y. Keep the wheel grounded as the housing tips.
+		const FQuat Old = Body->GetRotation();
+		const FQuat Pitch(FVector::ForwardVector, FMath::DegreesToRadians(Weight*(25.f*Drop - 13.f*Kick - 8.f*Bounce)));
+		const FQuat Roll(FVector::RightVector, FMath::DegreesToRadians(Weight*(7.f*Drop + 4.f*Bounce)));
+		Body->SetRotation((Roll*Pitch*Old).GetNormalized());
+		const FQuat Inverse = Body->GetRotation().Inverse();
+		if (auto* Wheel = Part(4))
+		{
+			Wheel->SetRotation((Inverse*Old*Wheel->GetRotation()).GetNormalized());
+			Wheel->SetTranslation(Inverse.RotateVector(Old.RotateVector(Wheel->GetTranslation())));
+		}
+		for (int32 I=1; I<=3; ++I)
+		{
+			auto* Joint = Part(I);
+			if (!Joint) { continue; }
+			const float Lag = FMath::SmoothStep(.1f + I*.035f, .36f + I*.035f, T);
+			const FVector Axis = I == 1 ? FVector::ForwardVector : FVector::RightVector;
+			const float Degrees = I == 1 ? 20.f : (I == 2 ? 29.f : -34.f);
+			const FQuat Swing(Axis, FMath::DegreesToRadians(Degrees*Weight*Lag));
+			Joint->SetRotation((Inverse*Swing*Body->GetRotation()*Joint->GetRotation()).GetNormalized());
+		}
+	}
+
+	TWeakObjectPtr<URLBossLaserComponent> Laser;
+	int32 RobotBones[5] = {};
+	float ShutdownAge = -1.f;
 	int32 ImpactBones[5] = {};
 	FVector BendAxis = FVector::RightVector;
 	FVector TwistAxis = FVector::UpVector;
