@@ -42,7 +42,8 @@ bool FRLExplosionAudioTest::RunTest(const FString& Parameters)
 		float Pitch = 1.f;
 		USoundBase* Clip = Mix.Resolve(Now, Mix.Source, Volume, Pitch);
 		if (!Expected) { TestNull(TEXT("No duplicate start"), Clip); return; }
-		TestTrue(TEXT("No immediate repeat"), Clips.Contains(Clip) && Clip != Last);
+		TestTrue(TEXT("Configured explosion variation"), Clips.Contains(Clip));
+		TestTrue(FString::Printf(TEXT("No immediate repeat at %.3f s (%s)"), Now, *GetNameSafe(Clip)), Clip != Last);
 		TestTrue(TEXT("Pitch bounds"), FMath::IsWithinInclusive(Pitch, .94f, 1.06f));
 		TestTrue(TEXT("Gain with five percent variation"), FMath::IsWithinInclusive(Volume / (.8f * Scale * Expected), .9499f, 1.0501f));
 		Last = Clip;
@@ -58,8 +59,24 @@ bool FRLExplosionAudioTest::RunTest(const FString& Parameters)
 	for (int32 I = 0; I < 32; ++I) { Check(2. + .15 * I, .4f + (I == 0 ? .6f : 0.f)); }
 	float Gain = 1.f, Pitch = 1.f;
 	auto* Other = NewObject<USoundWave>();
-	TestTrue(TEXT("Custom audio remains assigned"), Mix.Resolve(10., Other, Gain, Pitch) == Other);
+	// Custom clips also become the last audible sound, even when the clock rolls back.
+	Last = Mix.Resolve(10., Other, Gain, Pitch);
+	TestTrue(TEXT("Custom audio remains assigned"), Last == Other);
+	TestTrue(TEXT("Custom audio replaces previous clip"), Mix.Previous.Get() == Other);
 	Check(0., 1.f);
+	// With two choices, excluding the last clip must always select the other one.
+	USoundBase* First = Last;
+	USoundBase* Second = nullptr;
+	for (USoundBase* Candidate : Clips)
+	{
+		if (Candidate != First) { Second = Candidate; break; }
+	}
+	Mix.Variations = {First, Second};
+	for (int32 I = 1; I <= 32; ++I)
+	{
+		Check(.15 * I, .4f);
+		TestTrue(TEXT("Two variations alternate"), Last == (I % 2 ? Second : First));
+	}
 	return true;
 }
 #endif
