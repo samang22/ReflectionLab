@@ -209,7 +209,7 @@ URLSubjectDisposalComponent는 사망 기록 갱신 전의 번호로 연출을 �
 - 그래픽은 UGameUserSettings를 사용한다. 화면 모드와 해상도는 독립 실행에서 변경하며 15초 내 확인하지 않으면 이전 값으로 복구한다. PIE에서는 에디터가 화면 모드, 해상도, 수직 동기화를 관리한다.
 - 전체 품질을 바꾸면 엔진 품질 그룹과 [렌더링 비율](../Config/DefaultScalability.ini)이 함께 바뀐다. 낮음부터 시네마틱까지 각각 70, 80, 87, 100, 100%다. 렌더링 비율(70~100%), 그림자, 반사, 이펙트 품질은 개별 조절할 수 있다. 프리셋과 달라지면 사용자 지정으로 표시한다. 독립 실행에서 70% 미만으로 저장된 이전 양수 값은 70%로 올리고 엔진 자동값 0은 유지한다.
 - 블룸 강도, 화면 흔들림, 모션 블러는 전체 품질과 독립적으로 0~100%를 저장한다. [게임 인스턴스](../Source/ReflectionLab/Private/Framework/RLGameInstance.cpp)의 뷰 확장은 카메라와 볼륨을 합친 블룸 강도와 모션 블러에만 배율을 적용한다. 탄환 코어와 패리 범위, 공격 예고는 발광 번짐 없이도 구별되어야 한다. 화면 흔들림은 기존 랠리 및 반사벽 전개 연출의 충격에 적용한다.
-- [게임 오디오](../Source/ReflectionLab/Private/Framework/RLGameAudio.cpp)는 월드별로 전체 음량과 채널 음량을 곱한다. SW_Vera_ 접두사는 음성, BGM_ 및 MUS_는 음악, 나머지는 효과음이다. 전투 섬광은 조준점, 타격 플래시 크기, 전이 발광에만 적용한다.
+- [게임 오디오](../Source/ReflectionLab/Private/Framework/RLGameAudio.cpp)는 월드별로 전체 음량과 채널 음량을 곱한다. SW_Vera_ 접두사의 음성은 숫자 조각을 포함해 기준 이득 1.8배(약 +5.1dB)를 적용한다. 음성 슬라이더를 0으로 두면 무음이다. BGM_ 및 MUS_는 음악, 나머지는 효과음이다. 전투 섬광은 조준점, 타격 플래시 크기, 전이 발광에만 적용한다.
 - 독립 실행 자동화 RLClient.Options는 MainMenu 또는 Main에서 설정 탭별 화면을 Saved/Screenshots에 기록한다. ReflectionLab.Localization.PauseMenu는 Main에서 언어 변경 후 진행과 일시정지 유지를 검사한다.
 
 ## 전투 HUD

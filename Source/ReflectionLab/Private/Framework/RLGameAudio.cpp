@@ -7,6 +7,9 @@
 
 namespace
 {
+	// Leave the user's voice slider and mute intact, including spoken number fragments.
+	constexpr float VeraGain = 1.8f; // +5.1 dB
+
 	// Only accessed on the audio thread. Never adjust editor previews or another PIE world.
 	struct FChannelLevels { float Effects, Voice, Music; };
 	TMap<uint32, FChannelLevels> Levels;
@@ -15,7 +18,7 @@ namespace
 void FRLUserOptions::PublishAudio(UWorld* World) const
 {
 	if (!World || !World->IsGameWorld()) { return; }
-	const FChannelLevels Mix{Master * Effects, Master * Voice, Master * Music};
+	const FChannelLevels Mix{Master * Effects, Master * Voice * VeraGain, Master * Music};
 	FAudioThread::RunCommandOnAudioThread([Id = World->GetUniqueID(), Mix] { Levels.Add(Id, Mix); });
 }
 
