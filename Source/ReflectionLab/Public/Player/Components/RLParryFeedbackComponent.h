@@ -34,7 +34,7 @@ public:
 	void PlayParryImpactSound(const FVector& SoundLocation, int32 EnhancementLevel, bool bPerfectParry);
 	void PlayBarrierHit(AActor& Enemy, const FVector& Direction, bool bCounter, float Pitch = 1.f);
 	void PlayBatHit(const FVector& Location);
-	void PlayBatImpactSound() const;
+	void PlayBatImpactSound(bool bAlsoParried);
 	void PlayOverloadBurst(const FVector& Location);
 	void ShowCoreCharge(int32 Charge, UMaterialInterface* ChargeMaterial);
 	void TriggerParryHitStop(bool bPerfectParry, bool bOverdrive, float Minimum = 0.f);
@@ -137,6 +137,7 @@ private:
 	FVector BatLightEnd = FVector::ZeroVector;
 	float PulseElapsed = 0.0f;
 	FRLParryViewState View;
+	uint64 BatParryFrame = MAX_uint64;
 	float PerfectHitStopDurationMultiplier = 1.75f;
 	float OverdriveHitStopDurationMultiplier = 2.5f;
 	float ParryIndicatorIdleOpacity = 0.18f;

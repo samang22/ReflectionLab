@@ -20,6 +20,12 @@ void URLEnemyFeedbackComponent::PlayBodyHit(const FVector& Direction, const ARLP
 	StartImpact(Direction, Angle, Hold, bBat, true);
 	bFinishingBlow = bLethal;
 
+	if (bLethal && DefeatSound && DefeatVolume > 0.f)
+	{
+		// The clip has a short lead-in. Play at the contact point so pooling cannot cut off the joints.
+		UGameplayStatics::PlaySoundAtLocation(this, DefeatSound, GetOwner()->GetActorLocation(),
+			DefeatVolume, FMath::FRandRange(.96f, 1.04f));
+	}
 	const bool bUseBatSounds = bBat && !BatHitSounds.IsEmpty();
 	const auto& Sounds = bUseBatSounds ? BatHitSounds : BodyHitSounds;
 	if (Sounds.IsEmpty()) { PlayHitSound(); return; }

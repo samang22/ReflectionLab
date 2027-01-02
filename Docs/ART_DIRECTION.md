@@ -44,8 +44,17 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 - 더미는 충격 방향으로 척추, 머리, 팔이 시차를 두고 꺾인 뒤 0.30초 안에 돌아온다. 발과 충돌체는 유지한다. 모듈형 보스는 전용 동작을 유지하고 Enemy Feedback의 Impact Surfaces에 지정한 본체 메시에만 섬광을 낸다.
 - 본체는 M_EnemyImpact로 약 0.04초 동안 밝게 강조하고 맞은 쪽에 남은 주황빛을 0.12초까지 지운다. 배리어 차단과 파괴는 본체 섬광과 구분한다. 사망 시 같은 섬광을 더미 파츠로 넘긴다.
 - 일반 더미와 로봇 미니언의 본체를 방망이로 직접 때리면 Enemy Feedback의 Bat Hit Sounds에서 짧고 단단한 타격음 3종 중 하나를 고른다. 외장 타격 직후 약 0.02초에 관절이 맞물리고 방망이의 짧은 울림이 남는다.
-- 1~5라운드 보스의 Bat Hit Sounds에는 SFX_BossBat 3종을 연결한다. 타격 순간의 날카로운 소리에 짧은 저음과 금속이 맞물리는 소리를 겹친다. 연타가 구분되도록 원음은 0.235초 안에 끝난다.
+- 1라운드 폭발 보스의 Bat Hit Sounds에는 SFX_ReactorBat 3종을 연결한다. 저음은 짧게 끊고, 방망이가 외장에 닿는 소리 직후 금속판이 튀는 소리를 낸다. 원음 길이는 0.19초다.
+- 2~5라운드 보스는 SFX_BossBat 3종을 쓴다. 타격 순간의 날카로운 소리에 짧은 저음과 금속이 맞물리는 소리를 겹친다. 연타가 구분되도록 원음은 0.235초 안에 끝난다.
 - 투사체 피격과 Bat Hit Sounds가 비어 있는 경우에는 Body Hit Sounds의 기존 저역 충격과 관절음을 쓴다. 각 개체는 같은 목록에서 직전에 재생한 음원을 피한다. SC_DummyImpact로 동시 재생을 3개로 제한한다. 원음은 Scripts/GenerateBodyHits.py, 연결 확인은 Scripts/Editor/SetupEnemyImpact.py의 -VerifyBodyImpact 옵션을 쓴다.
+
+### 처치와 동시 타격
+
+- 일반 더미와 로봇 미니언의 체력을 소진시키는 본체 타격에만 Enemy Feedback의 Defeat Sound를 겹친다. SFX_DummyDefeat는 약 0.03초 뒤 외장이 풀리며 짧게 방전된다. SC_DummyDefeat는 45ms 내 중복과 3개를 넘는 동시 재생을 막는다. 보스는 전용 타격음을 유지한다.
+- 방망이로 적을 때리면서 같은 휘두르기로 패리하면 손잡이 타격음을 생략한다. 해당 프레임의 패리 단계음은 기존 이득의 25%, 퍼펙트 패리와 강화 알림은 45%로 재생한다. 패리만 성공하면 정상 음량을 쓴다.
+- 과부하병 랠리 승리 시 Shield의 Overload Defeat Sound가 배리어 파열음을 대체한다. SFX_OverloadDefeat의 에너지 수축과 폭발을 한 번 재생하고 기존 섬광과 파편은 유지한다. 플레이어의 과부하탄 홀드 실패는 기존 소리를 쓴다.
+- 웨이브 종료, 랠리 전환, 쌍둥이 그로기 등 일괄 정리는 ARLProjectile::ReturnForCleanup을 사용한다. 파편과 페이드아웃은 유지하고 해당 탄의 반환음만 끈다. 일반 충돌의 ReturnToPool과 다음 활성화의 음원 설정은 유지한다.
+- 원음은 Scripts/GenerateDefeatSounds.py로 만들고 Scripts/Editor/SetupEnemyImpact.py로 신규 음원과 BP를 연결한다. 별도 에디터에서 같은 스크립트에 -VerifyBodyImpact를 주면 저장된 연결을 검증한다.
 
 ## 폭발탄 연출
 

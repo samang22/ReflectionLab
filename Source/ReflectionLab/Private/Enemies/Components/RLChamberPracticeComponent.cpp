@@ -466,7 +466,7 @@ void URLChamberPracticeComponent::OpenBarrier(const FVector& Incoming)
 	bBarrierLocked = false;
 	SetComponentTickEnabled(false);
 	auto* Enemy = CastChecked<ARLEnemyCharacter>(GetOwner());
-	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->BreakBarrier(Incoming);
+	Enemy->FindComponentByClass<URLEnemyShieldComponent>()->BreakBarrier(Incoming, Role == ERole::Rally);
 	UpdateMarker(GetProjectileIcon(), OpenCyan);
 	UE_LOG(LogTemp, Display, TEXT("[ChamberPractice] %s opened the practice barrier on %s."),
 		Role == ERole::Rally ? TEXT("Rally") : TEXT("Cross return"), *Enemy->GetName());
@@ -547,7 +547,8 @@ void URLChamberPracticeComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	{
 		auto* Feedback = Player->FindComponentByClass<URLParryFeedbackComponent>();
 		if (Feedback && Feedback->IsHitStopActive()) { return; }
-		if (Feedback) { Feedback->PlayOverloadBurst(Enemy->GetActorLocation()); }
+		// The duelist's barrier owns the burst. Only reuse the player's contact flash and sparks.
+		if (Feedback) { Feedback->PlayBatHit(Enemy->GetActorLocation()); }
 		if (!bAdvancedRally) { URLCampaignVera::Cue(this, TEXT("R03FirstWin")); }
 		OpenBarrier(FinalImpact);
 		auto* Health = Enemy->FindComponentByClass<URLHealthComponent>();

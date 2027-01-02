@@ -31,7 +31,7 @@ public:
 	void BeginSpawnReveal();
 	bool IsEmitterActive() const;
 	bool TryAbsorbReflectedProjectile(const FVector& Incoming = FVector::ZeroVector);
-	void BreakBarrier(const FVector& Incoming);
+	void BreakBarrier(const FVector& Incoming, bool bOverloadDefeat = false);
 	void SetSupportSource(ARLEnemyCharacter* Source, const FLinearColor& Color = FLinearColor(0.65f,0.15f,1));
 	bool IsSupportProtected() const;
 
@@ -58,6 +58,12 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category="Shield|Shatter")
 	TObjectPtr<USoundBase> ShatterSound;
+
+	UPROPERTY(EditDefaultsOnly, Category="Shield|Shatter")
+	TObjectPtr<USoundBase> OverloadDefeatSound;
+
+	UPROPERTY(EditDefaultsOnly, Category="Shield|Shatter", meta=(ClampMin="0", ClampMax="2"))
+	float OverloadDefeatVolume = 1.f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Shield|Shatter", meta=(ClampMin="0.0"))
 	float ShatterVolume = 0.7f;

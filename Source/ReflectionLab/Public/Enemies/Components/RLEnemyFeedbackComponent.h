@@ -76,6 +76,11 @@ private:
 	// Optional direct bat contacts. Empty keeps the regular body sounds, including on bosses.
 	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact")
 	TArray<TObjectPtr<USoundBase>> BatHitSounds;
+	// Optional follow-through after a lethal hit. The shell contact still uses the weapon's own sound.
+	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Death")
+	TObjectPtr<USoundBase> DefeatSound;
+	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Death", meta=(ClampMin="0", ClampMax="2"))
+	float DefeatVolume = .95f;
 	UPROPERTY(EditDefaultsOnly, Category="Enemy|Feedback|Impact", meta=(ClampMin="0", ClampMax="2"))
 	float BodyHitVolume = .82f;
 

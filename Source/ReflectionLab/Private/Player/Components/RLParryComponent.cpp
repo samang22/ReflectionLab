@@ -410,7 +410,7 @@ void URLParryComponent::UpdateParry()
 	const float BatStop = bBlast ? .105f : bFinisher ? .10f : bCounterHit ? .04f : bBatFollowUpInProgress ? .035f : .065f;
 	if (bBatHit && !bCounterHit)
 	{
-		FeedbackComponent->PlayBatImpactSound();
+		FeedbackComponent->PlayBatImpactSound(ParriedProjectileCount > 0);
 	}
 	if (ParriedProjectileCount > 0)
 	{

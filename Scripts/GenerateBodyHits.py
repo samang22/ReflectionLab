@@ -48,10 +48,10 @@ def render(index):
     return .83 * mix / np.max(np.abs(mix))
 
 
-def render_bat(index, *, boss=False):
+def render_bat(index, *, boss=False, reactor=False):
     rng = np.random.default_rng((8321 if boss else 6751) + index)
     tune = (1., .945, 1.065)[index]
-    duration = .235 if boss else .185
+    duration = .19 if reactor else .235 if boss else .185
     t = TIME[:round(RATE * duration)]
 
     def strike(at, decay, rise=.00018):
@@ -72,7 +72,17 @@ def render_bat(index, *, boss=False):
     snap = (.37*ring(920, .011, stop) + .24*ring(1720, .012, stop)
             + .33*noise*strike(stop, .003))
     ping = .14*ring(1480, .038, .001) + .078*ring(3390, .027, .002)
-    if boss:
+    if reactor:
+        # A hard bat crack over the reactor's thin front plate. Keep the low knock short.
+        knock = .54*np.sin(phase)*strike(0., .016, .0004) + .32*ring(484, .014)
+        edge = np.diff(noise, prepend=0.)
+        crack += .89*edge*strike(.0001, .004) + .46*ring(2620, .006)
+        latch = (.012, .014, .011)[index]
+        snap = (.45*ring(1090, .013, latch) + .39*ring(2470, .012, latch)
+                + .54*edge*strike(latch, .004))
+        ping = (.30*ring(1580, .032, .0008) + .22*ring(3030, .023, .001)
+                + .12*ring(4380, .016, .002))
+    elif boss:
         # The bat still cracks at contact. The heavy housing flexes a few ms later.
         dt = np.maximum(t - .002, 0.)
         flex = 2 * np.pi * tune * (94*dt + 1.65*(1. - np.exp(-dt/.012)))
@@ -89,7 +99,8 @@ def render_bat(index, *, boss=False):
 
 if __name__ == "__main__":
     for prefix, renderer in [('SFX_DummyImpact', render), ('SFX_DummyBat', render_bat),
-                             ('SFX_BossBat', lambda i: render_bat(i, boss=True))]:
+                             ('SFX_BossBat', lambda i: render_bat(i, boss=True)),
+                             ('SFX_ReactorBat', lambda i: render_bat(i, reactor=True))]:
         for i in range(3):
             path = OUT / f"{prefix}_{i+1:02}.wav"
             with wave.open(str(path), "wb") as wav:

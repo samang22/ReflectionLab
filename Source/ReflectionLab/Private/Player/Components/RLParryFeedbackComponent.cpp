@@ -49,8 +49,15 @@ URLParryFeedbackComponent::URLParryFeedbackComponent()
 	OverdriveAuraComponent->SetHiddenInGame(true);
 }
 
-void URLParryFeedbackComponent::PlayBatImpactSound() const
+void URLParryFeedbackComponent::PlayBatImpactSound(bool bAlsoParried)
 {
+	// The spatial bat strike already played. RegisterSuccess can synchronously raise a level-up
+	// before PlayParryImpactSound, so give both cues the same priority for this swing only.
+	if (bAlsoParried)
+	{
+		BatParryFrame = GFrameCounter;
+		return;
+	}
 	if (BatImpactSound && BatImpactVolume > 0.f)
 	{
 		// Keep the hand-side click below the spatial body impact.
@@ -398,7 +405,8 @@ void URLParryFeedbackComponent::UpdateView(const FRLParryViewState& State)
 	if (bLevelIncreased && PowerLevelUpSound && PowerLevelUpSoundVolume > 0.0f && GetWorld())
 	{
 		if (IsValid(PowerLevelUpAudioComponent)) { PowerLevelUpAudioComponent->Stop(); }
-		PowerLevelUpAudioComponent = UGameplayStatics::SpawnSound2D(this, PowerLevelUpSound, PowerLevelUpSoundVolume);
+		const float Gain = BatParryFrame == GFrameCounter ? .45f : 1.f;
+		PowerLevelUpAudioComponent = UGameplayStatics::SpawnSound2D(this, PowerLevelUpSound, PowerLevelUpSoundVolume * Gain);
 	}
 	UpdateParryRangeIndicator();
 	UpdateEnhancementLights();
@@ -635,12 +643,14 @@ void URLParryFeedbackComponent::PlayParryImpactSound(
 	int32 EnhancementLevel,
 	bool bPerfectParry)
 {
+	const bool bBatContact = BatParryFrame == GFrameCounter;
 	bool bPerfectSoundPlaying = false;
 	if (bPerfectParry && PerfectParrySound && PerfectParrySoundVolume > 0.0f && GetWorld())
 	{
 		// Restart the result sound instead of stacking long power-up tails.
 		if (IsValid(PerfectParryAudioComponent)) { PerfectParryAudioComponent->Stop(); }
-		PerfectParryAudioComponent = UGameplayStatics::SpawnSound2D(this, PerfectParrySound, PerfectParrySoundVolume);
+		PerfectParryAudioComponent = UGameplayStatics::SpawnSound2D(this, PerfectParrySound,
+			PerfectParrySoundVolume * (bBatContact ? .45f : 1.f));
 		bPerfectSoundPlaying = IsValid(PerfectParryAudioComponent);
 	}
 	USoundBase* SoundToPlay = ParryImpactSound;
@@ -660,6 +670,7 @@ void URLParryFeedbackComponent::PlayParryImpactSound(
 	}
 
 	if (bPerfectSoundPlaying) { VolumeMultiplier *= PerfectImpactVolumeMultiplier; }
+	if (bBatContact) { VolumeMultiplier *= .25f; }
 	if (!SoundToPlay || VolumeMultiplier <= 0.0f)
 	{
 		return;

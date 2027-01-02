@@ -83,7 +83,7 @@ bool URLEnemyShieldComponent::TryAbsorbReflectedProjectile(const FVector& Incomi
 	return false;
 }
 
-void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming)
+void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming, bool bOverloadDefeat)
 {
 	// Silent shutdown (pool return, cleanup, boss scripts) still uses SetEmitter directly.
 	const bool bShatter = IsEmitterActive() && Visual && Visual->IsVisible() && !IsSupportProtected();
@@ -93,14 +93,21 @@ void URLEnemyShieldComponent::BreakBarrier(const FVector& Incoming)
 	{
 		if (auto* Role = GetOwner()->FindComponentByClass<URLAssaultEnemyComponent>()) { Role->Stun(1.2f); }
 	}
-	if (!bShatter || GetNetMode() == NM_DedicatedServer) { return; }
+	if (GetNetMode() == NM_DedicatedServer) { return; }
+	const bool bBurst = bOverloadDefeat && OverloadDefeatSound;
+	if (bBurst && bWasActive && OverloadDefeatVolume > 0.f)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, OverloadDefeatSound, GetOwner()->GetActorLocation(),
+			OverloadDefeatVolume, FMath::FRandRange(.98f, 1.02f));
+	}
+	if (!bShatter) { return; }
 	if (auto* Feedback = GetOwner()->FindComponentByClass<URLEnemyFeedbackComponent>())
 	{
 		Feedback->PlayBarrierBreak(Incoming);
 	}
 
 	const FVector Center = Visual->GetComponentLocation();
-	if (ShatterSound && ShatterVolume > 0.0f)
+	if (!bBurst && ShatterSound && ShatterVolume > 0.0f)
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, ShatterSound, Center, ShatterVolume, FMath::FRandRange(0.96f, 1.08f));
 	}
