@@ -303,7 +303,7 @@ void URLChamberPracticeComponent::BeginDuel(ARLProjectile& Shot, APawn& Player)
 	};
 	for (TActorIterator<ARLProjectile> It(GetWorld()); It; ++It)
 	{
-		if (*It != &Shot && It->IsPoolActive() && !It->IsReflected() && IsEscort(It->GetOwner())) { It->ReturnToPool(); }
+		if (*It != &Shot && It->IsPoolActive() && !It->IsReflected() && IsEscort(It->GetOwner())) { It->ReturnForCleanup(); }
 	}
 	for (TActorIterator<ARLExpandingRingAttack> It(GetWorld()); It; ++It)
 	{

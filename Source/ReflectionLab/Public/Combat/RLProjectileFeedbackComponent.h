@@ -18,6 +18,8 @@ public:
 	void ResetForActivation() { bReturnFeedbackHandled = false; PoolReturnSound = nullptr; }
 	void ApplyDefinitionSettings(const URLProjectileDefinitionDataAsset& Definition);
 	void MarkExplosionPlayed() { bReturnFeedbackHandled = true; }
+	void SilenceReturn() { PoolReturnSound = nullptr; }
+	bool HasReturnSound() const { return PoolReturnSound && PoolReturnSoundVolume > 0.f; }
 	UStaticMesh* GetShardMesh() const { return ShardMesh; }
 	void PlayPoolReturnEffect(UStaticMeshComponent* Visual);
 

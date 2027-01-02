@@ -1655,10 +1655,7 @@ void ARLGameModeBase::ClearActiveProjectiles()
 
 	for (TActorIterator<ARLProjectile> Iterator(GetWorld()); Iterator; ++Iterator)
 	{
-		if (Iterator->IsPoolActive())
-		{
-			Iterator->ReturnToPool();
-		}
+		Iterator->ReturnForCleanup();
 	}
 }
 
@@ -1684,10 +1681,7 @@ void ARLGameModeBase::CleanupRoundActors(const FRLRoundDefinition& RoundDefiniti
 	if (bForceClear || RoundDefinition.bClearProjectilesOnComplete)
 	{
 		FadeActiveRingAttacks();
-		for (TActorIterator<ARLProjectile> Iterator(GetWorld()); Iterator; ++Iterator)
-		{
-			Iterator->ReturnToPool();
-		}
+		ClearActiveProjectiles();
 	}
 
 	if (bForceClear || RoundDefinition.bClearEnemiesOnComplete)

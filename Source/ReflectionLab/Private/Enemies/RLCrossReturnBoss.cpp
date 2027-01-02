@@ -429,7 +429,7 @@ void ARLCrossReturnBoss::HitBarrier(const FVector& Incoming, int32 Hits, float S
 	{
 		if (It->IsPoolActive() && !It->IsReflected() && (It->WasLaunchedBy(this) || It->WasLaunchedBy(Partner)))
 		{
-			It->ReturnToPool();
+			It->ReturnForCleanup();
 		}
 	}
 }

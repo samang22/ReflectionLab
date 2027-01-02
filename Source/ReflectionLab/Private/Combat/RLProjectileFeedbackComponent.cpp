@@ -32,7 +32,7 @@ void URLProjectileFeedbackComponent::PlayPoolReturnEffect(UStaticMeshComponent* 
 	bReturnFeedbackHandled = true;
 	UWorld* World = GetWorld();
 	if (!World || World->bIsTearingDown) { return; }
-	if (PoolReturnSound && PoolReturnSoundVolume > 0.0f)
+	if (HasReturnSound())
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, PoolReturnSound, GetOwner()->GetActorLocation(),
 			PoolReturnSoundVolume, FMath::FRandRange(0.95f, 1.05f));

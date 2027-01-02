@@ -514,6 +514,13 @@ bool ARLProjectile::Reflect(
 	return true;
 }
 
+void ARLProjectile::ReturnForCleanup()
+{
+	if (!bIsActive) { return; }
+	FeedbackComponent->SilenceReturn();
+	ReturnToPool();
+}
+
 void ARLProjectile::ReturnToPool()
 {
 	if (!bIsActive || bIsFadingOut)

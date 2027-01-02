@@ -118,6 +118,22 @@ bool FRLProjectileReflectionTest::RunTest(const FString& Parameters)
 				Pulse->ActivateProjectile(Origin, NearEnemy, NearEnemy);
 				TestEqual(TEXT("Reused core"), GetNameSafe(Mesh->GetStaticMesh()), FString(TEXT("SM_LabPulse")));
 				TestEqual(TEXT("Reused hostile material"), GetNameSafe(Mesh->GetMaterial(0)), FString(TEXT("M_LabPulse")));
+				auto* Feedback = Pulse->FindComponentByClass<URLProjectileFeedbackComponent>();
+				auto* Normal = LoadObject<URLProjectileDefinitionDataAsset>(nullptr,
+					TEXT("/Game/ReflectionLab/Data/Projectiles/DA_Projectile_Normal.DA_Projectile_Normal"));
+				if (TestNotNull(TEXT("Normal projectile definition"), Normal) && TestNotNull(TEXT("Pulse feedback"), Feedback))
+				{
+					Pulse->InitializeFromDefinition(Normal, Player);
+					TestTrue(TEXT("Normal shots have an impact cue"), Feedback->HasReturnSound());
+					Pulse->ReturnForCleanup();
+					TestTrue(TEXT("Cleanup keeps the visual fade"), Pulse->IsFadingOut());
+					TestFalse(TEXT("Cleanup silences pool return"), Feedback->HasReturnSound());
+					Pulse->DeactivateForPool();
+					Pulse->ActivateProjectile(Origin, NearEnemy, NearEnemy);
+					Pulse->InitializeFromDefinition(Normal, Player);
+					Pulse->ReturnToPool();
+					TestTrue(TEXT("Reused shot keeps sound for a regular contact"), Feedback->HasReturnSound());
+				}
 				Pulse->Destroy();
 			}
 		}

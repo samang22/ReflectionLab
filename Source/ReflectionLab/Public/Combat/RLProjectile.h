@@ -118,6 +118,8 @@ public:
 	bool WasOverdriveReflected() const { return ReflectionState.bWasOverdriveReflected; }
 
 	void ReturnToPool();
+	// Scripted removal is not a collision. Preserve the normal fade and particles.
+	void ReturnForCleanup();
 
 	// Component-facing queries and lifecycle commands. No mutable state is exposed.
 	bool IsFadingOut() const { return bIsFadingOut; }

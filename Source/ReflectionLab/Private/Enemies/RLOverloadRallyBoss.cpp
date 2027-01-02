@@ -271,7 +271,7 @@ void ARLOverloadRallyBoss::ClearHostileOrdinaryShots()
 	{
 		if (It->IsPoolActive() && !It->IsBossRallyShot() && !It->IsReflected() && It->GetOwner() == this)
 		{
-			It->ReturnToPool();
+			It->ReturnForCleanup();
 		}
 	}
 }
