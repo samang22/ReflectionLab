@@ -14,6 +14,7 @@ namespace
 		float Min = 0, Max = 1;
 	};
 	const FFloatOption Floats[] = {
+		{TEXT("CameraDistance"), &FRLUserOptions::CameraDistance, FRLUserOptions::MinCameraDistance, FRLUserOptions::MaxCameraDistance},
 		{TEXT("Sensitivity"), &FRLUserOptions::Sensitivity, .1f, 3.f},
 		{TEXT("AimSensitivity"), &FRLUserOptions::AimSensitivity, .1f, 1.5f},
 		{TEXT("CursorScale"), &FRLUserOptions::CursorScale, .5f, 2.f},
@@ -62,6 +63,19 @@ FKey FRLUserOptions::Translate(FKey Key) const
 	return DefaultKeys().Contains(Key) ? EKeys::Invalid : Key;
 }
 
+bool FRLUserOptions::AdjustCameraDistance(FKey Key)
+{
+	if (bAutoZoom || Keys.Contains(Key)) { return false; }
+	float Next = CameraDistance;
+	if (Key == EKeys::MouseScrollUp) { Next -= CameraDistanceStep; }
+	else if (Key == EKeys::MouseScrollDown) { Next += CameraDistanceStep; }
+	else if (Key == EKeys::MiddleMouseButton) { Next = DefaultCameraDistance; }
+	Next = FMath::Clamp(Next, MinCameraDistance, MaxCameraDistance);
+	if (Next == CameraDistance) { return false; }
+	CameraDistance = Next;
+	return true;
+}
+
 void FRLUserOptions::Load(const FString& Ini)
 {
 	if (!GConfig) { return; }
@@ -73,7 +87,7 @@ void FRLUserOptions::Load(const FString& Ini)
 			this->*Option.Field = FMath::Clamp(Value, Option.Min, Option.Max);
 		}
 	}
-	GConfig->GetBool(Section, TEXT("Damage"), bDamage, Ini);
+	GConfig->GetBool(Section, TEXT("AutoZoom"), bAutoZoom, Ini);
 	TArray<FString> Names;
 	GConfig->GetArray(Section, TEXT("Bindings"), Names, Ini);
 	TArray<FKey> Saved;
@@ -89,7 +103,8 @@ void FRLUserOptions::Save(const FString& Ini) const
 {
 	if (!GConfig) { return; }
 	for (const auto& Option : Floats) { GConfig->SetFloat(Section, Option.Key, this->*Option.Field, Ini); }
-	GConfig->SetBool(Section, TEXT("Damage"), bDamage, Ini);
+	GConfig->RemoveKey(Section, TEXT("Damage"), Ini); // Retire the legacy HUD toggle.
+	GConfig->SetBool(Section, TEXT("AutoZoom"), bAutoZoom, Ini);
 	TArray<FString> Names;
 	for (const FKey& Key : Keys) { Names.Add(Key.ToString()); }
 	GConfig->SetArray(Section, TEXT("Bindings"), Names, Ini);

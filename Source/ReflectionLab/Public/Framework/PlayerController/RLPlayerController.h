@@ -26,7 +26,6 @@ class REFLECTIONLAB_API ARLPlayerController : public APlayerController
 public:
 	ARLPlayerController();
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
-	void ShowDamage(const FVector& Position, float Amount);
 	virtual EMouseCursor::Type GetMouseCursor() const override;
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
@@ -83,6 +82,9 @@ private:
 	void UpdateAimRotation();
 	void RestoreGameplayInputMode();
 	void UpdateCursorSpeed();
+	void AdjustCameraDistance(FKey Key);
+	void SaveCameraDistance();
+	FTimerHandle CameraSaveTimer;
 	TOptional<FVector2D> PreviousCursor;
 	FVector2D CursorRemainder = FVector2D::ZeroVector;
 	void CreateOrBindParryComboWidget();

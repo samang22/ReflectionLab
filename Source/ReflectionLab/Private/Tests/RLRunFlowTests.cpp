@@ -153,6 +153,14 @@ bool FRLApproachCameraTest::RunTest(const FString&)
 	{
 		const float Dt = 1.f / FPS;
 		const float Step = RLApproachCamera::MaxZoomSpeed * Dt;
+		float Manual = 1950.f;
+		for (int32 Frame = 0; Frame < FMath::CeilToInt(.25f * FPS); ++Frame)
+		{
+			Manual = RLApproachCamera::StepManualZoom(Manual, 2100.f, Dt);
+		}
+		TestEqual(TEXT("One manual step settles within a quarter second"), Manual, 2100.f);
+		TestEqual(TEXT("Large manual changes respect zoom budget"),
+			RLApproachCamera::StepManualZoom(3000.f, 1500.f, Dt), 3000.f - Step);
 		TestEqual(TEXT("Urgent safety correction respects zoom budget"),
 			RLApproachCamera::StepZoom(2000.f, 2000.f, 5000.f, Dt, 3.f), 2000.f + Step);
 		TestEqual(TEXT("Zoom out respects zoom budget"),

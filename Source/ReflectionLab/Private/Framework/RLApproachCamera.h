@@ -7,6 +7,13 @@ namespace RLApproachCamera
 	inline constexpr float MaxArmLength = 6240.f;
 	inline constexpr float MaxZoomSpeed = 2400.f; // cm/s in either direction
 
+	inline float StepManualZoom(float Current, float Desired, float RealDeltaTime)
+	{
+		// Ease out over about 0.2 s per notch. Finish at a minimum speed to land on the exact setting.
+		const float Speed = FMath::Clamp(FMath::Abs(Desired - Current) * 15.f, 150.f, MaxZoomSpeed);
+		return FMath::FInterpConstantTo(Current, Desired, RealDeltaTime, Speed);
+	}
+
 	inline float StepZoom(float Current, float Desired, float SafetyLength, float DeltaTime, float ZoomSpeed)
 	{
 		// Apply the travel budget last so even an urgent edge correction cannot jump.

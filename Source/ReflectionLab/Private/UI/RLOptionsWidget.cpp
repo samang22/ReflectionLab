@@ -223,7 +223,9 @@ private:
 		const FRLUserOptions Def;
 		switch (Tab)
 		{
-			case 0: Language=Game->GetGameLanguage(); Draft.bDamage=false; break;
+			case 0:
+				Language=Game->GetGameLanguage(); Draft.bAutoZoom=Def.bAutoZoom;
+				Draft.CameraDistance=Def.CameraDistance; break;
 			case 1: Draft.Sensitivity=Draft.AimSensitivity=Draft.CursorScale=1; Draft.Keys=Def.Keys; break;
 			case 2:
 				Fps=0; bSync=false; SetPreset(2);
@@ -272,17 +274,18 @@ private:
 			+SHorizontalBox::Slot().AutoWidth()[Button(Plain(TEXT(">")),[Change]{ Change(1); })]);
 	}
 
-	enum class EUnit { Percent, Multiplier, Resolution };
+	enum class EUnit { Percent, Multiplier, Resolution, Distance };
 	void Slider(const FText& Name, float& Value, float Min=0, float Max=1, EUnit Unit=EUnit::Percent)
 	{
 		using namespace RLOptionsUI;
 		auto* Field=&Value;
-		Row(Name,SNew(SBox).HeightOverride(36)
+		const float Step = Unit==EUnit::Distance ? FRLUserOptions::CameraDistanceStep : (Unit==EUnit::Resolution ? 1.f : .01f);
+		Row(Name,SNew(SBox).HeightOverride(36).IsEnabled_Lambda([this,Unit]{ return Unit!=EUnit::Distance || !Draft.bAutoZoom; })
 		[
 			SNew(SHorizontalBox)
 			+SHorizontalBox::Slot().VAlign(VAlign_Center)
 			[
-				SNew(SSlider).MinValue(Min).MaxValue(Max).StepSize(Unit==EUnit::Resolution ? 1.f : .01f).MouseUsesStep(true)
+				SNew(SSlider).MinValue(Min).MaxValue(Max).StepSize(Step).MouseUsesStep(true)
 				.SliderHandleColor(Cyan).SliderBarColor(Muted)
 				.Value_Lambda([Field,Unit]{ return Unit==EUnit::Resolution && *Field<=0 ? 100.f : *Field; })
 				.OnValueChanged_Lambda([this,Field,Unit](float V)
@@ -298,9 +301,10 @@ private:
 				})
 			]
 			+SHorizontalBox::Slot().AutoWidth().Padding(8,0).VAlign(VAlign_Center)
-			[SNew(SBox).WidthOverride(66).HAlign(HAlign_Right)
+			[SNew(SBox).WidthOverride(Unit==EUnit::Distance ? 100.f : 66.f).HAlign(HAlign_Right)
 				[Label(TAttribute<FText>::CreateLambda([Field,Unit] {
 					if (Unit==EUnit::Multiplier) { return Plain(FString::Printf(TEXT("%.2f"),*Field)); }
+					if (Unit==EUnit::Distance) { return Plain(FString::Printf(TEXT("%.0f cm"),*Field)); }
 					if (Unit==EUnit::Resolution && *Field<=0.f) { return LOCTEXT("Auto","Auto"); }
 					const float Percent = Unit==EUnit::Resolution ? *Field : *Field*100;
 					return Plain(FString::Printf(TEXT("%d%%"),FMath::RoundToInt(Percent)));
@@ -347,8 +351,10 @@ private:
 		{
 			Cycle<FString>(LOCTEXT("Lang","Language"),Language,{TEXT("ko"),TEXT("en")},[](FString Lang){
 				return Plain(Lang==TEXT("ko") ? TEXT("한국어") : TEXT("English")); });
-			Cycle<bool>(LOCTEXT("Damage","Damage numbers"),Draft.bDamage,{false,true},Toggle);
-			Help = LOCTEXT("DamageHelp","Damage numbers show health lost on a hit.");
+			Cycle<bool>(LOCTEXT("AutoZoom","Automatic camera zoom"),Draft.bAutoZoom,{false,true},Toggle);
+			Slider(LOCTEXT("CameraDistance","Camera distance"),Draft.CameraDistance,
+				FRLUserOptions::MinCameraDistance,FRLUserOptions::MaxCameraDistance,EUnit::Distance);
+			Help = LOCTEXT("AutoZoomHelp","Turn off automatic zoom to adjust the camera distance here or with the mouse wheel in combat. Click the wheel to reset.");
 		}
 		if (Tab==1)
 		{

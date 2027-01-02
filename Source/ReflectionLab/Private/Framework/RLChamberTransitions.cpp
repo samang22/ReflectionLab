@@ -132,9 +132,10 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 {
 	auto* Boom = CameraBoom.Get();
 	if (!Boom || !Boom->GetOwner()) { return; }
-	// Normal combat tracks the player only. Preserve the overload boss's two-subject framing.
-	const bool bPlayerCentered = !Enemies.IsEmpty() &&
-		!(Enemies.Num() == 1 && Enemies[0].IsValid() && Enemies[0]->IsA<ARLOverloadRallyBoss>());
+	const FRLUserOptions& Options = FRLUserOptions::Get(Boom);
+	// Manual zoom must keep the player visible even at the closest setting.
+	const bool bPlayerCentered = !Options.bAutoZoom || (!Enemies.IsEmpty() &&
+		!(Enemies.Num() == 1 && Enemies[0].IsValid() && Enemies[0]->IsA<ARLOverloadRallyBoss>()));
 	const FVector Player = Boom->GetOwner()->GetActorLocation();
 	const FVector Socket = Boom->GetTargetRotation().RotateVector(Boom->SocketOffset);
 	FVector Offset = bPlayerCentered ? Player - Boom->GetComponentLocation() - Socket : DefaultCameraOffset;
@@ -148,7 +149,12 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 	float SafetyLength = 0.f;
 	const FVector PreviousOffset = Boom->TargetOffset - MirrorCameraKick;
 	const auto SmoothOffset = [&]() { return bPlayerCentered ? Offset : FMath::VInterpTo(PreviousOffset, Offset, DeltaTime, 6.f); };
-	if (!Enemies.IsEmpty() || CombatCameraFrame.IsValid)
+	if (!Options.bAutoZoom)
+	{
+		ApproachZoom = TargetArmLength;
+		ZoomInDelay = 0.f;
+	}
+	else if (!Enemies.IsEmpty() || CombatCameraFrame.IsValid)
 	{
 		auto* Controller = UGameplayStatics::GetPlayerController(Boom, 0);
 		auto* Local = Controller ? Controller->GetLocalPlayer() : nullptr;
@@ -233,7 +239,9 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 			}
 		}
 	}
-	Boom->TargetArmLength = RLApproachCamera::StepZoom(Boom->TargetArmLength, DesiredLength, SafetyLength, DeltaTime, ZoomSpeed);
+	Boom->TargetArmLength = Options.bAutoZoom
+		? RLApproachCamera::StepZoom(Boom->TargetArmLength, DesiredLength, SafetyLength, DeltaTime, ZoomSpeed)
+		: RLApproachCamera::StepManualZoom(Boom->TargetArmLength, Options.CameraDistance, Boom->GetWorld()->GetTime().GetDeltaRealTimeSeconds());
 	const FVector Smoothed = SmoothOffset();
 	MirrorCameraKick = FVector::ZeroVector;
 	if (MirrorLockTime >= 0)
@@ -244,7 +252,7 @@ void FRLChamberCamera::Update(float DeltaTime, TConstArrayView<TWeakObjectPtr<AR
 		else
 		{
 			const float Pulse = FMath::Sin(Progress * 4.0f * PI) * FMath::Square(1.0f - Progress);
-			MirrorCameraKick = FVector(0.0f, 12.0f, 24.0f) * Pulse * FRLUserOptions::Get(Boom).Shake;
+			MirrorCameraKick = FVector(0.0f, 12.0f, 24.0f) * Pulse * Options.Shake;
 		}
 	}
 	Boom->TargetOffset = Smoothed + MirrorCameraKick;

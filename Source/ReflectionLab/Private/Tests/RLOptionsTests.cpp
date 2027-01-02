@@ -30,6 +30,9 @@ bool FRLOptionBindings::RunTest(const FString&)
 	FConfigFile Blank;
 	Blank.bCanSaveAllSections = true;
 	GConfig->LoadFile(Temp, &Blank);
+	Draft.Load(Temp);
+	TestTrue(TEXT("Settings without AutoZoom keep automatic zoom"), Draft.bAutoZoom);
+	TestEqual(TEXT("Existing settings start at the default manual distance"), Draft.CameraDistance, 1950.f);
 	Draft.Sensitivity = 2.25f;
 	Draft.AimSensitivity = .42f;
 	Draft.CursorScale = .8f;
@@ -37,7 +40,9 @@ bool FRLOptionBindings::RunTest(const FString&)
 	Draft.MotionBlur = 0.f;
 	Draft.Shake = .65f;
 	Draft.Voice = 0.f;
-	Draft.bDamage = true;
+	GConfig->SetBool(TEXT("ReflectionLab.Options"), TEXT("Damage"), true, Temp);
+	Draft.bAutoZoom = false;
+	Draft.AdjustCameraDistance(EKeys::MouseScrollDown);
 	Draft.Save(Temp);
 	GConfig->UnloadFile(Temp);
 	GConfig->LoadFile(Temp);
@@ -51,9 +56,42 @@ bool FRLOptionBindings::RunTest(const FString&)
 	TestEqual(TEXT("Motion blur"), Loaded.MotionBlur, 0.f);
 	TestEqual(TEXT("Shake"), Loaded.Shake, .65f);
 	TestEqual(TEXT("Mute voice"),Loaded.Voice,0.f);
-	TestTrue(TEXT("Damage numbers"),Loaded.bDamage);
+	bool bLegacyDamage = false;
+	TestFalse(TEXT("Obsolete damage toggle removed"), GConfig->GetBool(TEXT("ReflectionLab.Options"), TEXT("Damage"), bLegacyDamage, Temp));
+	TestFalse(TEXT("Fixed camera distance survives reload"), Loaded.bAutoZoom);
+	TestEqual(TEXT("Manual distance survives reload"), Loaded.CameraDistance, 2100.f);
+	Loaded.bAutoZoom = true;
+	Loaded.Save(Temp);
+	Draft.Load(Temp);
+	TestTrue(TEXT("Automatic zoom can be re-enabled"), Draft.bAutoZoom);
+	TestEqual(TEXT("Automatic zoom preserves manual preference"), Draft.CameraDistance, 2100.f);
+	GConfig->SetFloat(TEXT("ReflectionLab.Options"), TEXT("CameraDistance"), 9999.f, Temp);
+	Loaded.Load(Temp);
+	TestEqual(TEXT("Out-of-range saved distance is clamped"), Loaded.CameraDistance, 3000.f);
 	GConfig->UnloadFile(Temp);
 	IFileManager::Get().Delete(*Temp);
+	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRLManualCameraTest, "ReflectionLab.UI.ManualCamera",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRLManualCameraTest::RunTest(const FString&)
+{
+	FRLUserOptions Options;
+	TestFalse(TEXT("Automatic zoom ignores the wheel"), Options.AdjustCameraDistance(EKeys::MouseScrollUp));
+	Options.bAutoZoom = false;
+	Options.AdjustCameraDistance(EKeys::MouseScrollUp);
+	TestEqual(TEXT("Wheel up zooms in one step"), Options.CameraDistance, 1800.f);
+	for (int32 I=0; I<12; ++I) { Options.AdjustCameraDistance(EKeys::MouseScrollUp); }
+	TestEqual(TEXT("Near limit"), Options.CameraDistance, 1500.f);
+	for (int32 I=0; I<12; ++I) { Options.AdjustCameraDistance(EKeys::MouseScrollDown); }
+	TestEqual(TEXT("Far limit"), Options.CameraDistance, 3000.f);
+	TestFalse(TEXT("No save at the limit"), Options.AdjustCameraDistance(EKeys::MouseScrollDown));
+	Options.Keys[4] = EKeys::MiddleMouseButton;
+	TestFalse(TEXT("Rebound parry takes priority"), Options.AdjustCameraDistance(EKeys::MiddleMouseButton));
+	Options.Keys = FRLUserOptions::DefaultKeys();
+	Options.AdjustCameraDistance(EKeys::MiddleMouseButton);
+	TestEqual(TEXT("Middle click resets"), Options.CameraDistance, 1950.f);
 	return !HasAnyErrors();
 }
 

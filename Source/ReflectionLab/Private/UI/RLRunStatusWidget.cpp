@@ -11,7 +11,6 @@
 #include "Blueprint/WidgetTree.h"
 #include "Combat/RLProjectile.h"
 #include "Components/CanvasPanel.h"
-#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
@@ -59,50 +58,12 @@ void URLRunStatusWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-void URLRunStatusWidget::ShowDamage(const FVector& Position, float Amount)
-{
-	auto* Canvas = Cast<UCanvasPanel>(WidgetTree->RootWidget);
-	if (!Canvas) { return; }
-	auto* Label = DamageLabels.FindByPredicate([](const FDamageLabel& L) { return L.Text->GetVisibility() == ESlateVisibility::Collapsed; });
-	if (!Label && DamageLabels.Num() < 24)
-	{
-		auto* Text = WidgetTree->ConstructWidget<UTextBlock>();
-		auto Font = Text->GetFont();
-		Font.Size = 17;
-		Font.OutlineSettings.OutlineSize = 2;
-		Text->SetFont(Font);
-		auto* Entry = Canvas->AddChildToCanvas(Text);
-		Entry->SetAutoSize(true);
-		Entry->SetAlignment(FVector2D(.5,1));
-		Label = &DamageLabels.Add_GetRef({Text, Position, 0.f});
-	}
-	if (!Label) { Label = &DamageLabels[0]; }
-	Label->Position = Position;
-	Label->Start = GetWorld()->GetTimeSeconds();
-	Label->Text->SetText(FText::AsNumber(FMath::RoundToFloat(Amount*10.f)/10.f));
-	Label->Text->SetVisibility(ESlateVisibility::HitTestInvisible);
-}
-
 void URLRunStatusWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	const bool bWasShowingLoss = LossAge >= 0.f;
 	if (UpdateSubjectLoss()) { return; }
 	if (bWasShowingLoss) { RefreshDisplay(); }
-	for (const auto& Label : DamageLabels)
-	{
-		auto* Text = Label.Text.Get();
-		if (!Text || Text->GetVisibility() == ESlateVisibility::Collapsed) { continue; }
-		const float Age = GetWorld()->GetTimeSeconds() - Label.Start;
-		FVector2D Screen;
-		if (Age >= .55f || Age < 0 || !UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(GetOwningPlayer(), Label.Position, Screen, true))
-		{
-			Text->SetVisibility(ESlateVisibility::Collapsed);
-			continue;
-		}
-		Text->SetRenderOpacity(FMath::Clamp((.55f - Age)*5.f,0.f,1.f));
-		CastChecked<UCanvasPanelSlot>(Text->Slot)->SetPosition(Screen - FVector2D(0, 42+Age*90));
-	}
 	RoundClearMessageRemaining = FMath::Max(
 		0.0f,
 		RoundClearMessageRemaining - InDeltaTime);

@@ -2,7 +2,9 @@
 
 #include "Framework/PlayerController/RLPlayerController.h"
 #include "Framework/RLPlaytest.h"
+#include "Framework/RLGameInstance.h"
 #include "Framework/RLUserOptions.h"
+#include "TimerManager.h"
 #include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 #include "Framework/PlayerController/RLLabTuning.h"
@@ -168,9 +170,23 @@ bool ARLPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	return Super::InputKey(Params);
 }
 
-void ARLPlayerController::ShowDamage(const FVector& Position, float Amount)
+void ARLPlayerController::AdjustCameraDistance(FKey Key)
 {
-	if (RunStatusWidget && Amount > 0.f) { RunStatusWidget->ShowDamage(Position,Amount); }
+	if (!IsLocalController() || !GetPawn() || !IsCombatView()) { return; }
+#if !UE_BUILD_SHIPPING && (WITH_EDITOR || UE_BUILD_DEVELOPMENT)
+	if (LabPanel) { return; }
+#endif
+	auto* Game = GetGameInstance<URLGameInstance>();
+	if (Game && Game->Options.AdjustCameraDistance(Key))
+	{
+		// Commit a scroll burst once, without delaying the camera response.
+		GetWorldTimerManager().SetTimer(CameraSaveTimer, this, &ThisClass::SaveCameraDistance, .5f, false);
+	}
+}
+
+void ARLPlayerController::SaveCameraDistance()
+{
+	if (auto* Game = GetGameInstance<URLGameInstance>()) { Game->Options.Save(); }
 }
 
 void ARLPlayerController::UpdateCursorSpeed()
@@ -282,6 +298,11 @@ void ARLPlayerController::CreateOffscreenEnemyWidget()
 
 void ARLPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (GetWorldTimerManager().TimerExists(CameraSaveTimer))
+	{
+		GetWorldTimerManager().ClearTimer(CameraSaveTimer);
+		SaveCameraDistance();
+	}
 	if (CombatCursor)
 	{
 		auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
@@ -555,6 +576,10 @@ void ARLPlayerController::SetupInputComponent()
 		EKeys::Escape, IE_Pressed, this, &ThisClass::TogglePauseMenu);
 	PauseBinding.bExecuteWhenPaused = true;
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ThisClass::ActivateRoll);
+	for (const FKey& Key : {EKeys::MouseScrollUp, EKeys::MouseScrollDown, EKeys::MiddleMouseButton})
+	{
+		InputComponent->BindKey(Key, IE_Pressed, this, &ThisClass::AdjustCameraDistance);
+	}
 
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!EnhancedInputComponent)
