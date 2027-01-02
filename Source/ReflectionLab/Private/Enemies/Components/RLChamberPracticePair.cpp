@@ -491,8 +491,7 @@ void URLChamberPracticeComponent::UpdatePair(ARLEnemyCharacter& Enemy, APawn& Pl
 	if (Other && bGun)
 	{
 		UpdateLink(Partner->GetActorLocation(), Other->bBarrierLocked, Now);
-		if (bAdvancedPair && CrossGroup != ECrossGroup::Asymmetric && CrossGroup != ECrossGroup::Synchronized &&
-			bBarrierLocked && Other->bBarrierLocked && Now >= InterruptedUntil)
+		if (bAdvancedPair && bBarrierLocked && Other->bBarrierLocked && Now >= InterruptedUntil)
 		{
 			MoveWings(Player, Dt);
 		}
@@ -550,7 +549,7 @@ void URLChamberPracticeComponent::UpdatePair(ARLEnemyCharacter& Enemy, APawn& Pl
 	const FVector Forward = Aim.GetSafeNormal2D();
 	const double Rate = bEnraged ? 1.3 : 1.;
 	const bool bSupplying = Other && bBarrierLocked && !Other->bBarrierLocked;
-	const double Interval = bSupplying ? 1.65 : 1.;
+	const double Interval = bSupplying && !bAdvancedPair ? 1.65 : 1.;
 	// Move into a firing lane and leave room for a return, even for the pursuer.
 	const double Gap = Distance - (bGun ? 850. : 400.);
 	const double Speed = (bGun ? 210. : 315.) * Rate;

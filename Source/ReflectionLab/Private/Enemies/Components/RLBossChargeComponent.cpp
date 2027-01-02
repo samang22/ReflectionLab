@@ -27,13 +27,19 @@
 namespace
 {
 	bool SweptIntoPartner(const UCapsuleComponent& Capsule, const ARLEnemyCharacter& Partner,
-		const FVector& Start, const FVector& End, const FHitResult& Hit)
+		const FVector& Start, const FVector& End, const FHitResult& Hit, float BodyRadius)
 	{
-		if (Hit.bBlockingHit) { return Hit.GetActor() == &Partner; }
+		if (Hit.GetActor() == &Partner && Hit.bBlockingHit) { return true; }
 		const auto* Other = Partner.GetCapsuleComponent();
 		const FVector Target = Partner.GetActorLocation();
+		// A later wall may clip the preview beyond the gunner. Never reach past the blocker.
+		if (Hit.bBlockingHit && (BodyRadius <= 0.f || FVector::DotProduct(Target - End, (End - Start).GetSafeNormal2D()) >= 0.))
+		{
+			return false;
+		}
+		const float Radius = Capsule.GetScaledCapsuleRadius() + FMath::Max(BodyRadius, Other->GetScaledCapsuleRadius());
 		return FMath::Abs(End.Z - Target.Z) < Capsule.GetScaledCapsuleHalfHeight() + Other->GetScaledCapsuleHalfHeight() &&
-			RLBossCharge::IsWithinSweptContact(Start, End, Target, Capsule.GetScaledCapsuleRadius() + Other->GetScaledCapsuleRadius());
+			RLBossCharge::IsWithinSweptContact(Start, End, Target, Radius);
 	}
 }
 
@@ -245,7 +251,7 @@ bool URLBossChargeComponent::UpdatePreview()
 	// Predict the route after a sidestep. The live sweep still decides whether the player got clear.
 	if (const auto* Partner = ChargePartner.Get(); Partner && bTwinCharge)
 	{
-		bPartnerInPath = SweptIntoPartner(*Enemy->GetCapsuleComponent(), *Partner, Origin, End, Obstacle);
+		bPartnerInPath = SweptIntoPartner(*Enemy->GetCapsuleComponent(), *Partner, Origin, End, Obstacle, PartnerBodyRadius);
 	}
 	FVector Center = (Origin + End) * 0.5f;
 	FHitResult Floor;
@@ -318,7 +324,8 @@ void URLBossChargeComponent::UpdateCharge(float DeltaTime)
 		}
 	}
 	// Only the travelled part of the sweep counts. A wall or a non-dodged player stops the rush.
-	if (Partner && Partner->IsPoolActive() && !Partner->IsSpawning() && SweptIntoPartner(*Capsule, *Partner, Start, End, Hit))
+	if (Partner && Partner->IsPoolActive() && !Partner->IsSpawning() &&
+		SweptIntoPartner(*Capsule, *Partner, Start, End, Hit, PartnerBodyRadius))
 	{
 		Cancel();
 		OnPartnerImpact.ExecuteIfBound();

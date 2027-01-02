@@ -71,6 +71,7 @@ void ARLCrossReturnBoss::LinkTwin(ARLCrossReturnBoss& Partner, bool bPrimary, UM
 	if (bPrimary && Dash)
 	{
 		Dash->ChargePartner = &Partner;
+		Dash->PartnerBodyRadius = 145.f; // Just inside the 148.5 cm barrier, even during rescue.
 		Dash->OnPartnerImpact.BindUObject(this, &ARLCrossReturnBoss::OnPartnerImpact);
 	}
 	if (!bPrimary) { HealthComponent->InitializeHealth(Partner.HealthComponent->GetMaxHealth()); }

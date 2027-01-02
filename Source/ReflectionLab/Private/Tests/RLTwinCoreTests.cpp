@@ -176,7 +176,8 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	Runner->GetCharacterMovement()->DisableMovement();
 	Gun->GetCharacterMovement()->DisableMovement();
 	Runner->SetActorLocation(FVector(0, 0, 100));
-	Gun->SetActorLocation(FVector(-1450, 0, 100));
+	// The 1.5x chassis protrudes well beyond the two 45 cm movement capsules.
+	Gun->SetActorLocation(FVector(-1450, 170, 100));
 	Player->SetActorLocation(FVector(-500, 400, 100));
 	Runner->Dash->Settings->PreparationDuration = 1.f;
 	if (!TestTrue(TEXT("Start baited rush"), Runner->Dash->StartShieldCharge())) { return false; }
@@ -188,7 +189,7 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	Player->SetActorLocation(FVector(-500, 0, 100));
 	Advance(7);
 	TestTrue(TEXT("Locked warning gives a sidestep window"), Runner->Dash->IsDirectionLocked() && Runner->IsWindingUp());
-	TestTrue(TEXT("Preview predicts the gunner impact"), Runner->Dash->IsPartnerInPath());
+	TestTrue(TEXT("Preview accepts a 170 cm glancing hit on the gunner"), Runner->Dash->IsPartnerInPath());
 	const FVector LockPoint = Runner->Preview->GetComponentLocation();
 	if (!TestTrue(TEXT("Locked guide replaces the yellow decal"), !Runner->Preview->IsVisible() &&
 		!Runner->Dash->DashGuide.IsEmpty() && Runner->Dash->DashGuide.Last()->IsVisible())) { return false; }
@@ -204,6 +205,7 @@ bool FRLTwinCoreTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Impact costs runner a barrier point"), Runner->GetBarrierHits(), 2);
 	TestEqual(TEXT("Impact costs gun a barrier point"), Gun->GetBarrierHits(), 2);
 	TestTrue(TEXT("Both interrupted on contact"), Runner->InterruptedLeft > 1.f && Gun->InterruptedLeft > 1.f);
+	Gun->SetActorLocation(FVector(-1450, 0, 100));
 	// The same line must stop at a standing player but pass through an invulnerable roll.
 	for (bool bRoll : {false, true})
 	{

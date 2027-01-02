@@ -327,14 +327,19 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 			return false;
 		}
 		const bool bGunner = Role == ERole::CrossSource;
+		// One original shot can affect the pair once, even if its first fragment exposed the target.
+		if (bAdvancedPair && !Projectile.TrySpendTwinHit())
+		{
+			Projectile.ReturnToPool();
+			return true;
+		}
 		if (StaggerUntil > 0.) { return false; }
 		FRLPlaytest::Event(this, bGunner ? TEXT("twin_cyan_return") : TEXT("twin_orange_return"));
 		if (!bBarrierLocked && !bGunner) { return false; }
 		const bool bShieldHit = bBarrierLocked;
-		if (bShieldHit && CrossGroup == ECrossGroup::Synchronized && Other->bBarrierLocked)
+		if (bShieldHit && CrossGroup == ECrossGroup::Synchronized && ShieldHits == 2 && Other->ShieldHits == 2)
 		{
-			// One cross return interrupts both wind-ups and removes one pip at each end.
-			// The second can be either colour, including the other shot already in flight.
+			// Stop both wind-ups once. Finish each remaining pip separately.
 			auto* Gun = bGunner ? this : Other;
 			Gun->BackflowUntil = GetWorld()->GetTimeSeconds() + .24;
 			Gun->bBackflowFromGun = bGunner;
@@ -345,8 +350,7 @@ bool URLChamberPracticeComponent::HandleProjectile(ARLProjectile& Projectile)
 		else if (bShieldHit) { BreakLinkShield(Projectile.GetVelocity()); }
 		else { InterruptPairAttack(PairHitStun); }
 
-		// A quick double break already pulses at both ends. Group simultaneous fan hits
-		// into one overload without dropping shield hits or exposed-body damage.
+		// A quick double break already pulses at both ends. Independent shots still deal their hits.
 		if (bGunner && GetWorld()->GetTimeSeconds() >= NextOverloadAt)
 		{
 			DischargePair(EDischarge::GunnerOverload);

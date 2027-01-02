@@ -33,6 +33,7 @@ public:
 	void OnDefeated();
 	void OnRallyParry(ARLProjectile& Shot, APawn& Player);
 	bool IsInRallyDuel() const { return bInDuel; }
+	bool IsAdvancedPair() const { return bAdvancedPair; }
 	bool IsBarrierLocked() const { return bBarrierLocked; }
 	bool GetProjectileTint(FLinearColor& OutTint) const;
 	FText GetProjectileIcon() const;
@@ -129,7 +130,8 @@ private:
 	FWing Wings[2];
 	ARLEnemyCharacter* ResolveEscort(int32 Index) const;
 	void MoveWings(const APawn& Player, float Dt);
-	bool AimWings(const APawn& Player);
+	bool AimWings(const APawn& Player, bool bCover = false);
+	double CoverShotAt = 0.;
 	void ClearWingAim(bool bFire);
 	class UStaticMeshComponent* MakeSegment(UMaterialInterface* Material);
 	UPROPERTY(Transient) TObjectPtr<class URLBossChargeComponent> PairCharge;

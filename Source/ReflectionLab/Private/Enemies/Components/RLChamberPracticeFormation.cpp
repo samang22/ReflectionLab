@@ -14,6 +14,7 @@ namespace
 {
 	constexpr float LeadSpeed = 855.f;
 	constexpr float GunLeadSpeed = 945.f;
+	constexpr double CoverTell = .9;
 
 	void StepToWing(ARLEnemyCharacter& Unit, const FVector& Goal, double Speed, float Dt)
 	{
@@ -51,7 +52,7 @@ void URLChamberPracticeComponent::MoveWings(const APawn& Player, float Dt)
 		auto* Guard = ResolveEscort(Wing.EscortIndex);
 		const FVector Slot = Center - Forward * 90. + Side * (I ? 325. : -325.);
 		// Keep assignments through movement and stuns. Never hand a pending shot to a replacement.
-		if (!Guard && JointPhase != EJointPhase::WingAim)
+		if (!Guard && JointPhase != EJointPhase::WingAim && CoverShotAt <= 0.)
 		{
 			double Best = TNumericLimits<double>::Max();
 			for (int32 J = 0; J < Escorts.Num(); ++J)
@@ -82,7 +83,7 @@ void URLChamberPracticeComponent::MoveWings(const APawn& Player, float Dt)
 	}
 }
 
-bool URLChamberPracticeComponent::AimWings(const APawn& Player)
+bool URLChamberPracticeComponent::AimWings(const APawn& Player, bool bCover)
 {
 	const FVector Center = GetOwner()->GetActorLocation();
 	const FVector Forward = (Player.GetActorLocation() - Center).GetSafeNormal2D();
@@ -96,11 +97,16 @@ bool URLChamberPracticeComponent::AimWings(const APawn& Player)
 		auto* Guard = ResolveEscort(Wing.EscortIndex);
 		if (!Guard || Guard->IsSpawning() || Guard->GetCharacterMovement()->MovementMode == MOVE_None ||
 			FVector::DistSquared2D(Guard->GetActorLocation(), Center) > FMath::Square(OverloadRadius)) { continue; }
-		// Fixed escape lanes, not two extra shots tracking the hero during the tell.
-		Wing.Target = Exit + Side * (I ? 170. : -170.);
+		// One fixed lane through the catch point, one across the likely escape side.
+		if (bCover)
+		{
+			const double Sign = FVector::DotProduct(Player.GetVelocity(), Side) < 0. ? -1. : 1.;
+			Wing.Target = Player.GetActorLocation() + Side * (bAny ? Sign * 255. : 0.);
+		}
+		else { Wing.Target = Exit + Side * (I ? 170. : -170.); }
 		Guard->GetCharacterMovement()->StopMovementImmediately();
 		Wing.bAiming = bAny = true;
-		Guard->AttackComponent->PrepareShot(.7f);
+		Guard->AttackComponent->PrepareShot(bCover ? CoverTell : .7f);
 		if (!Link || !Gun->DeathEffectShardMaterial) { continue; }
 		if (!Wing.Guide.IsValid())
 		{
@@ -186,6 +192,19 @@ void URLChamberPracticeComponent::UpdateJointAttack(URLChamberPracticeComponent&
 		return;
 	}
 	if (JointPhase == EJointPhase::Sidestep) { StepToWing(*Lead, FlankGoal, 535., Dt); }
+	// Spend the existing escort volley during a long return flight, never twice per combo.
+	if (JointPhase == EJointPhase::FollowUp && JointAttack != EJointAttack::Reserve)
+	{
+		if (CoverShotAt == 0. && RelayShotAt - Now >= CoverTell + .45 && AimWings(Player, true))
+		{
+			CoverShotAt = Now + CoverTell;
+		}
+		else if (CoverShotAt > 0. && Now >= CoverShotAt)
+		{
+			ClearWingAim(Now < RelayShotAt);
+			CoverShotAt = -1.;
+		}
+	}
 	if (Now < RelayShotAt) { return; }
 	switch (JointPhase)
 	{
@@ -269,7 +288,7 @@ void URLChamberPracticeComponent::UpdateJointAttack(URLChamberPracticeComponent&
 		return;
 	default: return;
 	}
-	if (!bSync && !bFeed && AimWings(Player))
+	if (CoverShotAt == 0. && !bSync && !bFeed && AimWings(Player))
 	{
 		// Only the two lane guides are armed now.
 		RestorePairMarker();
@@ -283,6 +302,7 @@ void URLChamberPracticeComponent::UpdateJointAttack(URLChamberPracticeComponent&
 void URLChamberPracticeComponent::EndJointAttack(URLChamberPracticeComponent& Runner, double Now)
 {
 	ClearWingAim(false);
+	CoverShotAt = 0.;
 	VolleyLeft = 0;
 	JointPhase = EJointPhase::None;
 	PauseEscorts(false);
@@ -295,7 +315,7 @@ void URLChamberPracticeComponent::EndJointAttack(URLChamberPracticeComponent& Ru
 	}
 	NextActionTime = Now + 1.3;
 	Runner.NextActionTime = Now + .85;
-	NextCombo = Now + (JointAttack == EJointAttack::Reserve ? 3.2 : 2.4);
+	NextCombo = Now + (JointAttack == EJointAttack::Reserve ? 2.6 : 1.9);
 	if (CrossGroup == ECrossGroup::Asymmetric || CrossGroup == ECrossGroup::Synchronized) { return; }
 	JointAttack = JointAttack == EJointAttack::Flank ? EJointAttack::Charge : EJointAttack::Flank;
 }

@@ -133,14 +133,25 @@ bool FRLPracticeFinalesTest::RunTest(const FString& Parameters)
 	for (auto* Unit : {Squad[1], Squad[2], Reused}) { Enemies->ReleaseEnemy(Unit); }
 
 	Player->ToggleInvincibility();
-	const auto Cross = [&](ARLEnemyCharacter* From, ARLEnemyCharacter* To)
+	const auto Cross = [&](ARLEnemyCharacter* From, ARLEnemyCharacter* To, bool bSplit = false)
 	{
 		auto* Shot = Projectiles->AcquireProjectile(ARLProjectile::StaticClass(),
 			FTransform(Player->GetActorLocation() + FVector(400,0,0)), From, From);
 		if (!TestNotNull(TEXT("Cross shot"), Shot)) { return; }
 		Shot->InitializeFromDefinition(Definition.Get(), Player);
 		TestTrue(TEXT("Cross return"), Shot->Reflect(Player, Player, FVector::ForwardVector, {}));
+		ARLProjectile* Fragment = nullptr;
+		if (bSplit)
+		{
+			Fragment = Projectiles->AcquireProjectile(ARLProjectile::StaticClass(),
+				FTransform(Shot->GetActorLocation()), From, From);
+			if (!TestNotNull(TEXT("Cross fragment"), Fragment)) { return; }
+			Fragment->InitializeFromDefinition(Definition.Get(), Player);
+			Fragment->CopyLaunchOrigin(*Shot);
+			TestTrue(TEXT("Fragment return"), Fragment->Reflect(Player, Player, FVector::ForwardVector, {}));
+		}
 		Shot->GetContactComponent()->ResolveProjectileContact(To);
+		if (Fragment) { Fragment->GetContactComponent()->ResolveProjectileContact(To); }
 	};
 	const auto CountShots = [&](ARLEnemyCharacter* From, float Speed)
 	{
@@ -171,13 +182,15 @@ bool FRLPracticeFinalesTest::RunTest(const FString& Parameters)
 			{
 				Cross(Gun, Gun);
 				TestFalse(TEXT("Wrong return preserves combo"), Attack->IsExperimentAttackAllowed());
-				Cross(Gun, Runner);
+				Cross(Gun, Runner, bSync);
 				TestEqual(TEXT("Only support loses barrier to first return"), Runner->IsShieldEmitterActive(), bSync);
 				TestTrue(TEXT("Interrupt releases escort"), Attack->IsExperimentAttackAllowed());
 				if (bSync)
 				{
 					Cross(Runner, Gun);
-					TestTrue(TEXT("Both collapse after second return"), !Runner->IsShieldEmitterActive() && !Gun->IsShieldEmitterActive());
+					TestTrue(TEXT("Second return exposes only its target"), Runner->IsShieldEmitterActive() && !Gun->IsShieldEmitterActive());
+					Cross(Gun, Runner);
+					TestTrue(TEXT("Separate cross finishes the synchronized pair"), !Runner->IsShieldEmitterActive() && !Gun->IsShieldEmitterActive());
 				}
 				Advance(18);
 				TestEqual(TEXT("No queued burst"), CountShots(Gun, 1035.f), 0);

@@ -28,6 +28,8 @@ public:
 	bool StartShieldCharge();
 	FSimpleDelegate OnChargerStagger;
 	TWeakObjectPtr<ARLEnemyCharacter> ChargePartner;
+	// Only the twin boss has a chassis wider than its movement capsule.
+	float PartnerBodyRadius = 0.f;
 	FSimpleDelegate OnPartnerImpact;
 	bool bAssaultCharge = false;
 	bool bMirrorCharge = false;

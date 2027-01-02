@@ -652,9 +652,13 @@ void ARLProjectile::CopyLaunchOrigin(ARLProjectile& Source)
 	LaunchOrigin = Source.LaunchOrigin;
 	LaunchOriginSerial = Source.LaunchOriginSerial;
 	PairedVolley = Source.PairedVolley;
-	if (!Source.TwinHitSpent && Cast<ARLCrossReturnBoss>(LaunchOrigin.Get()))
+	if (!Source.TwinHitSpent && LaunchOrigin.IsValid())
 	{
-		Source.TwinHitSpent = MakeShared<bool>(false);
+		auto* Practice = LaunchOrigin->FindComponentByClass<URLChamberPracticeComponent>();
+		if (Cast<ARLCrossReturnBoss>(LaunchOrigin.Get()) || (Practice && Practice->IsAdvancedPair()))
+		{
+			Source.TwinHitSpent = MakeShared<bool>(false);
+		}
 	}
 	TwinHitSpent = Source.TwinHitSpent;
 }

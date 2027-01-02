@@ -1566,6 +1566,10 @@ bool FRLChamberPracticeTest::RunTest(const FString& Parameters)
 	if (!StartWings(ECrossGroup::Standard)) { return false; }
 	Advance(32);
 	Cross(Source, Receiver);
+	Advance(16);
+	TestEqual(TEXT("Guards cover the return flight before the burst"), CountPairShots(PairEscort, 900.f), 1);
+	TestEqual(TEXT("Second wing covers the exit"), CountPairShots(DistantEscort, 900.f), 1);
+	TestEqual(TEXT("The counter window is preserved"), CountPairShots(Source, 1035.f), 0);
 	for (int32 Step = 0; Step < 65 && !CountPairShots(Source, 1035.f); ++Step) { Advance(1); }
 	TestEqual(TEXT("Chipping the runner cannot stop the gunner's committed burst"), CountPairShots(Source, 1035.f), 1);
 	Advance(5);
