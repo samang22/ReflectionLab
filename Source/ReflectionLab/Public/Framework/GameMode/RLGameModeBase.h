@@ -84,6 +84,9 @@ public:
 	TObjectPtr<class UMaterialInterface> ShockwaveMaterial;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
+	TObjectPtr<class UMaterialInterface> ControlDischargeMaterial;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")
 	TObjectPtr<class USoundBase> RallyPulseSound;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Presentation")

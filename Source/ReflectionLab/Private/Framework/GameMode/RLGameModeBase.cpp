@@ -1217,6 +1217,14 @@ void ARLGameModeBase::FinishRound()
 	}
 	if (!IsLinearCampaign() || RoundDefinition->bOfferChamberReward)
 	{
+		// The fight and cleanup are complete. Leave the last blast visible before the cards cover it.
+		const float RevealDelay = IsLinearCampaign() && RoundDefinition->ChamberEncounter == ERLChamberEncounter::Explosion
+			? LinearChamber->GetReactorBreakupTimeLeft() : 0.f;
+		if (RevealDelay > 0.f)
+		{
+			GetWorldTimerManager().SetTimer(RoundUpdateTimerHandle, this, &ThisClass::BeginRewardSelection, RevealDelay, false);
+			return;
+		}
 		BeginRewardSelection();
 		return;
 	}

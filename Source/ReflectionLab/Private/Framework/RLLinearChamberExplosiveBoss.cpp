@@ -39,6 +39,8 @@ namespace
 
 void URLLinearChamberComponent::SetupExplosiveBoss()
 {
+	if (ReactorBreakup.IsValid()) { ReactorBreakup->Destroy(); }
+	ReactorBreakup.Reset();
 	auto* Boss = ActiveBoss.Get();
 	if (!Boss) { return; }
 	if (auto* Movement = Boss->FindComponentByClass<URLEnemyMovementComponent>())
@@ -223,6 +225,11 @@ void URLLinearChamberComponent::UpdatePartRepairs(const APawn& Player)
 	}
 }
 
+float URLLinearChamberComponent::GetReactorBreakupTimeLeft() const
+{
+	return ReactorBreakup.IsValid() ? ReactorBreakup->GetLifeSpan() : 0.f;
+}
+
 bool URLLinearChamberComponent::TryStrikeExplosiveBoss(APawn* Player, FHitResult* OutHit)
 {
 	auto* Boss = ActiveBoss.Get();
@@ -236,8 +243,15 @@ bool URLLinearChamberComponent::TryStrikeExplosiveBoss(APawn* Player, FHitResult
 	if (AppliedDamage <= 0.0f) { return false; }
 	if (PendingLaserIndex == MissedRepairIndex) { MissedRepairIndex = INDEX_NONE; }
 	FRLPlaytest::Event(this, TEXT("stagger_damage"), FMath::Min(Before, AppliedDamage));
-	if (auto* FX = Boss->FindComponentByClass<URLExplosiveBossPresentationComponent>()) { FX->KickCore(); }
 	if (OutHit) { *OutHit = Hit; }
+	auto* FX = Boss->FindComponentByClass<URLExplosiveBossPresentationComponent>();
+	if (AppliedDamage >= Before)
+	{
+		// Death has already returned the pawn. Only the detached visual survives cleanup.
+		if (FX) { ReactorBreakup = FX->BreakReactor(ExplosiveShot); }
+		return true;
+	}
+	if (FX) { FX->KickCore(); }
 	if (IsExplosiveBossExposed() && ActiveBoss.Get() == Boss)
 	{
 		ExplosiveBossDamageRemaining = FMath::Max(0.0f, ExplosiveBossDamageRemaining - AppliedDamage);

@@ -112,6 +112,7 @@ public:
 	bool IsExplosiveBossRecovering() const { return CoreState == ECoreState::Recovering; }
 	bool IsExplosiveBossFinal() const { return bExplosiveFinal; }
 	bool TryStrikeExplosiveBoss(APawn* Player, FHitResult* OutHit = nullptr);
+	float GetReactorBreakupTimeLeft() const;
 	FVector GetExitGuideTarget(const FVector& PlayerLocation) const;
 
 protected:
@@ -249,6 +250,7 @@ private:
 	TWeakObjectPtr<ARLExplosiveBossPart> WarningPart;
 	float CoreStateEndTime = 0.0f;
 	float ExplosiveBossDamageRemaining = 0.0f;
+	TWeakObjectPtr<AActor> ReactorBreakup;
 	enum class ECoreState : uint8 { Active, Exposed, Recovering };
 	ECoreState CoreState = ECoreState::Active;
 	float NextExplosiveVolley = 0;

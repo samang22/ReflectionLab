@@ -5,6 +5,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Framework/GameMode/RLGameModeBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -35,11 +36,7 @@ void ARLProjectileMirrorWall::Configure(float HalfWidth, UMaterialInterface* Mat
 void ARLProjectileMirrorWall::SetPossession(APawn* Boss, bool bWarning)
 {
 	if (CounterFlash.IsValid() && GetWorld()) { GetWorldTimerManager().ClearTimer(CounterFlash); }
-	if (CaptureRing)
-	{
-		GetWorldTimerManager().ClearTimer(CaptureTimer);
-		CaptureRing->SetVisibility(false);
-	}
+	StopCapturePulse();
 	Possessor = Boss;
 	if (Boss) { SetChargeColor(FLinearColor(1.f, 0.012f, 0.006f)); }
 	else if (bWarning) { SetChargeColor(FLinearColor(1.f, 0.52f, 0.015f)); }
@@ -47,7 +44,14 @@ void ARLProjectileMirrorWall::SetPossession(APawn* Boss, bool bWarning)
 	else { SetChargeColor(FLinearColor(0.1f, 0.35f, 0.85f)); }
 }
 
-void ARLProjectileMirrorWall::PlayCapturePulse(UStaticMesh* Segment, UMaterialInterface* Material, float Radius)
+void ARLProjectileMirrorWall::StopCapturePulse()
+{
+	if (CaptureTimer.IsValid() && GetWorld()) { GetWorldTimerManager().ClearTimer(CaptureTimer); }
+	if (CaptureRing) { CaptureRing->SetVisibility(false); }
+	if (Discharge) { Discharge->SetVisibility(false); }
+}
+
+void ARLProjectileMirrorWall::PlayCapturePulse(UStaticMesh* Segment, UMaterialInterface* Material, float Radius, bool bOperatorDefeated)
 {
 	const FVector Center = GetActorLocation();
 	auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -61,7 +65,42 @@ void ARLProjectileMirrorWall::PlayCapturePulse(UStaticMesh* Segment, UMaterialIn
 	}
 	FlashCounter();
 	PlayDeploymentSound(true);
-	if (!Segment || !Material || GetNetMode() == NM_DedicatedServer) { return; }
+	if (!Segment || GetNetMode() == NM_DedicatedServer) { return; }
+	StopCapturePulse();
+	CaptureStart = GetWorld()->GetTimeSeconds();
+	CaptureRadius = Radius;
+	const auto* Mode = GetWorld()->GetAuthGameMode<ARLGameModeBase>();
+	if (bOperatorDefeated && Mode && Mode->ControlDischargeMaterial)
+	{
+		if (!Discharge)
+		{
+			Discharge = NewObject<UStaticMeshComponent>(this);
+			Discharge->SetupAttachment(Visual);
+			Discharge->SetAbsolute(true, true, true);
+			Discharge->SetStaticMesh(Segment);
+			Discharge->SetForceDisableNanite(true);
+			Discharge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Discharge->SetGenerateOverlapEvents(false);
+			Discharge->SetCanEverAffectNavigation(false);
+			Discharge->SetCastShadow(false);
+			Discharge->SetReceivesDecals(false);
+			DischargeGlow = Discharge->CreateDynamicMaterialInstance(0, Mode->ControlDischargeMaterial);
+			Discharge->RegisterComponent();
+		}
+		if (DischargeGlow)
+		{
+			// The crest reaches the gameplay radius. Leave the rim of the quad for its halo.
+			const double Half = Radius / .94;
+			const FVector Size = Segment->GetBounds().BoxExtent.ComponentMax(FVector(1.));
+			const FVector Origin = Center - FVector(0,0,Visual->Bounds.BoxExtent.Z - 12.);
+			Discharge->SetWorldTransform(FTransform(GetActorRotation(), Origin, FVector(Half/Size.X, Half/Size.Y, .3/Size.Z)));
+			DischargeGlow->SetScalarParameterValue(TEXT("Phase"), 0.f);
+			Discharge->SetVisibility(true);
+			GetWorldTimerManager().SetTimer(CaptureTimer, this, &ThisClass::UpdateCapturePulse, 1.f / 60.f, true);
+			return;
+		}
+	}
+	if (!Material) { return; }
 	if (!CaptureRing)
 	{
 		CaptureRing = NewObject<UInstancedStaticMeshComponent>(this);
@@ -83,8 +122,6 @@ void ARLProjectileMirrorWall::PlayCapturePulse(UStaticMesh* Segment, UMaterialIn
 		}
 		CaptureRing->RegisterComponent();
 	}
-	CaptureStart = GetWorld()->GetTimeSeconds();
-	CaptureRadius = Radius;
 	CaptureRing->SetWorldLocation(GetActorLocation());
 	CaptureRing->SetVisibility(true);
 	UpdateCapturePulse();
@@ -93,6 +130,13 @@ void ARLProjectileMirrorWall::PlayCapturePulse(UStaticMesh* Segment, UMaterialIn
 
 void ARLProjectileMirrorWall::UpdateCapturePulse()
 {
+	if (Discharge && Discharge->IsVisible() && DischargeGlow)
+	{
+		const float T = float((GetWorld()->GetTimeSeconds() - CaptureStart) / .44);
+		if (T >= 1.f) { StopCapturePulse(); }
+		else { DischargeGlow->SetScalarParameterValue(TEXT("Phase"), T); }
+		return;
+	}
 	const float Alpha = FMath::Clamp(float((GetWorld()->GetTimeSeconds() - CaptureStart) / 0.35), 0.f, 1.f);
 	const float Scale = FMath::Lerp(0.2f, 1.f, Alpha) * CaptureRadius / 100.f;
 	CaptureRing->SetWorldScale3D(FVector(Scale, Scale, 1.f));

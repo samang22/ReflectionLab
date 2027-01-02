@@ -28,7 +28,7 @@ public:
 	DECLARE_DELEGATE_TwoParams(FPracticeHit, ARLProjectileMirrorWall&, APawn&);
 	FPracticeHit OnPracticeHit;
 	void FlashCounter();
-	void PlayCapturePulse(UStaticMesh* Segment, UMaterialInterface* Material, float Radius);
+	void PlayCapturePulse(UStaticMesh* Segment, UMaterialInterface* Material, float Radius, bool bOperatorDefeated = false);
 private:
 	void SetChargeColor(const FLinearColor& Color);
 	TWeakObjectPtr<APawn> BankTarget;
@@ -36,6 +36,9 @@ private:
 	FTimerHandle CounterFlash;
 	FTimerHandle CaptureTimer;
 	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> CaptureRing;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Discharge;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DischargeGlow;
+	void StopCapturePulse();
 	void UpdateCapturePulse();
 	float CaptureRadius = 0.f;
 	double CaptureStart = 0.;

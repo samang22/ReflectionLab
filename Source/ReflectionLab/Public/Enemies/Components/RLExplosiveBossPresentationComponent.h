@@ -22,6 +22,7 @@ public:
 	void BeginMachinery(const TArray<TObjectPtr<ARLExplosiveBossPart>>& Parts);
 	void UpdateMachinery(float Time, const APawn& Player, const ARLExplosiveBossPart* Warning, float RingCharge);
 	void EndMachinery();
+	AActor* BreakReactor(class URLProjectileDefinitionDataAsset* Blast);
 	void KickCore() { CoreKick = 1.f; }
 	void KickMount(const ARLExplosiveBossPart* Part);
 	void StartStagger(USceneComponent* HoverAnchor = nullptr);

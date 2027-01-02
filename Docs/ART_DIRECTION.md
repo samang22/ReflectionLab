@@ -58,6 +58,10 @@ R03 랠리에서는 원형 스포트라이트를 쓰지 않는다. 두 참가자
 
 ## 폭발탄 연출
 
+1라운드 보스 처치 시 [원자로 분해 연출](../Source/ReflectionLab/Private/Enemies/RLReactorBreakup.cpp)이 본체와 모듈의 마지막 자세를 복사한다. 바깥쪽 모듈부터 안쪽으로 폭발이 이어지고 0.34초에 코어가 터진다. 파편과 폭발은 충돌과 피해가 없으며, 연출이 끝나는 0.94초에 보상 선택 화면을 열 수 있다.
+
+4라운드 점유병이 죽으면 탈환한 벽 하단에서 청록색 파동이 퍼진다. [M_ControlDischarge](../Content/ReflectionLab/Art/Materials/Projectiles/M_ControlDischarge.uasset)는 가는 흰색 선두와 잔류 전류를 0.44초에 걸쳐 지운다. BP_RLGameMode의 Control Discharge Material로 연결한다. 반사와 배리어 해제는 처치 즉시 처리한다.
+
 일반 폭발탄과 지연 폭발탄은 [NS_LabExplosion](../Content/ReflectionLab/Art/VFX/Explosion/NS_LabExplosion.uasset)을 공유한다. 적탄은 주황색, 패리한 탄은 청록색이다. 짧은 섬광 뒤에 화염과 불티가 퍼지고, 약한 굴절이 먼저 사라진다. 약 0.56초 안에 연기가 걷힌 뒤에는 바닥과 벽에 그을음이 남는다. 고리 공격과 구분하기 위해 뚜렷한 원형 테두리는 그리지 않는다.
 
 [PlayBurst](../Source/ReflectionLab/Private/Combat/RLExplosionVisual.cpp)는 풀에서 꺼낼 때마다 `User.BlastColor`, `User.BlastDiameter`, `User.SparkSpeed`를 설정한다. 크기와 불티 속도는 현재 폭발 반경과 `ExplosionVFXScale`을 따른다. 전용 효과는 별도의 방사형 파편 액터를 생략한다. [T_LabBlast 생성기](../SourceArt/VFX/Explosion/BakeLabBlast.cpp)는 열기·불투명도·재의 명암을 RGB에 담은 8×4 프레임을 굽는다. 재생성한 TGA는 선형 색상으로 임포트하고 밉맵을 끈다.

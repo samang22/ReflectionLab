@@ -384,7 +384,7 @@ void URLMirrorEnemyComponent::OnKilled()
 	ReleaseWall();
 	constexpr float Radius = 900.f;
 	const FVector Center = Wall->GetActorLocation();
-	Wall->PlayCapturePulse(Operator->DeathEffectShardMesh, Operator->DeathEffectShardMaterial, Radius);
+	Wall->PlayCapturePulse(Operator->DeathEffectShardMesh, Operator->DeathEffectShardMaterial, Radius, true);
 	for (TActorIterator<ARLEnemyCharacter> It(GetWorld()); It; ++It)
 	{
 		if (*It == Operator || !It->IsPoolActive() || It->IsSpawning() || !It->IsShieldEmitterActive()) { continue; }
